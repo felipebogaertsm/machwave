@@ -9,9 +9,11 @@
 Stores Rocket class and methods.
 """
 
+from .fuselage import Fuselage
+from .structure import RocketStructure
+
 
 class Rocket:
-    def __init__(self, mass_wo_motor, drag_coeff, outer_diameter):
-        self.mass_wo_motor = mass_wo_motor
-        self.drag_coeff = drag_coeff
-        self.outer_diameter = outer_diameter
+    def __init__(self, fuselage: Fuselage, structure: RocketStructure):
+        self.fuselage = fuselage
+        self.structure = structure
