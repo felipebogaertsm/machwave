@@ -9,4 +9,14 @@ from . import Material
 
 
 class Steel(Material):
-    pass
+    """
+    Data obtained from:
+    https://www.thyssenkrupp-materials.co.uk/stainless-steel-304-14301.html
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            density=8000,
+            yield_strength=210e6,
+            ultimate_strength=520e6,
+        )
