@@ -7,5 +7,5 @@
 
 
 class RocketStructure:
-    def __init__(self, mass_without_motor) -> None:
+    def __init__(self, mass_without_motor: float) -> None:
         self.mass_without_motor = mass_without_motor
