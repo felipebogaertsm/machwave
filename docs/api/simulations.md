@@ -1,3 +1,3 @@
-# Simulations
+# Simulation
 
-::: machwave.simulations
+::: machwave.simulation
