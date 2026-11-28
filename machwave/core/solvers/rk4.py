@@ -1,11 +1,11 @@
 import math
 from typing import Any, Callable
 
-# a step longer than the chamber time constant can drive the chamber pressure negative
+# a step longer than the time constant can overshoot equilibrium
 _MAX_TIME_CONSTANTS_PER_STEP = 1.0
-# the chamber time constant is measured by perturbing the pressure by this fraction
+# the time constant is measured by perturbing the variable by this fraction
 _RELATIVE_FINITE_DIFFERENCE_STEP = 1e-6
-# perturb as if the pressure were at least 1 Pa
+# perturb as if the variable were at least 1
 _MIN_FINITE_DIFFERENCE_SCALE = 1.0
 
 
@@ -80,8 +80,8 @@ def get_stable_step_count(
     Return the number of equal Runge-Kutta steps to split `interval` into.
 
     Each step is at most one time constant of the variable, since a longer step can
-    drive the chamber pressure negative. A variable that is not settling toward
-    equilibrium takes a single step.
+    overshoot equilibrium. A variable that is not settling toward equilibrium takes a
+    single step.
 
     Args:
         variable_name: Keyword under which `compute_derivatives` takes the variable.
