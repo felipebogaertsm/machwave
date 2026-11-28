@@ -104,9 +104,50 @@ $$
 (Seidel 1965, Eq. 35)
 
 This single differential equation is the foundation of all internal ballistics simulations in Machwave.
-It is evaluated by [`compute_chamber_pressure_mass_balance`][machwave.core.mass_balance.compute_chamber_pressure_mass_balance] and integrated numerically with the fourth-order Runge–Kutta solver in [`machwave.core.solvers`][machwave.core.solvers].
-Both source terms are evaluated at the chamber pressure of each Runge–Kutta stage: $\dot{m}_{out}$ is linear in $P_0$, and $\dot{m}_{in}$ carries the pressure dependence of the burn rate (solid motor) or of the injector pressure drop (biliquid engine), so the integrator advances the true coupled $(\dot{m}_{in} - \dot{m}_{out})$ slope instead of freezing the inflow at the start of the step.
-The next sections derive the specific forms of $\dot{m}_{in}$ for different categories of motors/engines.
+It is evaluated by [`compute_chamber_pressure_mass_balance`][machwave.core.mass_balance.compute_chamber_pressure_mass_balance].
+The forms of $\dot{m}_{in}$ for each motor/engine category are derived in [Solid Rocket Motor](#solid-rocket-motor) and [Biliquid Rocket Engine](#biliquid-rocket-engine).
+
+## Integrating the Chamber Pressure
+
+The equation is integrated with the classical fourth-order Runge–Kutta (RK4) method.
+Both $\dot{m}_{in}$ and $\dot{m}_{out}$ are evaluated at the pressure of each stage.
+
+Near equilibrium, a pressure deviation $\delta$ follows the Dahlquist test equation $\dot{\delta} = \lambda \delta$, with $\lambda = \partial \dot{P}_0 / \partial P_0$ (Dahlquist 1963, Eq. 1.8).
+The outflow alone gives $\lambda = -1/t_r$, where $t_r$ is the chamber residence time:
+
+$$
+t_r = \frac{V_0}{C_d A_{t,\text{geo}} H \sqrt{R T}}
+$$
+
+The pressure-dependent inflow shifts $\lambda$ from this value.
+The time constant $1/|\lambda|$ is about 0.1 ms in a biliquid engine.
+In a solid motor it ranges from below 1 ms at ignition to several milliseconds, growing with the free chamber volume.
+When it is shorter than the simulation step, the equation is stiff: stability, rather than accuracy, limits the step.
+
+One RK4 step multiplies $\delta$ by the stability function
+
+$$
+G(z) = 1 + z + \frac{z^2}{2} + \frac{z^3}{6} + \frac{z^4}{24}, \qquad z = \lambda \Delta t
+$$
+
+(Dahlquist 1963, p. 32)
+
+Its region of absolute stability, $|G(z)| \le 1$, meets the negative real axis at $z \approx -2.785$, the real root of $z^3 + 4z^2 + 12z + 24 = 0$.
+Every explicit four-stage, fourth-order Runge–Kutta method shares this function and this limit, because its stability function is a fourth-degree polynomial that matches $e^z$ to fourth order.
+The fourth stage of classical RK4 evaluates the balance at $\delta \left(1 + z + z^2/2 + z^3/4\right)$, which changes sign below $z \approx -1.3$.
+The stage then sits on the other side of equilibrium, where it can reach a pressure that the burn rate and thermochemistry models do not accept.
+
+The chamber pressure is therefore subcycled: each simulation step takes $N$ equal RK4 substeps, so each substep is at most one time constant, $|z| \le 1$:
+
+$$
+N = \max\left(1, \left\lceil -\lambda \Delta t \right\rceil\right)
+$$
+
+with $\lambda$ estimated by central difference at the start of the step.
+Grain geometry, propellant properties and feed system state change on the time scale of the burn and advance once per simulation step.
+
+Implemented in [`integrate_scalar_ode`][machwave.core.solvers.rk4.integrate_scalar_ode].
+[`SimulationResult`][machwave.simulation.results.SimulationResult] records the substep count of each step.
 
 ## Solid Rocket Motor
 
@@ -167,3 +208,4 @@ Implemented in [`BiliquidEngineState`][machwave.simulation.biliquid.states.Biliq
 1. Seidel, H. H. (1965). *Transient Chamber Pressure and Thrust in Solid Rocket Motors*. Brown Engineering Company, Inc., Huntsville, AL (DTIC AD-613962).
 2. Sutton, G. P., & Biblarz, O. (2001). *Rocket Propulsion Elements* (7th ed.). Wiley.
 3. Huzel, D. K., & Huang, D. H. (1992). *Modern Engineering for Design of Liquid-Propellant Rocket Engines*. AIAA Progress in Astronautics and Aeronautics, Vol. 147.
+4. Dahlquist, G. (1963). A special stability problem for linear multistep methods. *BIT*, 3, 27–43.
