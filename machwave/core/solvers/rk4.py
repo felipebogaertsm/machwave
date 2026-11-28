@@ -25,9 +25,9 @@ def step_ode_system(
             order of `initial_values`.
         time_step: Step size [s].
         **constant_arguments: Keyword arguments passed unchanged to
-            `compute_derivatives` at all four stages. A term that depends on a
-            variable must be evaluated inside `compute_derivatives`, or passed as a
-            callable it evaluates, so that it follows the stage values.
+            `compute_derivatives` at all four stages. A term that depends on a variable
+            must be evaluated inside `compute_derivatives`, or passed as a callable it
+            evaluates, so that it follows the stage values.
 
     Returns:
         Values of the variables at the end of the step, in the order of
@@ -79,9 +79,9 @@ def get_stable_step_count(
     """
     Return the number of equal Runge-Kutta steps to split `interval` into.
 
-    Each step is at most one time constant of the variable, since a longer step can
-    overshoot equilibrium. A variable that is not settling toward equilibrium takes a
-    single step.
+    Each step is at most `_MAX_TIME_CONSTANTS_PER_STEP` measured in time constants.
+    A longer step can overshoot equilibrium.
+    A variable that is not settling toward equilibrium takes a single step.
 
     Args:
         variable_name: Keyword under which `compute_derivatives` takes the variable.
