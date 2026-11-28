@@ -3,9 +3,9 @@ from typing import Any, Callable
 
 # a step longer than the time constant can overshoot equilibrium
 _MAX_TIME_CONSTANTS_PER_STEP = 1.0
-# the time constant is measured by perturbing the variable by this fraction
+# small enough to give the local slope, large enough to stay above round-off error
 _RELATIVE_FINITE_DIFFERENCE_STEP = 1e-6
-# perturb as if the variable were at least 1
+# without a floor, a variable at zero would get a zero step and divide by zero
 _MIN_FINITE_DIFFERENCE_SCALE = 1.0
 
 
