@@ -326,7 +326,7 @@ def test_moment_of_inertia_is_guarded_past_burnout() -> None:
     assert np.all(np.isnan(state.propellant_cog[-1]))
 
 
-def test_short_residence_time_is_substepped_and_keeps_the_pressure_positive() -> None:
+def test_time_step_longer_than_the_time_constant_keeps_the_pressure_positive() -> None:
     motor, params = motor_builders.build_finocyl_motor()
 
     result = run_simulation(motor, params)
