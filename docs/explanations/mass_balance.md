@@ -120,7 +120,8 @@ t_r = \frac{V_0}{C_d A_{t,\text{geo}} H \sqrt{R T}}
 $$
 
 The pressure-dependent inflow shifts $\lambda$ from this value.
-The time constant $1/|\lambda|$ is near 0.1 ms for a liquid engine and 1 to 2 ms for a solid motor.
+The time constant $1/|\lambda|$ is about 0.1 ms in a biliquid engine.
+In a solid motor it ranges from below 1 ms at ignition to several milliseconds, growing with the free chamber volume.
 When it is shorter than the simulation step, the equation is stiff: stability, rather than accuracy, limits the step.
 
 One RK4 step multiplies $\delta$ by the stability function
@@ -134,7 +135,7 @@ $$
 Its region of absolute stability, $|G(z)| \le 1$, meets the negative real axis at $z \approx -2.785$, the real root of $z^3 + 4z^2 + 12z + 24 = 0$.
 Every explicit four-stage, fourth-order Runge–Kutta method shares this function and this limit, because its stability function is a fourth-degree polynomial that matches $e^z$ to fourth order.
 The fourth stage of classical RK4 evaluates the balance at $\delta \left(1 + z + z^2/2 + z^3/4\right)$, which changes sign below $z \approx -1.3$.
-The stage then sits on the other side of equilibrium, where it can reach a pressure that the inflow and nozzle models do not accept.
+The stage then sits on the other side of equilibrium, where it can reach a pressure that the burn rate and thermochemistry models do not accept.
 
 The chamber pressure is therefore subcycled: each simulation step takes $N$ equal RK4 substeps, so each substep is at most one time constant, $|z| \le 1$:
 

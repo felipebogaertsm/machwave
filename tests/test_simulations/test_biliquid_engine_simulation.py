@@ -58,7 +58,7 @@ def test_thrust_time_is_finite_and_positive(
     assert simulation_result.thrust_time > 0.0
 
 
-def test_a_step_past_the_rk4_stability_limit_matches_the_default_step(
+def test_time_step_longer_than_the_time_constant_matches_the_default_step(
     simulation_result: biliquid_simulation.BiliquidSimulationResult,
 ) -> None:
     motor, params = motor_builders.build_1kn_biliquid_engine()

@@ -38,7 +38,7 @@ def test_growing_solution_takes_a_single_step():
     assert rk4.get_stable_step_count("quantity", 1.0, exponential_growth, 1.0) == 1
 
 
-def test_stable_interval_is_integrated_in_one_step():
+def test_interval_within_one_time_constant_takes_one_step():
     interval = 1.0e-4
 
     integrated, step_count = rk4.integrate_scalar_ode(
@@ -52,7 +52,7 @@ def test_stable_interval_is_integrated_in_one_step():
     )
 
 
-def test_integration_stays_stable_past_the_single_step_limit():
+def test_interval_past_the_stability_limit_still_decays():
     interval = 10 / DECAY_RATE
 
     single_step = rk4.step_ode_system({"quantity": 1.0}, exponential_decay, interval)[0]

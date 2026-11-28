@@ -79,7 +79,7 @@ def get_stable_step_count(
     """
     Return the number of equal Runge-Kutta steps to split `interval` into.
 
-    Each step is at most `_MAX_TIME_CONSTANTS_PER_STEP` measured in time constants.
+    Each step spans at most `_MAX_TIME_CONSTANTS_PER_STEP` time constants.
     A longer step can overshoot equilibrium.
     A variable that is not settling toward equilibrium takes a single step.
 
@@ -124,7 +124,7 @@ def integrate_scalar_ode(
     **constant_arguments: Any,
 ) -> tuple[float, int]:
     """
-    Integrate a scalar ODE over `interval` in equal Runge-Kutta substeps.
+    Integrate a scalar ODE over `interval` in equal Runge-Kutta steps.
 
     Args:
         variable_name: Keyword under which `compute_derivatives` takes the variable.
@@ -136,7 +136,7 @@ def integrate_scalar_ode(
             `compute_derivatives`.
 
     Returns:
-        Value of the variable at the end of the interval and the number of substeps
+        Value of the variable at the end of the interval and the number of steps
         taken.
     """
     step_count = get_stable_step_count(
