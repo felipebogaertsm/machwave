@@ -5,6 +5,8 @@ import functools
 
 import scipy.constants
 
+import machwave.core.performance as performance
+
 # Validation bounds (field_name: (min_value, max_value))
 # NOTE 1: field_name must match the dataclass' ThermochemicalProperties attributes
 # NOTE 2: bounds are inclusive on both ends
@@ -74,6 +76,15 @@ class ThermochemicalProperties:
     def R_chamber(self) -> float:
         """Specific gas constant for chamber [J/(kg-K)]."""
         return scipy.constants.R / self.molecular_weight_chamber
+
+    @functools.cached_property
+    def chamber_combustion_products(self) -> performance.CombustionProducts:
+        """Chamber state of the products for the mass balance and c*."""
+        return performance.CombustionProducts(
+            gas_constant=self.R_chamber,
+            adiabatic_flame_temperature=self.adiabatic_flame_temperature,
+            isentropic_exponent=self.k_chamber,
+        )
 
     @functools.cached_property
     def R_exhaust(self) -> float:
