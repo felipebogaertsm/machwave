@@ -17,7 +17,13 @@ def get_ideal_characteristic_velocity(
 
     It is a property of the propellant at the chamber conditions. The ratio of chamber
     pressure times throat area to nozzle mass flow equals it only while the throat is
-    choked.
+    choked. The flow function uses the chamber isentropic exponent, which treats the
+    composition as frozen from the chamber to the throat.
+
+    Verified, not validated: it matches the closed form and the outflow of a lossless
+    choked nozzle in the mass balance, and no measured data. It is only as good as its
+    inputs, which come from CEA at each chamber pressure or from the fixed properties
+    of a formulation.
 
     Args:
         gas_constant: Specific gas constant of the chamber products, positive

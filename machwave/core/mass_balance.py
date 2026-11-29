@@ -35,6 +35,11 @@ def compute_chamber_pressure_mass_balance(
     outflow is divided by it too, which treats the loss as a loss of energy in the
     `sqrt(R * T0)` term. The stored gas keeps the adiabatic flame temperature.
 
+    Verified, not validated: the outflow scales as one over the efficiency in both
+    regimes, the storage term does not depend on it and the outflow is continuous
+    where the nozzle chokes. The efficiency itself is a user input, so no measured
+    data is compared.
+
     Args:
         chamber_pressure: Chamber pressure [Pa].
         external_pressure: External pressure [Pa].
