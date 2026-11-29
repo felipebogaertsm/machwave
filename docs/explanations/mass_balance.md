@@ -119,26 +119,44 @@ The forms of $\dot{m}_{in}$ for each motor/engine category are derived in [Solid
 
 ## Integrating the Chamber Pressure
 
-The equation is integrated with the classical fourth-order Runge–Kutta method.
+The equation is integrated with the classical fourth-order Runge–Kutta (RK4) method.
 Both $\dot{m}_{in}$ and $\dot{m}_{out}$ are evaluated at the pressure of each stage.
 
-A pressure deviation decays at the rate $\lambda = \partial \dot{P}_0 / \partial P_0$.
-This rate is of the order of minus the inverse chamber residence time.
-$1/|\lambda|$ is near 0.1 ms for a liquid engine and 1 to 2 ms for a solid motor.
-This can be shorter than the simulation step.
-The last stage of a Runge–Kutta step evaluates the balance past equilibrium below $\lambda \Delta t \approx -1.3$.
-The step itself is unstable below $\lambda \Delta t \approx -2.785$.
-Each simulation step is therefore split into $N$ equal substeps:
+Near equilibrium, a pressure deviation $\delta$ follows the Dahlquist test equation $\dot{\delta} = \lambda \delta$, with $\lambda = \partial \dot{P}_0 / \partial P_0$ (Dahlquist 1963, Eq. 1.8).
+The outflow alone gives $\lambda = -1/t_r$, where $t_r$ is the chamber residence time:
+
+$$
+t_r = \frac{V_0}{C_d A_{t,\text{geo}} H \sqrt{R T}}
+$$
+
+The pressure-dependent inflow shifts $\lambda$ from this value.
+The time constant $1/|\lambda|$ is about 0.1 ms in a biliquid engine.
+In a solid motor it ranges from below 1 ms at ignition to several milliseconds, growing with the free chamber volume.
+When it is shorter than the simulation step, the equation is stiff: stability, rather than accuracy, limits the step.
+
+One RK4 step multiplies $\delta$ by the stability function
+
+$$
+G(z) = 1 + z + \frac{z^2}{2} + \frac{z^3}{6} + \frac{z^4}{24}, \qquad z = \lambda \Delta t
+$$
+
+(Dahlquist 1963, p. 32)
+
+Its region of absolute stability, $|G(z)| \le 1$, meets the negative real axis at $z \approx -2.785$, the real root of $z^3 + 4z^2 + 12z + 24 = 0$.
+Every explicit four-stage, fourth-order Runge–Kutta method shares this function and this limit, because its stability function is a fourth-degree polynomial that matches $e^z$ to fourth order.
+The fourth stage of classical RK4 evaluates the balance at $\delta \left(1 + z + z^2/2 + z^3/4\right)$, which changes sign below $z \approx -1.3$.
+The stage then sits on the other side of equilibrium, where it can reach a pressure that the burn rate and thermochemistry models do not accept.
+
+The chamber pressure is therefore subcycled: each simulation step takes $N$ equal RK4 substeps, so each substep is at most one time constant, $|z| \le 1$:
 
 $$
 N = \max\left(1, \left\lceil -\lambda \Delta t \right\rceil\right)
 $$
 
 with $\lambda$ estimated by central difference at the start of the step.
-Only the chamber pressure is substepped.
-Grain geometry, propellant properties and feed system state advance once per simulation step.
+Grain geometry, propellant properties and feed system state change on the time scale of the burn and advance once per simulation step.
 
-Implemented in [`rk4th_ode_solver`][machwave.core.solvers.rk4th_ode_solver].
+Implemented in [`integrate_scalar_ode`][machwave.core.solvers.rk4.integrate_scalar_ode].
 [`SimulationResult`][machwave.simulation.results.SimulationResult] records the substep count of each step.
 
 ## Solid Rocket Motor
@@ -200,3 +218,4 @@ Implemented in [`BiliquidEngineState`][machwave.simulation.biliquid.states.Biliq
 1. Seidel, H. H. (1965). *Transient Chamber Pressure and Thrust in Solid Rocket Motors*. Brown Engineering Company, Inc., Huntsville, AL (DTIC AD-613962).
 2. Sutton, G. P., & Biblarz, O. (2001). *Rocket Propulsion Elements* (7th ed.). Wiley.
 3. Huzel, D. K., & Huang, D. H. (1967). *Design of Liquid Propellant Rocket Engines* (2nd ed.). NASA SP-125. https://ntrs.nasa.gov/citations/19710019929
+4. Dahlquist, G. (1963). A special stability problem for linear multistep methods. *BIT*, 3, 27–43.
