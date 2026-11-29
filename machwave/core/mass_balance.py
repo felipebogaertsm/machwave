@@ -27,30 +27,22 @@ def compute_chamber_pressure_mass_balance(
 
     Handles both choked and subsonic nozzle flow.
 
-    The real characteristic velocity sets the outflow in both regimes, so the
-    subsonic outflow is derated too. The stored gas stays at the adiabatic flame
-    temperature. The flow functions use the chamber isentropic exponent.
-
     Args:
         chamber_pressure: Chamber pressure [Pa].
         external_pressure: External pressure [Pa].
         mass_flow_in: Callable mapping chamber pressure to the mass flow rate
-            into the chamber [kg/s]. It is evaluated at each Runge-Kutta stage
-            pressure, keeping the pressure-dependent inflow consistent with
-            the outflow term.
+            into the chamber [kg/s].
         free_chamber_volume: Chamber free volume [m^3].
         throat_area: Geometric nozzle throat area [m^2].
         k: Isentropic exponent of the chamber products.
         R: Specific gas constant of the chamber products [J/(kg-K)].
         flame_temperature: Adiabatic flame temperature [K].
-        characteristic_velocity: Real characteristic velocity of the chamber
-            products [m/s]: the efficiency times the ideal value that
-            `get_ideal_characteristic_velocity` gives for `R`, `flame_temperature`
-            and `k`.
+        characteristic_velocity: Real characteristic velocity of the chamber products
+            [m/s].
         nozzle_discharge_coefficient: Nozzle discharge coefficient.
-        free_chamber_volume_rate: Callable mapping chamber pressure to the rate
-            of change of chamber free volume [m^3/s]. Defaults to a callable
-            returning 0, i.e. constant free volume.
+        free_chamber_volume_rate: Callable mapping chamber pressure to the rate of
+            change of chamber free volume [m^3/s]. Defaults to a callable returning 0,
+                i.e. constant free volume.
 
     Returns:
         Derivative of chamber pressure with respect to time, as a one-tuple.
