@@ -190,19 +190,20 @@ def test_mid_burn_delivers_the_recorded_characteristic_velocity(
         igniter_pressure=params.igniter_pressure,
         external_pressure=params.external_pressure,
     )
-    mid_burn_index = 50
-    for _ in range(mid_burn_index + 2):
+    while not state.end_thrust:
         state.run_timestep(d_t=params.d_t, external_pressure=params.external_pressure)
+    result = state.result_class.from_state(state)
+    mid_burn_index = 50
 
-    chamber_pressure = state.chamber_pressure[mid_burn_index]
+    chamber_pressure = result.chamber_pressure[mid_burn_index]
     properties = motor.propellant.evaluate(
         chamber_pressure=chamber_pressure,
         expansion_ratio=motor.thrust_chamber.nozzle.expansion_ratio,
     )
     # the stored gas is at the adiabatic flame temperature
     stored_gas_mass = [
-        state.chamber_pressure[i]
-        * state.free_chamber_volume[i]
+        result.chamber_pressure[i]
+        * result.free_chamber_volume[i]
         / (properties.R_chamber * properties.adiabatic_flame_temperature)
         for i in (mid_burn_index - 1, mid_burn_index + 1)
     ]
@@ -221,11 +222,12 @@ def test_mid_burn_delivers_the_recorded_characteristic_velocity(
 
     # loose because the stored gas term is a finite difference in time
     assert delivered_characteristic_velocity == pytest.approx(
-        state.characteristic_velocity[mid_burn_index], rel=1e-4
+        result.characteristic_velocity[mid_burn_index], rel=1e-4
     )
-    assert state.characteristic_velocity[mid_burn_index] == pytest.approx(
+    # one multiplication, so only round-off separates them
+    assert result.characteristic_velocity[mid_burn_index] == pytest.approx(
         characteristic_velocity_efficiency
-        * state.ideal_characteristic_velocity[mid_burn_index],
+        * result.ideal_characteristic_velocity[mid_burn_index],
         rel=1e-12,
     )
 
@@ -253,6 +255,7 @@ def test_result_records_the_real_and_the_ideal_characteristic_velocity() -> None
     result = run_simulation(motor, params)
 
     assert np.all(result.ideal_characteristic_velocity > 0.0)
+    # one multiplication, so only round-off separates them
     np.testing.assert_allclose(
         result.characteristic_velocity,
         0.9 * result.ideal_characteristic_velocity,

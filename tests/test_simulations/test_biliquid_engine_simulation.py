@@ -177,6 +177,7 @@ def test_report_includes_nozzle_losses(
     output = buffer.getvalue()
 
     assert "Average nozzle efficiency" in output
+    assert "Average real, ideal characteristic velocity" in output
     for label in motor.nozzle_loss_model.component_labels.values():
         assert label in output
 
@@ -450,23 +451,33 @@ def test_the_steady_state_delivers_the_recorded_characteristic_velocity(
         igniter_pressure=params.igniter_pressure,
         external_pressure=params.external_pressure,
     )
-    steady_state_step_count = 200
-    for _ in range(steady_state_step_count):
+    while not state.end_thrust:
         state.run_timestep(d_t=params.d_t, external_pressure=params.external_pressure)
+    result = state.result_class.from_state(state)
+    steady_state_index = 199
 
-    # the last step computed its flows at the pressure it started from
-    chamber_pressure = state.chamber_pressure[-2]
-    assert state.chamber_pressure[-1] == pytest.approx(chamber_pressure, rel=1e-12)
-    mass_flow = sum(series[-1] for series in state.mass_flow_rate_per_line.values())
+    # the step computed its flows at the pressure it started from
+    chamber_pressure = result.chamber_pressure[steady_state_index]
+    # steady to round-off, so the stored gas term is negligible
+    assert result.chamber_pressure[steady_state_index + 1] == pytest.approx(
+        chamber_pressure, rel=1e-12
+    )
+    mass_flow = sum(
+        series[steady_state_index] for series in result.mass_flow_rate_per_line.values()
+    )
     throat_area = motor.thrust_chamber.nozzle.get_throat_area()
     delivered_characteristic_velocity = (
         chamber_pressure * discharge_coefficient * throat_area / mass_flow
     )
 
+    # the pressure change allowed above leaves an inflow-outflow imbalance of at most
+    # 1e-12 times the residence time over the step, far inside this tolerance
     assert delivered_characteristic_velocity == pytest.approx(
-        state.characteristic_velocity[-1], rel=1e-9
+        result.characteristic_velocity[steady_state_index], rel=1e-9
     )
-    assert state.characteristic_velocity[-1] == pytest.approx(
-        characteristic_velocity_efficiency * state.ideal_characteristic_velocity[-1],
+    # one multiplication, so only round-off separates them
+    assert result.characteristic_velocity[steady_state_index] == pytest.approx(
+        characteristic_velocity_efficiency
+        * result.ideal_characteristic_velocity[steady_state_index],
         rel=1e-12,
     )

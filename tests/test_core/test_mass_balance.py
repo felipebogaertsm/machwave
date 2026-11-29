@@ -274,11 +274,12 @@ def test_characteristic_velocity_efficiency_leaves_the_stored_gas_alone():
     """With no outflow, the pressure rise does not depend on the efficiency."""
     kwargs = {**BASE_KWARGS, "external_pressure": 2.0e5}
     chamber_pressure = kwargs["external_pressure"]  # no flow out of the nozzle
+    mass_flow_in = 0.1  # [kg/s]
 
     rates = [
         mass_balance.compute_chamber_pressure_mass_balance(
             chamber_pressure=chamber_pressure,
-            mass_flow_in=constant(0.1),
+            mass_flow_in=constant(mass_flow_in),
             characteristic_velocity_efficiency=efficiency,
             **kwargs,
         )[0]
@@ -289,8 +290,9 @@ def test_characteristic_velocity_efficiency_leaves_the_stored_gas_alone():
         kwargs["R"]
         * kwargs["adiabatic_flame_temperature"]
         / kwargs["free_chamber_volume"]
-        * 0.1
+        * mass_flow_in
     )
+    # the same product in a different order, so only round-off separates them
     assert rates == pytest.approx([expected, expected], rel=1e-12)
 
 

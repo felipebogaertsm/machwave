@@ -13,12 +13,13 @@ def test_get_critical_pressure_ratio():
 @pytest.mark.parametrize(
     "isentropic_exponent, expected",
     [
-        # air: 0.684731 / sqrt(287) is the textbook 0.0404 choked flow constant
+        # closed form (Sutton & Biblarz 2001, Eq. 3-24) to six significant figures
         (1.4, 0.684731),
         (1.2, 0.648531),
     ],
 )
 def test_get_choked_flow_function(isentropic_exponent, expected):
+    # the references carry six significant figures
     assert isentropic.get_choked_flow_function(isentropic_exponent) == pytest.approx(
         expected, rel=1e-6
     )

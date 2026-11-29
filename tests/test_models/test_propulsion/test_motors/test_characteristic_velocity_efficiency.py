@@ -49,7 +49,7 @@ def test_out_of_range_efficiency_raises(factory, value):
         factory.build(characteristic_velocity_efficiency=value)
 
 
-def test_propellant_no_longer_carries_characteristic_velocity_efficiency():
+def test_propellants_do_not_carry_the_characteristic_velocity_efficiency():
     """Neither propellant category carries the efficiency."""
     assert not hasattr(solid_propellants.KNDX, "characteristic_velocity_efficiency")
     assert not hasattr(

@@ -43,6 +43,7 @@ def test_ideal_characteristic_velocity_is_the_root_of_r_t_over_the_flow_function
         isentropic_exponent=1.4,
     )
 
+    # Γ is given to six significant figures
     assert ideal_characteristic_velocity == pytest.approx(
         np.sqrt(gas_constant * adiabatic_flame_temperature) / 0.684731, rel=1e-6
     )
@@ -75,6 +76,7 @@ def test_ideal_characteristic_velocity_is_what_a_choked_nozzle_delivers(
         / (gas_constant * adiabatic_flame_temperature)
     )
 
+    # both sides evaluate the same closed form, so only round-off separates them
     assert chamber_pressure * throat_area / nozzle_mass_flow == pytest.approx(
         core_performance.get_ideal_characteristic_velocity(
             gas_constant=gas_constant,
