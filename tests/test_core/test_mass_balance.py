@@ -1,19 +1,40 @@
 import numpy as np
 import pytest
 
+import machwave.core.compressible_flow.isentropic as isentropic
 import machwave.core.mass_balance as mass_balance
+import machwave.core.performance as performance
 import machwave.core.solvers.rk4 as rk4
 
-
+BASE_COMBUSTION_PRODUCTS = performance.CombustionProducts(
+    gas_constant=320.0, adiabatic_flame_temperature=2_800.0, isentropic_exponent=1.18
+)
 BASE_KWARGS = {
     "external_pressure": 101_325.0,
     "free_chamber_volume": 1.0e-3,
     "throat_area": 1.0e-4,
-    "k": 1.18,
-    "R": 320.0,
-    "flame_temperature": 2_800.0,
+    "combustion_products": BASE_COMBUSTION_PRODUCTS,
+    "characteristic_velocity": BASE_COMBUSTION_PRODUCTS.ideal_characteristic_velocity,
     "nozzle_discharge_coefficient": 0.95,
 }
+
+# Lumped solid chamber for the staged-inflow convergence test: choked outflow
+# plus a Saint Robert inflow r = a * Pc^n, so the inflow depends on pressure.
+STAGED_CHAMBER_COMBUSTION_PRODUCTS = performance.CombustionProducts(
+    gas_constant=320.0, adiabatic_flame_temperature=2_800.0, isentropic_exponent=1.2
+)
+STAGED_CHAMBER_KWARGS = {
+    "external_pressure": 101_325.0,
+    "free_chamber_volume": 9.0e-4,
+    "throat_area": 7.7e-5,
+    "combustion_products": STAGED_CHAMBER_COMBUSTION_PRODUCTS,
+    "characteristic_velocity": (
+        STAGED_CHAMBER_COMBUSTION_PRODUCTS.ideal_characteristic_velocity
+    ),
+    "nozzle_discharge_coefficient": 0.95,
+}
+BURN_RATE_COEFFICIENT = 1.2e-4
+BURN_RATE_EXPONENT = 0.5
 
 
 def constant(value):
@@ -28,7 +49,7 @@ def constant(value):
         (
             1.5e5,
             0.05,
-        ),  # sub-critical: external_pressure/chamber_pressure above critical
+        ),  # subsonic: external_pressure/chamber_pressure above critical
     ],
 )
 def test_zero_volume_rate_matches_rigid_form(chamber_pressure, mass_flow_in):
@@ -58,7 +79,7 @@ def test_balanced_mass_flow_isolates_volume_term():
     mass_flow_out = (
         -baseline
         * BASE_KWARGS["free_chamber_volume"]
-        / (BASE_KWARGS["R"] * BASE_KWARGS["flame_temperature"])
+        / (BASE_KWARGS["combustion_products"].pressure_to_density_ratio)
     )
 
     free_chamber_volume_rate = 2.5e-5
@@ -117,31 +138,16 @@ def test_inflow_callable_is_evaluated_at_each_rk4_stage_pressure():
         seen_pressures.append(chamber_pressure)
         return 0.5
 
-    rk4.rk4th_step(
-        variables={"chamber_pressure": 5.0e6},
-        equation=mass_balance.compute_chamber_pressure_mass_balance,
-        d_t=0.05,
+    rk4.step_ode_system(
+        initial_values={"chamber_pressure": 5.0e6},
+        compute_derivatives=mass_balance.compute_chamber_pressure_mass_balance,
+        time_step=0.05,
         mass_flow_in=mass_flow_in,
         **BASE_KWARGS,
     )
 
     assert len(seen_pressures) == 4
     assert len(set(seen_pressures)) > 1
-
-
-# Lumped solid chamber for the staged-inflow convergence test: choked outflow
-# plus a Saint Robert inflow r = a * Pc^n, so the inflow depends on pressure.
-STAGED_CHAMBER_KWARGS = {
-    "external_pressure": 101_325.0,
-    "free_chamber_volume": 9.0e-4,
-    "throat_area": 7.7e-5,
-    "k": 1.2,
-    "R": 320.0,
-    "flame_temperature": 2_800.0,
-    "nozzle_discharge_coefficient": 0.95,
-}
-BURN_RATE_COEFFICIENT = 1.2e-4
-BURN_RATE_EXPONENT = 0.5
 
 
 def saint_robert_inflow(chamber_pressure):
@@ -157,10 +163,10 @@ def integrate_chamber_pressure(*, staged, d_t, step_count, initial_pressure):
             mass_flow_in = saint_robert_inflow
         else:
             mass_flow_in = constant(saint_robert_inflow(chamber_pressure))
-        result = rk4.rk4th_step(
-            variables={"chamber_pressure": chamber_pressure},
-            equation=mass_balance.compute_chamber_pressure_mass_balance,
-            d_t=d_t,
+        result = rk4.step_ode_system(
+            initial_values={"chamber_pressure": chamber_pressure},
+            compute_derivatives=mass_balance.compute_chamber_pressure_mass_balance,
+            time_step=d_t,
             mass_flow_in=mass_flow_in,
             **STAGED_CHAMBER_KWARGS,
         )
@@ -210,7 +216,7 @@ def test_staged_inflow_tracks_refined_reference_better_than_freezing():
 class TestChamberBelowAmbient:
     """A chamber that falls to ambient stops driving the nozzle.
 
-    The sub-critical branch takes the square root of one minus a power of the
+    The subsonic branch takes the square root of one minus a power of the
     pressure ratio, which turns negative once the chamber drops below ambient.
     A blowdown reaches that on the way out, and the derivative has to stay a
     number for the integrator to land there.
@@ -246,3 +252,88 @@ class TestChamberBelowAmbient:
         )
 
         assert derivative > 0.0
+
+
+@pytest.mark.parametrize(
+    "chamber_pressure",
+    [5.0e6, 1.5e5],  # choked, subsonic
+)
+def test_characteristic_velocity_efficiency_divides_the_outflow(chamber_pressure):
+    """With no inflow, the pressure falls at the lossless rate divided by η."""
+    characteristic_velocity_efficiency = 0.9
+
+    derated_kwargs = {
+        **BASE_KWARGS,
+        "characteristic_velocity": BASE_COMBUSTION_PRODUCTS.get_characteristic_velocity(
+            characteristic_velocity_efficiency
+        ),
+    }
+
+    (lossless,) = mass_balance.compute_chamber_pressure_mass_balance(
+        chamber_pressure=chamber_pressure,
+        mass_flow_in=constant(0.0),
+        **BASE_KWARGS,
+    )
+    (derated,) = mass_balance.compute_chamber_pressure_mass_balance(
+        chamber_pressure=chamber_pressure,
+        mass_flow_in=constant(0.0),
+        **derated_kwargs,
+    )
+
+    # one division apart, so only round-off separates them
+    assert derated == pytest.approx(
+        lossless / characteristic_velocity_efficiency, rel=1e-12
+    )
+
+
+def test_characteristic_velocity_efficiency_leaves_the_stored_gas_alone():
+    """With no outflow, the pressure rise does not depend on the efficiency."""
+    kwargs = {**BASE_KWARGS, "external_pressure": 2.0e5}
+    chamber_pressure = kwargs["external_pressure"]  # no flow out of the nozzle
+    mass_flow_in = 0.1  # [kg/s]
+
+    rates = [
+        mass_balance.compute_chamber_pressure_mass_balance(
+            chamber_pressure=chamber_pressure,
+            mass_flow_in=constant(mass_flow_in),
+            **{
+                **kwargs,
+                "characteristic_velocity": (
+                    BASE_COMBUSTION_PRODUCTS.get_characteristic_velocity(efficiency)
+                ),
+            },
+        )[0]
+        for efficiency in (1.0, 0.5)
+    ]
+
+    expected = (
+        kwargs["combustion_products"].pressure_to_density_ratio
+        / kwargs["free_chamber_volume"]
+        * mass_flow_in
+    )
+    # the same product in a different order, so only round-off separates them
+    assert rates == pytest.approx([expected, expected], rel=1e-12)
+
+
+def test_outflow_is_continuous_where_the_nozzle_chokes():
+    """The subsonic flow function meets the Vandenkerckhove function there."""
+    critical_pressure_ratio = isentropic.get_critical_pressure_ratio(
+        k=BASE_KWARGS["combustion_products"].isentropic_exponent
+    )
+    chamber_pressure = BASE_KWARGS["external_pressure"] / critical_pressure_ratio
+    relative_offset = 1e-6
+
+    rates = [
+        mass_balance.compute_chamber_pressure_mass_balance(
+            chamber_pressure=chamber_pressure * (1 + offset),
+            mass_flow_in=constant(0.0),
+            **BASE_KWARGS,
+        )[0]
+        / (1 + offset)
+        for offset in (relative_offset, -relative_offset)
+    ]
+
+    # the subsonic branch has zero slope at the critical ratio, so the gap is second
+    # order in the offset: a measured 7.8e-13 here, against about 1e-6 for a branch
+    # that still had a slope there
+    assert rates[0] == pytest.approx(rates[1], rel=1e-11)
