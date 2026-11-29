@@ -34,19 +34,27 @@ def test_biliquid_engine_carries_characteristic_velocity_efficiency():
     assert engine.characteristic_velocity_efficiency == 0.97
 
 
-@pytest.mark.parametrize("value", [1e-9, 1.0])
-def test_boundary_values_are_allowed(value):
+@pytest.mark.parametrize("characteristic_velocity_efficiency", [1e-9, 1.0])
+def test_boundary_values_are_allowed(characteristic_velocity_efficiency):
     """The open-lower/closed-upper range (0, 1] accepts near-zero and unity."""
-    motor = SolidMotorFactory.build(characteristic_velocity_efficiency=value)
-    assert motor.characteristic_velocity_efficiency == value
+    motor = SolidMotorFactory.build(
+        characteristic_velocity_efficiency=characteristic_velocity_efficiency
+    )
+    assert (
+        motor.characteristic_velocity_efficiency == characteristic_velocity_efficiency
+    )
 
 
 @pytest.mark.parametrize("factory", [SolidMotorFactory, BiliquidEngineFactory])
-@pytest.mark.parametrize("value", [-0.1, 0.0, 1.01, 2.0])
-def test_out_of_range_efficiency_raises(factory, value):
+@pytest.mark.parametrize("characteristic_velocity_efficiency", [-0.1, 0.0, 1.01, 2.0])
+def test_out_of_range_efficiency_raises(factory, characteristic_velocity_efficiency):
     """Values outside (0, 1] are rejected at construction, for every motor type."""
-    with pytest.raises(ValueError, match="characteristic_velocity_efficiency"):
-        factory.build(characteristic_velocity_efficiency=value)
+    with pytest.raises(
+        ValueError, match=r"Characteristic velocity efficiency must be in \(0, 1\]"
+    ):
+        factory.build(
+            characteristic_velocity_efficiency=characteristic_velocity_efficiency
+        )
 
 
 def test_propellants_do_not_carry_the_characteristic_velocity_efficiency():

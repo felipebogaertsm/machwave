@@ -32,18 +32,14 @@ def test_get_specific_impulse_is_nan_when_no_propellant_was_expelled():
     assert np.isnan(core_performance.get_specific_impulse(2500.0, 0.0))
 
 
-def test_ideal_characteristic_velocity_is_the_root_of_r_t_over_the_flow_function():
+def test_ideal_characteristic_velocity_matches_its_closed_form():
     """c* = sqrt(R T0) / Γ, which for k = 1.4 has Γ = 0.684731."""
     combustion_products = core_performance.CombustionProducts(
         gas_constant=320.0, adiabatic_flame_temperature=2_800.0, isentropic_exponent=1.4
     )
 
-    ideal_characteristic_velocity = core_performance.get_ideal_characteristic_velocity(
-        combustion_products
-    )
-
     # Γ is given to six significant figures
-    assert ideal_characteristic_velocity == pytest.approx(
+    assert combustion_products.ideal_characteristic_velocity == pytest.approx(
         np.sqrt(320.0 * 2_800.0) / 0.684731, rel=1e-6
     )
 
@@ -57,28 +53,24 @@ def test_characteristic_velocity_is_the_efficiency_times_the_ideal_one(
     )
 
     # one multiplication, so only round-off separates them
-    assert core_performance.get_characteristic_velocity(
-        combustion_products, characteristic_velocity_efficiency
+    assert combustion_products.get_characteristic_velocity(
+        characteristic_velocity_efficiency
     ) == pytest.approx(
         characteristic_velocity_efficiency
-        * core_performance.get_ideal_characteristic_velocity(combustion_products),
+        * combustion_products.ideal_characteristic_velocity,
         rel=1e-12,
     )
 
 
 @pytest.mark.parametrize("characteristic_velocity_efficiency", [0.0, -0.5, 1.01])
-def test_characteristic_velocity_rejects_an_efficiency_outside_its_range(
+def test_characteristic_velocity_efficiency_outside_its_range_is_rejected(
     characteristic_velocity_efficiency,
 ):
-    combustion_products = core_performance.CombustionProducts(
-        gas_constant=320.0, adiabatic_flame_temperature=2_800.0, isentropic_exponent=1.2
-    )
-
     with pytest.raises(
         ValueError, match=r"Characteristic velocity efficiency must be in \(0, 1\]"
     ):
-        core_performance.get_characteristic_velocity(
-            combustion_products, characteristic_velocity_efficiency
+        core_performance.check_characteristic_velocity_efficiency(
+            characteristic_velocity_efficiency
         )
 
 
@@ -104,33 +96,38 @@ def test_ideal_characteristic_velocity_is_what_a_choked_nozzle_delivers(
     nozzle_mass_flow = (
         -pressure_rate
         * free_chamber_volume
-        / (
-            combustion_products.gas_constant
-            * combustion_products.adiabatic_flame_temperature
-        )
+        / combustion_products.pressure_to_density_ratio
     )
 
     # the outflow is computed from this value, so only round-off separates them
     assert chamber_pressure * throat_area / nozzle_mass_flow == pytest.approx(
-        core_performance.get_ideal_characteristic_velocity(combustion_products),
-        rel=1e-12,
+        combustion_products.ideal_characteristic_velocity, rel=1e-12
     )
 
 
 @pytest.mark.parametrize(
-    "gas_constant, adiabatic_flame_temperature, isentropic_exponent, message",
+    "gas_constant, adiabatic_flame_temperature, message",
     [
-        (0.0, 2_800.0, 1.2, "Gas constant must be positive"),
-        (320.0, -1.0, 1.2, "Adiabatic flame temperature must be positive"),
-        (320.0, 2_800.0, 1.0, "Isentropic exponent must be greater than 1"),
+        (0.0, 2_800.0, "Gas constant must be positive"),
+        (320.0, -1.0, "Adiabatic flame temperature must be positive"),
     ],
 )
 def test_combustion_products_reject_unphysical_properties(
-    gas_constant, adiabatic_flame_temperature, isentropic_exponent, message
+    gas_constant, adiabatic_flame_temperature, message
 ):
     with pytest.raises(ValueError, match=message):
         core_performance.CombustionProducts(
             gas_constant=gas_constant,
             adiabatic_flame_temperature=adiabatic_flame_temperature,
-            isentropic_exponent=isentropic_exponent,
+            isentropic_exponent=1.2,
         )
+
+
+def test_combustion_products_with_an_exponent_of_one_have_no_characteristic_velocity():
+    """The Vandenkerckhove function, which divides by k - 1, rejects k = 1."""
+    combustion_products = core_performance.CombustionProducts(
+        gas_constant=320.0, adiabatic_flame_temperature=2_800.0, isentropic_exponent=1.0
+    )
+
+    with pytest.raises(ValueError, match="Isentropic exponent must be greater than 1"):
+        _ = combustion_products.ideal_characteristic_velocity

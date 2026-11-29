@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+import machwave.core.conversions as conversions
 import machwave.simulation.results as simulation_results
 
 if TYPE_CHECKING:
@@ -56,30 +57,32 @@ class BiliquidSimulationResult(
         }
 
     def _report_body(self) -> list[str]:
-        lines: list[str] = []
-        lines.append("\nBILIQUID ENGINE OPERATION RESULTS")
-
-        lines.append(f"Initial propellant mass: {self.propellant_mass[0]:.4f} kg")
-        lines.append(f"Burnout time: {self._format_burn_time(decimals=4)}")
-        lines.append(f"Thrust time: {self.thrust_time:.4f} s")
-
-        lines.append("\nCHAMBER PRESSURE (MPa)")
-        lines.append(f"  Max: {np.max(self.chamber_pressure) * 1e-6:.4f}")
-        lines.append(f"  Mean: {np.mean(self.chamber_pressure) * 1e-6:.4f}")
-
-        lines.append("\nTHRUST (N)")
-        lines.append(f"  Max: {np.max(self.thrust):.4f}")
-        lines.append(f"  Mean: {np.mean(self.thrust):.4f}")
-
-        lines.append("\nIMPULSE AND I_SP")
-        lines.append(f"  Total impulse: {self.total_impulse:.4f} N-s")
-        lines.append(f"  Specific impulse: {self.specific_impulse:.4f} s")
-
-        lines += self._report_characteristic_velocity()
-        lines += self._report_nozzle_losses()
-
-        lines.append("\nPROPELLANT REMAINING (kg)")
+        maximum_chamber_pressure = conversions.convert_pa_to_mpa(
+            float(np.max(self.chamber_pressure))
+        )
+        mean_chamber_pressure = conversions.convert_pa_to_mpa(
+            float(np.mean(self.chamber_pressure))
+        )
         label_width = max(len(name) for name in self.final_fluid_mass_per_line)
-        for name, mass in self.final_fluid_mass_per_line.items():
-            lines.append(f"  {name.capitalize() + ':':<{label_width + 1}} {mass:.4f}")
-        return lines
+        return [
+            "\nBILIQUID ENGINE OPERATION RESULTS",
+            f"Initial propellant mass: {self.propellant_mass[0]:.4f} kg",
+            f"Burnout time: {self._format_burn_time(decimals=4)}",
+            f"Thrust time: {self.thrust_time:.4f} s",
+            "\nCHAMBER PRESSURE (MPa)",
+            f"  Max: {maximum_chamber_pressure:.4f}",
+            f"  Mean: {mean_chamber_pressure:.4f}",
+            "\nTHRUST (N)",
+            f"  Max: {np.max(self.thrust):.4f}",
+            f"  Mean: {np.mean(self.thrust):.4f}",
+            "\nIMPULSE AND I_SP",
+            f"  Total impulse: {self.total_impulse:.4f} N-s",
+            f"  Specific impulse: {self.specific_impulse:.4f} s",
+            *self._report_characteristic_velocity(),
+            *self._report_nozzle_losses(),
+            "\nPROPELLANT REMAINING (kg)",
+            *(
+                f"  {name.capitalize() + ':':<{label_width + 1}} {mass:.4f}"
+                for name, mass in self.final_fluid_mass_per_line.items()
+            ),
+        ]

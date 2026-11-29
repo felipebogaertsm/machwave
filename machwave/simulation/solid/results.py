@@ -128,50 +128,57 @@ class SolidSimulationResult(
         return float(initial_propellant_volume / internal_chamber_volume)
 
     def _report_body(self) -> list[str]:
-        lines: list[str] = []
-        lines.append("\nBURN REGRESSION")
-        if self.propellant_mass[0] > 1:
-            lines.append(f" Propellant initial mass {self.propellant_mass[0]:.3f} kg")
-        else:
-            lines.append(
-                f" Propellant initial mass {self.propellant_mass[0] * 1e3:.3f} g"
+        initial_propellant_mass = self.propellant_mass[0]
+        if initial_propellant_mass > 1:
+            initial_mass_line = (
+                f" Propellant initial mass {initial_propellant_mass:.3f} kg"
             )
-        lines.append(
-            f" Initial propellant volume: {self.propellant_volume[0] * 1e6:.3f} cm^3"
+        else:
+            initial_mass_line = (
+                " Propellant initial mass "
+                f"{conversions.convert_kilogram_to_gram(initial_propellant_mass):.3f} g"
+            )
+        initial_propellant_volume = conversions.convert_cubic_meter_to_cubic_centimeter(
+            self.propellant_volume[0]
         )
-        lines.append(f" Initial burn area: {self.burn_area[0] * 1e4:.3f} cm^2")
-        lines.append(f" Peak burn area: {float(np.max(self.burn_area)) * 1e4:.3f} cm^2")
-        lines.append(" Mean Kn: %.2f" % np.mean(self.klemmung))
-        lines.append(" Max Kn: %.2f" % np.max(self.klemmung))
-        lines.append(
-            f" Initial to final Kn ratio: {self.initial_to_final_klemmung_ratio:.3f}"
+        initial_burn_area = conversions.convert_square_meter_to_square_centimeter(
+            self.burn_area[0]
         )
-        lines.append(f" Volumetric efficiency: {self.volumetric_efficiency:.3%}")
-        lines.append(" Burn profile: " + self.burn_profile)
-        lines.append(
+        peak_burn_area = conversions.convert_square_meter_to_square_centimeter(
+            float(np.max(self.burn_area))
+        )
+        maximum_chamber_pressure = conversions.convert_pa_to_mpa(
+            float(np.max(self.chamber_pressure))
+        )
+        mean_chamber_pressure = conversions.convert_pa_to_mpa(
+            float(np.mean(self.chamber_pressure))
+        )
+        max_mass_flux_imperial = conversions.convert_mass_flux_metric_to_imperial(
+            self.max_mass_flux
+        )
+        return [
+            "\nBURN REGRESSION",
+            initial_mass_line,
+            f" Initial propellant volume: {initial_propellant_volume:.3f} cm^3",
+            f" Initial burn area: {initial_burn_area:.3f} cm^2",
+            f" Peak burn area: {peak_burn_area:.3f} cm^2",
+            " Mean Kn: %.2f" % np.mean(self.klemmung),
+            " Max Kn: %.2f" % np.max(self.klemmung),
+            f" Initial to final Kn ratio: {self.initial_to_final_klemmung_ratio:.3f}",
+            f" Volumetric efficiency: {self.volumetric_efficiency:.3%}",
+            " Burn profile: " + self.burn_profile,
             f" Max initial mass flux: {self.max_mass_flux:.3f} kg/s-m-m or "
-            f"{conversions.convert_mass_flux_metric_to_imperial(self.max_mass_flux):.3f} "
-            "lb/s-in-in"
-        )
-
-        lines.append("\nCHAMBER PRESSURE")
-        lines.append(
-            f" Maximum, average chamber pressure: {np.max(self.chamber_pressure) * 1e-6:.3f}, "
-            f"{np.mean(self.chamber_pressure) * 1e-6:.3f} MPa"
-        )
-
-        lines.append("\nTHRUST AND IMPULSE")
-        lines.append(
-            f" Maximum, average thrust: {np.max(self.thrust):.3f}, {np.mean(self.thrust):.3f} N"
-        )
-        lines.append(
-            f" Total, specific impulses: {self.total_impulse:.3f} N-s, {self.specific_impulse:.3f} s"
-        )
-        lines.append(
+            f"{max_mass_flux_imperial:.3f} lb/s-in-in",
+            "\nCHAMBER PRESSURE",
+            " Maximum, average chamber pressure: "
+            f"{maximum_chamber_pressure:.3f}, {mean_chamber_pressure:.3f} MPa",
+            "\nTHRUST AND IMPULSE",
+            " Maximum, average thrust: "
+            f"{np.max(self.thrust):.3f}, {np.mean(self.thrust):.3f} N",
+            " Total, specific impulses: "
+            f"{self.total_impulse:.3f} N-s, {self.specific_impulse:.3f} s",
             f" Burnout time: {self._format_burn_time()}, "
-            f"thrust time: {self.thrust_time:.3f} s"
-        )
-
-        lines += self._report_characteristic_velocity()
-        lines += self._report_nozzle_losses()
-        return lines
+            f"thrust time: {self.thrust_time:.3f} s",
+            *self._report_characteristic_velocity(),
+            *self._report_nozzle_losses(),
+        ]

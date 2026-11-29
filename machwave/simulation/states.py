@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, ClassVar, TypeAlias
 
 import machwave.core.compressible_flow.isentropic as isentropic
 import machwave.core.compressible_flow.nozzle as nozzle_core
-import machwave.core.performance as performance
 import machwave.models.motors as motors
 
 if TYPE_CHECKING:
@@ -135,11 +134,11 @@ class MotorState(ABC):
         """
         combustion_products = propellant_properties.chamber_combustion_products
         self.ideal_characteristic_velocity.append(
-            performance.get_ideal_characteristic_velocity(combustion_products)
+            combustion_products.ideal_characteristic_velocity
         )
         self.characteristic_velocity.append(
-            performance.get_characteristic_velocity(
-                combustion_products, self.motor.characteristic_velocity_efficiency
+            combustion_products.get_characteristic_velocity(
+                self.motor.characteristic_velocity_efficiency
             )
         )
 

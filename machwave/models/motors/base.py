@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Generic, TypeVar
 
+import machwave.core.performance as performance
 import machwave.models.nozzle_losses as nozzle_losses
 import machwave.models.propellants as propellants
 import machwave.models.thrust_chamber as thrust_chamber_models
@@ -35,11 +36,9 @@ class Motor(Generic[P, T], ABC):
                 `nozzle_loss_model` is missing, or if its mixture type does not
                 match the propellant.
         """
-        if not 0.0 < characteristic_velocity_efficiency <= 1.0:
-            raise ValueError(
-                "characteristic_velocity_efficiency must be in the range (0, 1], got "
-                f"{characteristic_velocity_efficiency}"
-            )
+        performance.check_characteristic_velocity_efficiency(
+            characteristic_velocity_efficiency
+        )
 
         if nozzle_loss_model is None:
             raise ValueError(

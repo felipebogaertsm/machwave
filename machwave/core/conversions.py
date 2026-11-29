@@ -201,3 +201,42 @@ def convert_kgm3_to_gcc(density_kgm3: float) -> float:
         Density in g/cc.
     """
     return density_kgm3 / 1000.0
+
+
+def convert_square_meter_to_square_centimeter(area: FloatOrArray) -> FloatOrArray:
+    """
+    Converts area in m^2 to cm^2.
+
+    Args:
+        area: Area [m^2], scalar or array.
+
+    Returns:
+        Area [cm^2], with the same shape as the input.
+    """
+    return area * 1e4
+
+
+def convert_cubic_meter_to_cubic_centimeter(volume: FloatOrArray) -> FloatOrArray:
+    """
+    Converts volume in m^3 to cm^3.
+
+    Args:
+        volume: Volume [m^3], scalar or array.
+
+    Returns:
+        Volume [cm^3], with the same shape as the input.
+    """
+    return volume * 1e6
+
+
+def convert_kilogram_to_gram(mass: float) -> float:
+    """
+    Converts mass in kg to g.
+
+    Args:
+        mass: Mass [kg].
+
+    Returns:
+        Mass [g].
+    """
+    return mass * 1e3

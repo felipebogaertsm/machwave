@@ -45,7 +45,7 @@ def constant(value):
         (
             1.5e5,
             0.05,
-        ),  # sub-critical: external_pressure/chamber_pressure above critical
+        ),  # subsonic: external_pressure/chamber_pressure above critical
     ],
 )
 def test_zero_volume_rate_matches_rigid_form(chamber_pressure, mass_flow_in):
@@ -75,10 +75,7 @@ def test_balanced_mass_flow_isolates_volume_term():
     mass_flow_out = (
         -baseline
         * BASE_KWARGS["free_chamber_volume"]
-        / (
-            BASE_KWARGS["combustion_products"].gas_constant
-            * BASE_KWARGS["combustion_products"].adiabatic_flame_temperature
-        )
+        / (BASE_KWARGS["combustion_products"].pressure_to_density_ratio)
     )
 
     free_chamber_volume_rate = 2.5e-5
@@ -215,7 +212,7 @@ def test_staged_inflow_tracks_refined_reference_better_than_freezing():
 class TestChamberBelowAmbient:
     """A chamber that falls to ambient stops driving the nozzle.
 
-    The sub-critical branch takes the square root of one minus a power of the
+    The subsonic branch takes the square root of one minus a power of the
     pressure ratio, which turns negative once the chamber drops below ambient.
     A blowdown reaches that on the way out, and the derivative has to stay a
     number for the integrator to land there.
@@ -255,7 +252,7 @@ class TestChamberBelowAmbient:
 
 @pytest.mark.parametrize(
     "chamber_pressure",
-    [5.0e6, 1.5e5],  # choked, sub-critical
+    [5.0e6, 1.5e5],  # choked, subsonic
 )
 def test_characteristic_velocity_efficiency_divides_the_outflow(chamber_pressure):
     """With no inflow, the pressure falls at the lossless rate divided by η."""
@@ -273,7 +270,10 @@ def test_characteristic_velocity_efficiency_divides_the_outflow(chamber_pressure
         **BASE_KWARGS,
     )
 
-    assert derated == pytest.approx(lossless / characteristic_velocity_efficiency)
+    # one division apart, so only round-off separates them
+    assert derated == pytest.approx(
+        lossless / characteristic_velocity_efficiency, rel=1e-12
+    )
 
 
 def test_characteristic_velocity_efficiency_leaves_the_stored_gas_alone():
@@ -293,8 +293,7 @@ def test_characteristic_velocity_efficiency_leaves_the_stored_gas_alone():
     ]
 
     expected = (
-        kwargs["combustion_products"].gas_constant
-        * kwargs["combustion_products"].adiabatic_flame_temperature
+        kwargs["combustion_products"].pressure_to_density_ratio
         / kwargs["free_chamber_volume"]
         * mass_flow_in
     )
@@ -303,7 +302,7 @@ def test_characteristic_velocity_efficiency_leaves_the_stored_gas_alone():
 
 
 def test_outflow_is_continuous_where_the_nozzle_chokes():
-    """The sub-critical flow function meets the Vandenkerckhove function there."""
+    """The subsonic flow function meets the Vandenkerckhove function there."""
     critical_pressure_ratio = isentropic.get_critical_pressure_ratio(
         k=BASE_KWARGS["combustion_products"].isentropic_exponent
     )
@@ -321,7 +320,7 @@ def test_outflow_is_continuous_where_the_nozzle_chokes():
         for offset in (relative_offset, -relative_offset)
     ]
 
-    # the sub-critical branch has zero slope at the critical ratio, so the gap is
+    # the subsonic branch has zero slope at the critical ratio, so the gap is
     # second order in the offset
     assert rates[0] == pytest.approx(rates[1], rel=1e-9)
 

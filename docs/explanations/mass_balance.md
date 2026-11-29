@@ -37,7 +37,7 @@ $$
 \eta_{c^*} = \frac{c^*}{c^*_\text{ideal}}, \qquad c^* = \frac{P_0 A_t}{\dot{m}_{out}}, \qquad c^*_\text{ideal} = \frac{\sqrt{R T_0}}{H_\text{choked}}
 $$
 
-(Huzel & Huang 1967, Eqs. 1-32 and 1-41)
+(Huzel & Huang 1967, Eqs. 1-32 and 1-41; Sutton & Biblarz 2001, Eqs. 2-18 and 3-32)
 
 $A_t = C_d A_{t,\text{geo}}$ is the effective throat area.
 $H_\text{choked}$ is the choked flow function defined below.
@@ -50,7 +50,7 @@ The subsonic outflow is divided by $\eta_{c^*}$ as well.
 This treats the loss as a loss of energy in the $\sqrt{R T_0}$ term, which both flow regimes share.
 It is an assumption: $\eta_{c^*}$ cannot be measured while the throat is subsonic.
 
-$c^*_\text{ideal}$ is computed by [`get_ideal_characteristic_velocity`][machwave.core.performance.get_ideal_characteristic_velocity] and $c^*$ by [`get_characteristic_velocity`][machwave.core.performance.get_characteristic_velocity].
+[`CombustionProducts`][machwave.core.performance.CombustionProducts] holds $R$, $T_0$ and $k$ and gives $c^*_\text{ideal}$ and $c^*$.
 The mass balance takes its outflow from that same $c^*$.
 [`SimulationResult`][machwave.simulation.results.SimulationResult] records `ideal_characteristic_velocity` and `characteristic_velocity` on every step.
 

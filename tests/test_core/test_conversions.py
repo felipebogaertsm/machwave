@@ -196,3 +196,27 @@ def test_convert_kgm3_to_gcc(kgm3, expected_gcc):
     assert conversions.convert_kgm3_to_gcc(kgm3) == pytest.approx(
         expected_gcc, rel=1e-2
     )
+
+
+@pytest.mark.parametrize("square_meters, expected", [(1.539e-4, 1.539), (0.0, 0.0)])
+def test_convert_square_meter_to_square_centimeter(square_meters, expected):
+    # a power of ten, so only round-off separates them
+    assert conversions.convert_square_meter_to_square_centimeter(
+        square_meters
+    ) == pytest.approx(expected, rel=1e-12)
+
+
+@pytest.mark.parametrize("cubic_meters, expected", [(8.81452e-4, 881.452), (0.0, 0.0)])
+def test_convert_cubic_meter_to_cubic_centimeter(cubic_meters, expected):
+    # a power of ten, so only round-off separates them
+    assert conversions.convert_cubic_meter_to_cubic_centimeter(
+        cubic_meters
+    ) == pytest.approx(expected, rel=1e-12)
+
+
+@pytest.mark.parametrize("kilograms, expected", [(1.647, 1647.0), (0.0, 0.0)])
+def test_convert_kilogram_to_gram(kilograms, expected):
+    # a power of ten, so only round-off separates them
+    assert conversions.convert_kilogram_to_gram(kilograms) == pytest.approx(
+        expected, rel=1e-12
+    )
