@@ -36,6 +36,9 @@ def get_choked_flow_function(isentropic_exponent: float) -> float:
     """
     Get the Vandenkerckhove function.
 
+    Calculates the dimensionless mass flux through a choked nozzle, only dependent on
+    the isentropic exponent.
+
     Args:
         isentropic_exponent: Isentropic exponent of the gas, greater than 1.
 
