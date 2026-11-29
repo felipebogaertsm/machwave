@@ -19,7 +19,7 @@ class BiliquidEngine(
         propellant: propellants.BiliquidPropellant,
         thrust_chamber: thrust_chamber_models.BiliquidEngineThrustChamber,
         feed_system: feed_system_base.FeedSystem,
-        combustion_efficiency: float = 0.95,
+        characteristic_velocity_efficiency: float = 0.95,
         nozzle_loss_model: nozzle_losses.NozzleLossModel | None = None,
     ) -> None:
         """
@@ -31,14 +31,14 @@ class BiliquidEngine(
                 injector).
             feed_system: Propellant feed system (tanks, lines, pumps or
                 pressurization).
-            combustion_efficiency: The ratio of the real to the ideal characteristic
-                velocity (0, 1].
+            characteristic_velocity_efficiency: Ratio of the real to the ideal
+                characteristic velocity (0, 1].
             nozzle_loss_model: Nozzle loss model.
         """
         super().__init__(
             propellant,
             thrust_chamber,
-            combustion_efficiency,
+            characteristic_velocity_efficiency,
             nozzle_loss_model=nozzle_loss_model
             or nozzle_losses.presets.constant_efficiency_loss_model(
                 mixture_type=propellants.MixtureType.BILIQUID

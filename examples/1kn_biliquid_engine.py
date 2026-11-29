@@ -79,7 +79,7 @@ def main():
         propellant=propellant,
         feed_system=feed_system,
         thrust_chamber=thrust_chamber,
-        combustion_efficiency=0.98,
+        characteristic_velocity_efficiency=0.98,
         nozzle_loss_model=nozzle_losses.presets.constant_efficiency_loss_model(
             efficiency=0.88, mixture_type=propellants.MixtureType.BILIQUID
         ),
