@@ -74,10 +74,6 @@ Each line's [`FeedlineResistance`][machwave.models.feed_systems.lines.FeedlineRe
 The injector picks the orifice model per line from its [`MassFlowModel`][machwave.models.thrust_chamber.injector.MassFlowModel].
 A line with no resistance loses nothing.
 
-`line_losses`, `oxidizer_line_loss` and `fuel_line_loss` are deprecated.
-They take a fixed pressure drop off the feedline head whatever the flow.
-Give each line a `FeedlineResistance` instead.
-
 ---
 
 ## `SingleLinePressureFedFeedSystem`
@@ -102,8 +98,6 @@ feed_system = SingleLinePressureFedFeedSystem.from_oxidizer_tank(
     line_resistance=FeedlineResistance(loss_coefficient=8.0, flow_area=9.37e-5),
 )
 ```
-
-The fixed `line_loss` is deprecated in favor of `line_resistance`.
 
 A monoliquid names its own line and role instead, through the `PropellantLine` constructor.
 
