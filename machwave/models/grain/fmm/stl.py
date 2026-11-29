@@ -80,8 +80,8 @@ class FMMSTLGrainSegment(grain_fmm.FMMGrainSegment3D, ABC):
         """
         Generate the initial face map by voxelizing an STL mesh.
 
-        The trimesh voxel grid does not line up with the FMM grid, so it is
-        resampled onto the canonical `(normalized_length, grid_resolution, grid_resolution)`
+        The trimesh voxel grid does not line up with the FMM grid, so it is resampled
+        onto the canonical `(normalized_length, grid_resolution, grid_resolution)`
         shape the rest of the 3D machinery expects.
 
         Raises:

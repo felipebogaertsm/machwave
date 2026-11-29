@@ -6,7 +6,7 @@ import machwave.models.grain.fmm as grain_fmm
 
 
 class FinocylGrainSegment(grain_fmm.FMMGrainSegment3D):
-    """Grain segment with a central bore and radial fins over a partial axial section."""
+    """Grain segment with a central bore and radial fins over part of its length."""
 
     def __init__(
         self,

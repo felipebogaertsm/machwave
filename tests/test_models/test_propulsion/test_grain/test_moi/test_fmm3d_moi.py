@@ -268,13 +268,16 @@ class TestFMM3DGrainMultiSegmentMomentOfInertia:
         assert moi_with_spacing[1, 1] > moi_no_spacing[1, 1]
         assert moi_with_spacing[2, 2] > moi_no_spacing[2, 2]
 
-        # Axial MOI (Ixx) should be the same (spacing doesn't affect radial distribution)
+        # Axial MOI (Ixx) should be the same (spacing doesn't affect radial
+        # distribution)
         np.testing.assert_almost_equal(
             moi_with_spacing[0, 0], moi_no_spacing[0, 0], decimal=6
         )
 
     def test_parallel_axis_theorem_validation(self, segment_factory, geometry_name):
-        """Validate that parallel axis theorem is correctly applied in multi-segment grain."""
+        """
+        Validate that parallel axis theorem is correctly applied in multi-segment grain.
+        """
         grain = grain_models.Grain(spacing=0.01)
 
         # Create two segments
