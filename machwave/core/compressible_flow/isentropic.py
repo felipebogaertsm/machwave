@@ -34,10 +34,10 @@ def get_critical_pressure_ratio(k: float) -> float:
 
 def get_choked_flow_function(isentropic_exponent: float) -> float:
     """
-    Get the Vandenkerckhove function, the mass flux of a choked throat.
+    Get the Vandenkerckhove function.
 
-    A choked throat passes the mass flow `P0 * At * Γ / sqrt(R * T0)`, so `Γ` depends
-    only on the isentropic exponent.
+    Calculates the dimensionless mass flux through a choked nozzle, only dependent on
+    the isentropic exponent.
 
     Args:
         isentropic_exponent: Isentropic exponent of the gas, greater than 1.
