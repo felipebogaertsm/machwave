@@ -2,8 +2,8 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 import numpy as np
-from scipy.ndimage import binary_erosion, distance_transform_edt
 from numpy.typing import NDArray
+from scipy.ndimage import binary_erosion, distance_transform_edt
 
 import machwave.common.extras as extras
 import machwave.models.grain as grain
@@ -239,7 +239,7 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         return bool(np.any(masked_face.data[np.asarray(unmasked, dtype=bool)] == 0))
 
     def _compute_regression_distance(self, masked_face: np.ndarray) -> np.ndarray:
-        """Return the regression distance from the burning surface in normalized web units."""
+        """Return the regression distance from the burning surface [normalized web]."""
         skfmm = extras.require("skfmm", extras.FMM)
         distance = skfmm.distance(masked_face, dx=self.get_radial_grid_spacing())
         return distance * (2.0 / self.outer_diameter)
@@ -302,7 +302,8 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
             web_distance: The distance traveled into the grain web.
 
         Returns:
-            A NumPy array with -1, 0, or 1 indicating the grain face at the specified web distance.
+            A NumPy array with -1, 0, or 1 indicating the grain face at the specified
+            web distance.
         """
         web_distance_normalized = self.normalize(web_distance)
         regression_map = self.get_regression_map()

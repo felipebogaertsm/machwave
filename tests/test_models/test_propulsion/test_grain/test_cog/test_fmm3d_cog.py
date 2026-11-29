@@ -114,7 +114,10 @@ class TestFMM3DGrainMultiSegmentCoG:
     def test_three_segments_burn_progression_constant_cog(
         self, segment_factory, geometry_name
     ):
-        """Test that CoG remains relatively constant during burn for 3 identical 3D segments."""
+        """
+        Test that CoG remains relatively constant during burn for 3 identical 3D
+        segments.
+        """
         grain = grain_models.Grain(spacing=0.01)
 
         segment1 = segment_factory(length=0.1, outer_diameter=0.1)

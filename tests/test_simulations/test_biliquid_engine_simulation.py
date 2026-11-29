@@ -8,6 +8,7 @@ it can be reused by benchmarks under tests/benchmarks/.
 
 from __future__ import annotations
 
+import dataclasses
 import io
 import warnings
 
@@ -55,6 +56,30 @@ def test_thrust_time_is_finite_and_positive(
 ) -> None:
     assert np.isfinite(simulation_result.thrust_time)
     assert simulation_result.thrust_time > 0.0
+
+
+def test_time_step_longer_than_the_time_constant_matches_the_default_step(
+    simulation_result: biliquid_simulation.BiliquidSimulationResult,
+) -> None:
+    motor, params = motor_builders.build_1kn_biliquid_engine()
+
+    coarse_time_step = 4e-4
+    coarse_result = run_simulation(
+        motor, dataclasses.replace(params, d_t=coarse_time_step)
+    )
+
+    # the steady state at 1 s does not depend on the step
+    assert np.interp(
+        1.0, coarse_result.time, coarse_result.chamber_pressure
+    ) == pytest.approx(
+        np.interp(1.0, simulation_result.time, simulation_result.chamber_pressure),
+        rel=1e-9,
+    )
+    # the lines drain with first-order accuracy in time, so burnout shifts with the
+    # step. Measured relative difference: 2.1e-5
+    assert coarse_result.total_impulse == pytest.approx(
+        simulation_result.total_impulse, rel=1e-3
+    )
 
 
 def test_motor_is_re_runnable() -> None:
@@ -217,6 +242,16 @@ def test_run_timestep_sets_end_burn_when_oxidizer_exhausts() -> None:
 
     assert state.end_burn is True
     assert state.burn_time == pytest.approx(state.time[-1])
+
+
+def test_a_line_capped_at_its_remaining_mass_drains_to_zero() -> None:
+    state = _build_state_for_burnout_test()
+    mass_that_rounds_up_through_the_time_step = 1.0000000000000006e-10
+    state.fluid_mass_per_line["fuel"][-1] = mass_that_rounds_up_through_the_time_step
+
+    state.run_timestep(d_t=1e-4, external_pressure=1e5)
+
+    assert state.fluid_mass_per_line["fuel"][-1] == 0.0
 
 
 def test_flows_stop_after_fuel_exhausts() -> None:
