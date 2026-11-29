@@ -405,20 +405,20 @@ def test_simulation_runs_through_burnout_without_crashing(
     assert simulation_result.propellant_mass[-1] <= simulation_result.propellant_mass[0]
 
 
-def test_combustion_efficiency_derates_chamber_not_thrust_coefficient() -> None:
-    """Combustion efficiency acts on the chamber side, not the thrust coefficient.
+def test_efficiency_derates_the_chamber_not_the_thrust_coefficient() -> None:
+    """The efficiency acts on the chamber side, not the thrust coefficient.
 
     The nozzle efficiency applied to the thrust coefficient depends only on
-    geometry and nozzle losses, so it is independent of the motor's combustion
-    efficiency. Combustion efficiency instead derates the characteristic velocity
-    of the chamber, so the chamber-pressure path responds to it.
+    geometry and nozzle losses, so it does not depend on the characteristic
+    velocity efficiency. That efficiency derates the characteristic velocity of
+    the chamber, so the chamber-pressure path responds to it.
     """
 
     def first_step(
-        combustion_efficiency: float,
+        characteristic_velocity_efficiency: float,
     ) -> biliquid_simulation.BiliquidEngineState:
         motor, params = motor_builders.build_1kn_biliquid_engine()
-        motor.combustion_efficiency = combustion_efficiency
+        motor.characteristic_velocity_efficiency = characteristic_velocity_efficiency
         state = biliquid_simulation.BiliquidEngineState(
             motor=motor,
             igniter_pressure=params.igniter_pressure,
@@ -435,15 +435,15 @@ def test_combustion_efficiency_derates_chamber_not_thrust_coefficient() -> None:
 
 
 @pytest.mark.parametrize(
-    "combustion_efficiency, discharge_coefficient",
+    "characteristic_velocity_efficiency, discharge_coefficient",
     [(1.0, 1.0), (0.9, 1.0), (0.9, 0.9)],
 )
-def test_combustion_efficiency_is_the_delivered_characteristic_velocity_efficiency(
-    combustion_efficiency: float, discharge_coefficient: float
+def test_the_steady_state_delivers_the_recorded_characteristic_velocity(
+    characteristic_velocity_efficiency: float, discharge_coefficient: float
 ) -> None:
-    """At steady state, the characteristic velocity ratio equals the efficiency."""
+    """At steady state, pressure times throat area over mass flow is the real c*."""
     motor, params = motor_builders.build_1kn_biliquid_engine()
-    motor.combustion_efficiency = combustion_efficiency
+    motor.characteristic_velocity_efficiency = characteristic_velocity_efficiency
     motor.thrust_chamber.nozzle.discharge_coefficient = discharge_coefficient
     state = biliquid_simulation.BiliquidEngineState(
         motor=motor,
@@ -463,21 +463,10 @@ def test_combustion_efficiency_is_the_delivered_characteristic_velocity_efficien
         chamber_pressure * discharge_coefficient * throat_area / mass_flow
     )
 
-    properties = motor.propellant.evaluate(
-        chamber_pressure=chamber_pressure,
-        expansion_ratio=motor.thrust_chamber.nozzle.expansion_ratio,
-        mixture_ratio=state.oxidizer_to_fuel_ratio[-1],
+    assert delivered_characteristic_velocity == pytest.approx(
+        state.characteristic_velocity[-1], rel=1e-9
     )
-    specific_heat_ratio = properties.k_chamber
-    vandenkerckhove_function = np.sqrt(specific_heat_ratio) * (
-        2.0 / (specific_heat_ratio + 1.0)
-    ) ** ((specific_heat_ratio + 1.0) / (2.0 * (specific_heat_ratio - 1.0)))
-    ideal_characteristic_velocity = (
-        np.sqrt(properties.R_chamber * properties.adiabatic_flame_temperature)
-        / vandenkerckhove_function
-    )
-
-    assert (
-        delivered_characteristic_velocity / ideal_characteristic_velocity
-        == pytest.approx(combustion_efficiency, rel=1e-9)
+    assert state.characteristic_velocity[-1] == pytest.approx(
+        characteristic_velocity_efficiency * state.ideal_characteristic_velocity[-1],
+        rel=1e-12,
     )

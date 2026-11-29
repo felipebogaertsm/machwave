@@ -16,7 +16,6 @@ import numpy as np
 import pytest
 
 import machwave.core.compressible_flow.isentropic as isentropic
-import machwave.core.performance as performance
 import machwave.models.motors as motors_models
 import machwave.models.nozzle_losses as nozzle_losses
 import machwave.models.nozzle_losses.components.constant as constant
@@ -162,17 +161,12 @@ def test_loss_fraction_series_match_model_components() -> None:
         assert np.all((series >= 0.0) & (series <= 1.0))
 
 
-def test_effective_flame_temperature_uses_motor_combustion_efficiency() -> None:
-    """The solid read site sources combustion efficiency from the motor.
+def test_chamber_pressure_uses_the_motor_characteristic_velocity_efficiency() -> None:
+    """A more efficient motor reaches a higher pressure after one identical step."""
 
-    The characteristic velocity scales with the motor's combustion efficiency,
-    so a more efficient motor produces a higher chamber pressure after one
-    identical time step.
-    """
-
-    def first_step_chamber_pressure(combustion_efficiency: float) -> float:
+    def first_step_chamber_pressure(characteristic_velocity_efficiency: float) -> float:
         motor, params = motor_builders.build_nero_motor()
-        motor.combustion_efficiency = combustion_efficiency
+        motor.characteristic_velocity_efficiency = characteristic_velocity_efficiency
         state = solid_simulation.SolidMotorState(
             motor=motor,
             igniter_pressure=params.igniter_pressure,
@@ -184,13 +178,13 @@ def test_effective_flame_temperature_uses_motor_combustion_efficiency() -> None:
     assert first_step_chamber_pressure(1.0) > first_step_chamber_pressure(0.5)
 
 
-@pytest.mark.parametrize("combustion_efficiency", [1.0, 0.9])
-def test_combustion_efficiency_is_the_delivered_characteristic_velocity_efficiency(
-    combustion_efficiency: float,
+@pytest.mark.parametrize("characteristic_velocity_efficiency", [1.0, 0.9])
+def test_mid_burn_delivers_the_recorded_characteristic_velocity(
+    characteristic_velocity_efficiency: float,
 ) -> None:
-    """Mid-burn, the characteristic velocity ratio equals the efficiency."""
+    """Mid-burn, pressure times throat area over nozzle mass flow is the real c*."""
     motor, params = motor_builders.build_nero_motor()
-    motor.combustion_efficiency = combustion_efficiency
+    motor.characteristic_velocity_efficiency = characteristic_velocity_efficiency
     state = solid_simulation.SolidMotorState(
         motor=motor,
         igniter_pressure=params.igniter_pressure,
@@ -205,14 +199,11 @@ def test_combustion_efficiency_is_the_delivered_characteristic_velocity_efficien
         chamber_pressure=chamber_pressure,
         expansion_ratio=motor.thrust_chamber.nozzle.expansion_ratio,
     )
-    effective_flame_temperature = performance.get_effective_flame_temperature(
-        adiabatic_flame_temperature=properties.adiabatic_flame_temperature,
-        combustion_efficiency=combustion_efficiency,
-    )
+    # the stored gas is at the adiabatic flame temperature
     stored_gas_mass = [
         state.chamber_pressure[i]
         * state.free_chamber_volume[i]
-        / (properties.R_chamber * effective_flame_temperature)
+        / (properties.R_chamber * properties.adiabatic_flame_temperature)
         for i in (mid_burn_index - 1, mid_burn_index + 1)
     ]
     stored_gas_mass_rate = (stored_gas_mass[1] - stored_gas_mass[0]) / (2 * params.d_t)
@@ -228,19 +219,14 @@ def test_combustion_efficiency_is_the_delivered_characteristic_velocity_efficien
         / nozzle_mass_flow
     )
 
-    specific_heat_ratio = properties.k_chamber
-    vandenkerckhove_function = np.sqrt(specific_heat_ratio) * (
-        2.0 / (specific_heat_ratio + 1.0)
-    ) ** ((specific_heat_ratio + 1.0) / (2.0 * (specific_heat_ratio - 1.0)))
-    ideal_characteristic_velocity = (
-        np.sqrt(properties.R_chamber * properties.adiabatic_flame_temperature)
-        / vandenkerckhove_function
-    )
-
     # loose because the stored gas term is a finite difference in time
-    assert (
-        delivered_characteristic_velocity / ideal_characteristic_velocity
-        == pytest.approx(combustion_efficiency, rel=1e-4)
+    assert delivered_characteristic_velocity == pytest.approx(
+        state.characteristic_velocity[mid_burn_index], rel=1e-4
+    )
+    assert state.characteristic_velocity[mid_burn_index] == pytest.approx(
+        characteristic_velocity_efficiency
+        * state.ideal_characteristic_velocity[mid_burn_index],
+        rel=1e-12,
     )
 
 
@@ -258,6 +244,24 @@ def test_report_includes_nozzle_losses() -> None:
     assert "Average nozzle efficiency" in output
     for label in motor.nozzle_loss_model.component_labels.values():
         assert label in output
+
+
+def test_result_records_the_real_and_the_ideal_characteristic_velocity() -> None:
+    """The real c* is the efficiency times the ideal c* on every step."""
+    motor, params = motor_builders.build_nero_motor()
+    motor.characteristic_velocity_efficiency = 0.9
+    result = run_simulation(motor, params)
+
+    assert np.all(result.ideal_characteristic_velocity > 0.0)
+    np.testing.assert_allclose(
+        result.characteristic_velocity,
+        0.9 * result.ideal_characteristic_velocity,
+        rtol=1e-12,
+    )
+
+    buffer = io.StringIO()
+    result.report(file=buffer)
+    assert "Average real, ideal characteristic velocity" in buffer.getvalue()
 
 
 def test_all_both_targets_match_legacy_scalar_correction() -> None:

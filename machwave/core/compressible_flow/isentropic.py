@@ -32,6 +32,28 @@ def get_critical_pressure_ratio(k: float) -> float:
     return (2 / (k + 1)) ** (k / (k - 1))
 
 
+def get_choked_flow_function(isentropic_exponent: float) -> float:
+    """
+    Get the Vandenkerckhove function, the mass flux of a choked throat.
+
+    A choked throat passes the mass flow `P0 * At * Γ / sqrt(R * T0)`, so `Γ` depends
+    only on the isentropic exponent.
+
+    Args:
+        isentropic_exponent: Isentropic exponent of the gas.
+
+    Returns:
+        Vandenkerckhove function Γ [-].
+
+    References:
+        Sutton, G. P., & Biblarz, O. (2001). Rocket Propulsion Elements (7th ed.).
+        Wiley. Eq. 3-24.
+    """
+    return isentropic_exponent**0.5 * (2 / (isentropic_exponent + 1)) ** (
+        (isentropic_exponent + 1) / (2 * (isentropic_exponent - 1))
+    )
+
+
 def get_expansion_ratio_from_exit_mach(mach: float, k: float) -> float:
     """
     Get expansion ratio from exit Mach number.

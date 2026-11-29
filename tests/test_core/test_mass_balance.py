@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+import machwave.core.compressible_flow.isentropic as isentropic
 import machwave.core.mass_balance as mass_balance
 import machwave.core.solvers.rk4 as rk4
 
@@ -10,7 +11,7 @@ BASE_KWARGS = {
     "throat_area": 1.0e-4,
     "k": 1.18,
     "R": 320.0,
-    "flame_temperature": 2_800.0,
+    "adiabatic_flame_temperature": 2_800.0,
     "nozzle_discharge_coefficient": 0.95,
 }
 
@@ -22,7 +23,7 @@ STAGED_CHAMBER_KWARGS = {
     "throat_area": 7.7e-5,
     "k": 1.2,
     "R": 320.0,
-    "flame_temperature": 2_800.0,
+    "adiabatic_flame_temperature": 2_800.0,
     "nozzle_discharge_coefficient": 0.95,
 }
 BURN_RATE_COEFFICIENT = 1.2e-4
@@ -71,7 +72,7 @@ def test_balanced_mass_flow_isolates_volume_term():
     mass_flow_out = (
         -baseline
         * BASE_KWARGS["free_chamber_volume"]
-        / (BASE_KWARGS["R"] * BASE_KWARGS["flame_temperature"])
+        / (BASE_KWARGS["R"] * BASE_KWARGS["adiabatic_flame_temperature"])
     )
 
     free_chamber_volume_rate = 2.5e-5
@@ -244,3 +245,72 @@ class TestChamberBelowAmbient:
         )
 
         assert derivative > 0.0
+
+
+@pytest.mark.parametrize(
+    "chamber_pressure",
+    [5.0e6, 1.5e5],  # choked, sub-critical
+)
+def test_characteristic_velocity_efficiency_divides_the_outflow(chamber_pressure):
+    """With no inflow, the pressure falls at η times the lossless rate."""
+    characteristic_velocity_efficiency = 0.9
+
+    (lossless,) = mass_balance.compute_chamber_pressure_mass_balance(
+        chamber_pressure=chamber_pressure,
+        mass_flow_in=constant(0.0),
+        **BASE_KWARGS,
+    )
+    (derated,) = mass_balance.compute_chamber_pressure_mass_balance(
+        chamber_pressure=chamber_pressure,
+        mass_flow_in=constant(0.0),
+        characteristic_velocity_efficiency=characteristic_velocity_efficiency,
+        **BASE_KWARGS,
+    )
+
+    assert derated == pytest.approx(lossless / characteristic_velocity_efficiency)
+
+
+def test_characteristic_velocity_efficiency_leaves_the_stored_gas_alone():
+    """With no outflow, the pressure rise does not depend on the efficiency."""
+    kwargs = {**BASE_KWARGS, "external_pressure": 2.0e5}
+    chamber_pressure = kwargs["external_pressure"]  # no flow out of the nozzle
+
+    rates = [
+        mass_balance.compute_chamber_pressure_mass_balance(
+            chamber_pressure=chamber_pressure,
+            mass_flow_in=constant(0.1),
+            characteristic_velocity_efficiency=efficiency,
+            **kwargs,
+        )[0]
+        for efficiency in (1.0, 0.5)
+    ]
+
+    expected = (
+        kwargs["R"]
+        * kwargs["adiabatic_flame_temperature"]
+        / kwargs["free_chamber_volume"]
+        * 0.1
+    )
+    assert rates == pytest.approx([expected, expected], rel=1e-12)
+
+
+def test_outflow_is_continuous_where_the_nozzle_chokes():
+    """The sub-critical flow function meets the Vandenkerckhove function there."""
+    critical_pressure_ratio = isentropic.get_critical_pressure_ratio(k=BASE_KWARGS["k"])
+    chamber_pressure = BASE_KWARGS["external_pressure"] / critical_pressure_ratio
+    relative_offset = 1e-9
+
+    rates = [
+        mass_balance.compute_chamber_pressure_mass_balance(
+            chamber_pressure=chamber_pressure * (1 + offset),
+            mass_flow_in=constant(0.0),
+            characteristic_velocity_efficiency=0.9,
+            **BASE_KWARGS,
+        )[0]
+        / (1 + offset)
+        for offset in (relative_offset, -relative_offset)
+    ]
+
+    # the sub-critical branch has zero slope at the critical ratio, so the gap is
+    # second order in the offset
+    assert rates[0] == pytest.approx(rates[1], rel=1e-9)

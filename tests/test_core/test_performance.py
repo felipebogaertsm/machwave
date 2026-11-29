@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+import machwave.core.mass_balance as mass_balance
 import machwave.core.performance as core_performance
 
 
@@ -31,24 +32,54 @@ def test_get_specific_impulse_is_nan_when_no_propellant_was_expelled():
     assert np.isnan(core_performance.get_specific_impulse(2500.0, 0.0))
 
 
-def test_effective_flame_temperature_unity_efficiency_is_unchanged():
-    """An efficiency of 1.0 returns the flame temperature untouched."""
-    assert core_performance.get_effective_flame_temperature(
-        adiabatic_flame_temperature=2_800.0, combustion_efficiency=1.0
-    ) == pytest.approx(2_800.0)
+def test_ideal_characteristic_velocity_is_the_root_of_r_t_over_the_flow_function():
+    """c* = sqrt(R T0) / Γ, which for k = 1.4 has Γ = 0.684731."""
+    gas_constant = 320.0
+    adiabatic_flame_temperature = 2_800.0
 
-
-@pytest.mark.parametrize(
-    "combustion_efficiency, adiabatic_flame_temperature, expected",
-    [
-        (0.95, 2_800.0, 0.95**2 * 2_800.0),
-        (0.5, 2_800.0, 700.0),
-    ],
-)
-def test_effective_flame_temperature_squares_the_characteristic_velocity_efficiency(
-    combustion_efficiency, adiabatic_flame_temperature, expected
-):
-    assert core_performance.get_effective_flame_temperature(
+    ideal_characteristic_velocity = core_performance.get_ideal_characteristic_velocity(
+        gas_constant=gas_constant,
         adiabatic_flame_temperature=adiabatic_flame_temperature,
-        combustion_efficiency=combustion_efficiency,
-    ) == pytest.approx(expected)
+        isentropic_exponent=1.4,
+    )
+
+    assert ideal_characteristic_velocity == pytest.approx(
+        np.sqrt(gas_constant * adiabatic_flame_temperature) / 0.684731, rel=1e-6
+    )
+
+
+@pytest.mark.parametrize("chamber_pressure", [2.0e6, 7.0e6])
+def test_ideal_characteristic_velocity_is_what_a_choked_nozzle_delivers(
+    chamber_pressure,
+):
+    """With no loss, P0 At over the mass balance outflow is the ideal c*."""
+    gas_constant = 320.0
+    adiabatic_flame_temperature = 2_800.0
+    isentropic_exponent = 1.2
+    free_chamber_volume = 1.0e-3
+    throat_area = 1.0e-4
+    (pressure_rate,) = mass_balance.compute_chamber_pressure_mass_balance(
+        chamber_pressure=chamber_pressure,
+        external_pressure=101_325.0,
+        mass_flow_in=lambda _chamber_pressure: 0.0,
+        free_chamber_volume=free_chamber_volume,
+        throat_area=throat_area,
+        k=isentropic_exponent,
+        R=gas_constant,
+        adiabatic_flame_temperature=adiabatic_flame_temperature,
+    )
+    # with no inflow, dP/dt = -(R T0 / V) * outflow
+    nozzle_mass_flow = (
+        -pressure_rate
+        * free_chamber_volume
+        / (gas_constant * adiabatic_flame_temperature)
+    )
+
+    assert chamber_pressure * throat_area / nozzle_mass_flow == pytest.approx(
+        core_performance.get_ideal_characteristic_velocity(
+            gas_constant=gas_constant,
+            adiabatic_flame_temperature=adiabatic_flame_temperature,
+            isentropic_exponent=isentropic_exponent,
+        ),
+        rel=1e-12,
+    )

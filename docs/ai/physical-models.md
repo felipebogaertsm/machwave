@@ -28,6 +28,7 @@ formulations in `machwave/models/propellants/formulations` state no source.
 
 ## Losses
 
-- Combustion efficiency acts on the characteristic velocity, through the flame
-  temperature (`machwave/core/performance.py`). Nozzle losses act on the thrust
-  coefficient, per term. Never count one effect on both sides.
+- The characteristic velocity efficiency divides the nozzle outflow of the mass
+  balance (`machwave/core/mass_balance.py`); the stored gas keeps the adiabatic flame
+  temperature. Nozzle losses act on the thrust coefficient, per term. Never count one
+  effect on both sides.

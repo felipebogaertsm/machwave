@@ -184,4 +184,5 @@ class SolidSimulationResult(
             file=file,
         )
 
+        self._report_characteristic_velocity(file)
         self._report_nozzle_losses(file)

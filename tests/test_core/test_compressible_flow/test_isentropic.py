@@ -10,6 +10,20 @@ def test_get_critical_pressure_ratio():
     assert critical_pressure_ratio == pytest.approx(0.528282)
 
 
+@pytest.mark.parametrize(
+    "isentropic_exponent, expected",
+    [
+        # air: 0.684731 / sqrt(287) is the textbook 0.0404 choked flow constant
+        (1.4, 0.684731),
+        (1.2, 0.648531),
+    ],
+)
+def test_get_choked_flow_function(isentropic_exponent, expected):
+    assert isentropic.get_choked_flow_function(isentropic_exponent) == pytest.approx(
+        expected, rel=1e-6
+    )
+
+
 def test_get_expansion_ratio_from_exit_mach():
     k = 1.4
     mach = 3.677229

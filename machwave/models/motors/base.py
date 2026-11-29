@@ -16,7 +16,7 @@ class Motor(Generic[P, T], ABC):
         self,
         propellant: P,
         thrust_chamber: T,
-        combustion_efficiency: float = 0.95,
+        characteristic_velocity_efficiency: float = 0.95,
         nozzle_loss_model: nozzle_losses.NozzleLossModel | None = None,
     ) -> None:
         """
@@ -25,20 +25,20 @@ class Motor(Generic[P, T], ABC):
         Args:
             propellant: Propellant used in the motor.
             thrust_chamber: Thrust chamber of the motor.
-            combustion_efficiency: The ratio of the real to the ideal characteristic
-                velocity (0, 1].
+            characteristic_velocity_efficiency: Ratio of the real to the ideal
+                characteristic velocity (0, 1].
             nozzle_loss_model: Nozzle thrust coefficient loss model. Motor
                 subclasses supply an engine-appropriate default.
 
         Raises:
-            ValueError: If `combustion_efficiency` is not in (0, 1], if
+            ValueError: If `characteristic_velocity_efficiency` is not in (0, 1], if
                 `nozzle_loss_model` is missing, or if its mixture type does not
                 match the propellant.
         """
-        if not 0.0 < combustion_efficiency <= 1.0:
+        if not 0.0 < characteristic_velocity_efficiency <= 1.0:
             raise ValueError(
-                "combustion_efficiency must be in the range (0, 1], got "
-                f"{combustion_efficiency}"
+                "characteristic_velocity_efficiency must be in the range (0, 1], got "
+                f"{characteristic_velocity_efficiency}"
             )
 
         if nozzle_loss_model is None:
@@ -55,7 +55,7 @@ class Motor(Generic[P, T], ABC):
 
         self.propellant = propellant
         self.thrust_chamber = thrust_chamber
-        self.combustion_efficiency = combustion_efficiency
+        self.characteristic_velocity_efficiency = characteristic_velocity_efficiency
         self.nozzle_loss_model = nozzle_loss_model
 
     @property

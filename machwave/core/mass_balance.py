@@ -1,6 +1,9 @@
 from typing import Callable
 
-from .compressible_flow.isentropic import get_critical_pressure_ratio
+from .compressible_flow.isentropic import (
+    get_choked_flow_function,
+    get_critical_pressure_ratio,
+)
 from .compressible_flow.nozzle import get_effective_nozzle_throat_area
 
 
@@ -17,7 +20,8 @@ def compute_chamber_pressure_mass_balance(
     throat_area: float,
     k: float,
     R: float,
-    flame_temperature: float,
+    adiabatic_flame_temperature: float,
+    characteristic_velocity_efficiency: float = 1.0,
     nozzle_discharge_coefficient: float = 1.0,
     free_chamber_volume_rate: Callable[[float], float] = _zero_volume_rate,
 ) -> tuple[float]:
@@ -25,6 +29,11 @@ def compute_chamber_pressure_mass_balance(
     Right-hand side of the chamber pressure ODE from a control-volume mass balance.
 
     Handles both choked and sub-critical nozzle flow (Seidel 1965, Eq. 35).
+
+    The characteristic velocity efficiency divides the nozzle outflow, so a choked
+    nozzle delivers that fraction of the ideal characteristic velocity. Sub-critical
+    outflow is divided by it too, which treats the loss as a loss of energy in the
+    `sqrt(R * T)` term. The stored gas keeps the adiabatic flame temperature.
 
     Args:
         chamber_pressure: Chamber pressure [Pa].
@@ -37,7 +46,9 @@ def compute_chamber_pressure_mass_balance(
         throat_area: Geometric nozzle throat area [m^2].
         k: Isentropic exponent of the mix.
         R: Gas constant per molecular weight [J/(kg-K)].
-        flame_temperature: Effective flame temperature [K].
+        adiabatic_flame_temperature: Adiabatic flame temperature [K].
+        characteristic_velocity_efficiency: Ratio of the real to the ideal
+            characteristic velocity (0, 1].
         nozzle_discharge_coefficient: Nozzle discharge coefficient.
         free_chamber_volume_rate: Callable mapping chamber pressure to the rate
             of change of chamber free volume [m^3/s]. Defaults to a callable
@@ -57,9 +68,7 @@ def compute_chamber_pressure_mass_balance(
     pressure_ratio = min(external_pressure / chamber_pressure, 1.0)
 
     if pressure_ratio <= critical_pressure_ratio:  # choked
-        isentropic_flow_function = (k**0.5) * (2 / (k + 1)) ** (
-            (k + 1) / (2 * (k - 1))
-        )  # Vandenkerckhove function
+        isentropic_flow_function = get_choked_flow_function(k)
     else:
         isentropic_flow_function = (
             ((2 * k / (k - 1)) ** 0.5)
@@ -74,10 +83,13 @@ def compute_chamber_pressure_mass_balance(
         chamber_pressure
         * effective_throat_area
         * isentropic_flow_function
-        / (R * flame_temperature) ** 0.5
+        / (
+            characteristic_velocity_efficiency
+            * (R * adiabatic_flame_temperature) ** 0.5
+        )
     )
 
-    chamber_pressure_derivative = (R * flame_temperature / free_chamber_volume) * (
-        inflow - mass_flow_out
-    ) - chamber_pressure * volume_rate / free_chamber_volume
+    chamber_pressure_derivative = (
+        R * adiabatic_flame_temperature / free_chamber_volume
+    ) * (inflow - mass_flow_out) - chamber_pressure * volume_rate / free_chamber_volume
     return (chamber_pressure_derivative,)

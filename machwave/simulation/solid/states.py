@@ -8,7 +8,6 @@ import numpy as np
 import numpy.typing as npt
 
 import machwave.core.mass_balance as mass_balance
-import machwave.core.performance as performance
 import machwave.core.solvers.rk4 as rk4
 import machwave.models.motors as motors
 import machwave.models.propellants as propellants
@@ -211,6 +210,7 @@ class SolidMotorState(simulation_states.MotorState):
         ) = self._ideal_thrust_coefficient_terms(
             propellant_properties.k_exhaust, chamber_pressure, external_pressure
         )
+        self._record_characteristic_velocity(propellant_properties)
 
         timestep_conditions = SolidTimestepConditions(
             time=time,
@@ -252,10 +252,6 @@ class SolidMotorState(simulation_states.MotorState):
         self.time.append(new_time)
         new_web_distance = web_distance + web_consumed
         self.web.append(new_web_distance)
-        effective_flame_temperature = performance.get_effective_flame_temperature(
-            adiabatic_flame_temperature=propellant_properties.adiabatic_flame_temperature,
-            combustion_efficiency=self.motor.combustion_efficiency,
-        )
 
         new_chamber_pressure, substep_count = rk4.integrate_scalar_ode(
             variable_name="chamber_pressure",
@@ -270,7 +266,10 @@ class SolidMotorState(simulation_states.MotorState):
             throat_area=nozzle.get_throat_area(),
             k=propellant_properties.k_chamber,
             R=propellant_properties.R_chamber,
-            flame_temperature=effective_flame_temperature,
+            adiabatic_flame_temperature=propellant_properties.adiabatic_flame_temperature,
+            characteristic_velocity_efficiency=(
+                self.motor.characteristic_velocity_efficiency
+            ),
             nozzle_discharge_coefficient=nozzle.discharge_coefficient,
             free_chamber_volume_rate=free_chamber_volume_rate,
         )

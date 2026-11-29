@@ -30,6 +30,8 @@ class SimulationResult(ABC, Generic[StateT]):
     exit_pressure: SimulationResultArray
     thrust_coefficient: SimulationResultArray
     ideal_thrust_coefficient: SimulationResultArray
+    characteristic_velocity: SimulationResultArray
+    ideal_characteristic_velocity: SimulationResultArray
     geometric_nozzle_throat_area: SimulationResultArray
     effective_nozzle_throat_area: SimulationResultArray
     thrust: SimulationResultArray
@@ -70,6 +72,10 @@ class SimulationResult(ABC, Generic[StateT]):
             "exit_pressure": np.asarray(state.exit_pressure),
             "thrust_coefficient": np.asarray(state.thrust_coefficient),
             "ideal_thrust_coefficient": np.asarray(state.ideal_thrust_coefficient),
+            "characteristic_velocity": np.asarray(state.characteristic_velocity),
+            "ideal_characteristic_velocity": np.asarray(
+                state.ideal_characteristic_velocity
+            ),
             "geometric_nozzle_throat_area": np.asarray(
                 state.geometric_nozzle_throat_area
             ),
@@ -110,6 +116,16 @@ class SimulationResult(ABC, Generic[StateT]):
     @abstractmethod
     def _report_body(self, file: IO) -> None:
         """Print the subclass-specific portion of the report."""
+
+    def _report_characteristic_velocity(self, file: IO) -> None:
+        """Print the average real and ideal characteristic velocities."""
+        print("\nCHARACTERISTIC VELOCITY", file=file)
+        print(
+            "  Average real, ideal characteristic velocity: "
+            f"{np.mean(self.characteristic_velocity):.3f}, "
+            f"{np.mean(self.ideal_characteristic_velocity):.3f} m/s",
+            file=file,
+        )
 
     def _report_nozzle_losses(self, file: IO) -> None:
         """Print the throat areas, nozzle efficiency, and loss fractions."""

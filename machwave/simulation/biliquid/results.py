@@ -74,6 +74,7 @@ class BiliquidSimulationResult(
         print(f"  Total impulse: {self.total_impulse:.4f} N-s", file=file)
         print(f"  Specific impulse: {self.specific_impulse:.4f} s", file=file)
 
+        self._report_characteristic_velocity(file)
         self._report_nozzle_losses(file)
 
         print("\nPROPELLANT REMAINING (kg)", file=file)

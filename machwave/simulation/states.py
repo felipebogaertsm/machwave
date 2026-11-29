@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, ClassVar, TypeAlias
 
 import machwave.core.compressible_flow.isentropic as isentropic
 import machwave.core.compressible_flow.nozzle as nozzle_core
+import machwave.core.performance as performance
 import machwave.models.motors as motors
 
 if TYPE_CHECKING:
@@ -48,6 +49,8 @@ class MotorState(ABC):
         self.exit_pressure: SimulationStateArray = []
         self.ideal_thrust_coefficient: SimulationStateArray = []
         self.thrust_coefficient: SimulationStateArray = []
+        self.ideal_characteristic_velocity: SimulationStateArray = []
+        self.characteristic_velocity: SimulationStateArray = []
         self.geometric_nozzle_throat_area: SimulationStateArray = []
         self.effective_nozzle_throat_area: SimulationStateArray = []
         self.thrust: SimulationStateArray = []
@@ -115,6 +118,30 @@ class MotorState(ABC):
             exit_pressure,
             ideal_momentum_term,
             ideal_pressure_term,
+        )
+
+    def _record_characteristic_velocity(
+        self,
+        propellant_properties: propellant_properties_models.ThermochemicalProperties,
+    ) -> None:
+        """
+        Append the ideal and the real characteristic velocity for the timestep.
+
+        Both are recorded on every step. The ideal value is a property of the chamber
+        products, so it is defined even while the nozzle is not choked.
+
+        Args:
+            propellant_properties: Thermochemical properties at the chamber pressure.
+        """
+        ideal_characteristic_velocity = performance.get_ideal_characteristic_velocity(
+            gas_constant=propellant_properties.R_chamber,
+            adiabatic_flame_temperature=propellant_properties.adiabatic_flame_temperature,
+            isentropic_exponent=propellant_properties.k_chamber,
+        )
+        self.ideal_characteristic_velocity.append(ideal_characteristic_velocity)
+        self.characteristic_velocity.append(
+            self.motor.characteristic_velocity_efficiency
+            * ideal_characteristic_velocity
         )
 
     def _apply_nozzle_losses(
