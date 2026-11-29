@@ -62,9 +62,6 @@ class Motor(Generic[P, T], ABC):
         """
         Get the real characteristic velocity, the ideal one derated by the efficiency.
 
-        The efficiency is checked again here, so a value assigned after construction,
-        such as a Monte Carlo sample, is caught at the first step.
-
         Args:
             ideal_characteristic_velocity: Ideal characteristic velocity of the
                 chamber products [m/s].
@@ -93,7 +90,8 @@ class Motor(Generic[P, T], ABC):
         """
         if not 0.0 < efficiency <= 1.0:
             raise ValueError(
-                f"Characteristic velocity efficiency must be in (0, 1], got {efficiency}."
+                "Characteristic velocity efficiency must be in (0, 1], got "
+                f"{efficiency}."
             )
 
     @property

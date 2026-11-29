@@ -17,7 +17,7 @@ def get_ideal_characteristic_velocity(
 
     Args:
         gas_constant: Specific gas constant of the chamber gas, positive [J/(kg-K)].
-        flame_temperature: Chamber stagnation temperature, positive [K].
+        flame_temperature: Adiabatic flame temperature, positive [K].
         isentropic_exponent: Isentropic exponent of the gas, greater than 1.
 
     Returns:

@@ -361,3 +361,13 @@ def test_ideal_characteristic_velocity_is_what_a_choked_nozzle_delivers(
     assert chamber_pressure * kwargs["throat_area"] / nozzle_mass_flow == pytest.approx(
         BASE_IDEAL_CHARACTERISTIC_VELOCITY, rel=1e-12
     )
+
+
+@pytest.mark.parametrize("characteristic_velocity", [0.0, -1_500.0])
+def test_a_non_positive_characteristic_velocity_is_rejected(characteristic_velocity):
+    with pytest.raises(ValueError, match="Characteristic velocity must be positive"):
+        mass_balance.compute_chamber_pressure_mass_balance(
+            chamber_pressure=5.0e6,
+            mass_flow_in=constant(0.5),
+            **{**BASE_KWARGS, "characteristic_velocity": characteristic_velocity},
+        )

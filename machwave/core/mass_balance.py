@@ -25,7 +25,9 @@ def compute_chamber_pressure_mass_balance(
     """
     Right-hand side of the chamber pressure ODE from a control-volume mass balance.
 
-    Handles both choked and subsonic nozzle flow.
+    Handles both choked and subsonic nozzle flow. The real characteristic velocity
+    sets the outflow in both regimes, and the stored gas stays at the adiabatic flame
+    temperature.
 
     Args:
         chamber_pressure: Chamber pressure [Pa].
@@ -42,10 +44,13 @@ def compute_chamber_pressure_mass_balance(
         nozzle_discharge_coefficient: Nozzle discharge coefficient.
         free_chamber_volume_rate: Callable mapping chamber pressure to the rate of
             change of chamber free volume [m^3/s]. Defaults to a callable returning 0,
-                i.e. constant free volume.
+            i.e. constant free volume.
 
     Returns:
         Derivative of chamber pressure with respect to time, as a one-tuple.
+
+    Raises:
+        ValueError: If the characteristic velocity is not positive.
 
     References:
         Seidel, H. H. (1965). Transient Chamber Pressure and Thrust in Solid Rocket
@@ -54,6 +59,11 @@ def compute_chamber_pressure_mass_balance(
         Sutton, G. P., & Biblarz, O. (2001). Rocket Propulsion Elements (7th ed.).
         Wiley. Eq. 3-24 (p. 59), the mass flow through a choked throat.
     """
+    if not characteristic_velocity > 0.0:
+        raise ValueError(
+            "Characteristic velocity must be positive, got "
+            f"{characteristic_velocity} m/s."
+        )
     inflow = mass_flow_in(chamber_pressure)
     volume_rate = free_chamber_volume_rate(chamber_pressure)
 

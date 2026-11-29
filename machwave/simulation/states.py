@@ -122,22 +122,26 @@ class MotorState(ABC):
     def _record_characteristic_velocity(
         self,
         propellant_properties: propellant_properties_models.ThermochemicalProperties,
-    ) -> None:
+    ) -> float:
         """
         Append the ideal and the real characteristic velocity for the timestep.
 
-        The mass balance integrates the step with the real value recorded here.
-
         Args:
             propellant_properties: Thermochemical properties at the chamber pressure.
+
+        Returns:
+            Real characteristic velocity [m/s], for the mass balance to integrate the
+            step with.
         """
         ideal_characteristic_velocity = (
             propellant_properties.ideal_characteristic_velocity
         )
         self.ideal_characteristic_velocity.append(ideal_characteristic_velocity)
-        self.characteristic_velocity.append(
-            self.motor.get_characteristic_velocity(ideal_characteristic_velocity)
+        characteristic_velocity = self.motor.get_characteristic_velocity(
+            ideal_characteristic_velocity
         )
+        self.characteristic_velocity.append(characteristic_velocity)
+        return characteristic_velocity
 
     def _apply_nozzle_losses(
         self,
