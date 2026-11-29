@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import IO, TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -55,31 +55,31 @@ class BiliquidSimulationResult(
             },
         }
 
-    def _report_body(self, file: IO) -> None:
-        print("\nBILIQUID ENGINE OPERATION RESULTS", file=file)
+    def _report_body(self) -> list[str]:
+        lines: list[str] = []
+        lines.append("\nBILIQUID ENGINE OPERATION RESULTS")
 
-        print(f"Initial propellant mass: {self.propellant_mass[0]:.4f} kg", file=file)
-        print(f"Burnout time: {self._format_burn_time(decimals=4)}", file=file)
-        print(f"Thrust time: {self.thrust_time:.4f} s", file=file)
+        lines.append(f"Initial propellant mass: {self.propellant_mass[0]:.4f} kg")
+        lines.append(f"Burnout time: {self._format_burn_time(decimals=4)}")
+        lines.append(f"Thrust time: {self.thrust_time:.4f} s")
 
-        print("\nCHAMBER PRESSURE (MPa)", file=file)
-        print(f"  Max: {np.max(self.chamber_pressure) * 1e-6:.4f}", file=file)
-        print(f"  Mean: {np.mean(self.chamber_pressure) * 1e-6:.4f}", file=file)
+        lines.append("\nCHAMBER PRESSURE (MPa)")
+        lines.append(f"  Max: {np.max(self.chamber_pressure) * 1e-6:.4f}")
+        lines.append(f"  Mean: {np.mean(self.chamber_pressure) * 1e-6:.4f}")
 
-        print("\nTHRUST (N)", file=file)
-        print(f"  Max: {np.max(self.thrust):.4f}", file=file)
-        print(f"  Mean: {np.mean(self.thrust):.4f}", file=file)
+        lines.append("\nTHRUST (N)")
+        lines.append(f"  Max: {np.max(self.thrust):.4f}")
+        lines.append(f"  Mean: {np.mean(self.thrust):.4f}")
 
-        print("\nIMPULSE AND I_SP", file=file)
-        print(f"  Total impulse: {self.total_impulse:.4f} N-s", file=file)
-        print(f"  Specific impulse: {self.specific_impulse:.4f} s", file=file)
+        lines.append("\nIMPULSE AND I_SP")
+        lines.append(f"  Total impulse: {self.total_impulse:.4f} N-s")
+        lines.append(f"  Specific impulse: {self.specific_impulse:.4f} s")
 
-        self._report_characteristic_velocity(file)
-        self._report_nozzle_losses(file)
+        lines += self._report_characteristic_velocity()
+        lines += self._report_nozzle_losses()
 
-        print("\nPROPELLANT REMAINING (kg)", file=file)
+        lines.append("\nPROPELLANT REMAINING (kg)")
         label_width = max(len(name) for name in self.final_fluid_mass_per_line)
         for name, mass in self.final_fluid_mass_per_line.items():
-            print(
-                f"  {name.capitalize() + ':':<{label_width + 1}} {mass:.4f}", file=file
-            )
+            lines.append(f"  {name.capitalize() + ':':<{label_width + 1}} {mass:.4f}")
+        return lines

@@ -102,7 +102,7 @@ We print the report and plot thrust against chamber pressure:
 ```python
 from machwave.services.plots import internal_ballistics as ib_plots
 
-result.report()
+print(result.report())
 
 ib_plots.thrust_pressure_plot(result.time, result.thrust, result.chamber_pressure).show()
 ```

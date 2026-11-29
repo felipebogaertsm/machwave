@@ -9,7 +9,6 @@ it can be reused by benchmarks under tests/benchmarks/.
 from __future__ import annotations
 
 import dataclasses
-import io
 import warnings
 
 import numpy as np
@@ -172,9 +171,7 @@ def test_report_includes_nozzle_losses(
 ) -> None:
     """The printed report includes the nozzle efficiency and every loss label."""
     motor, result = simulated_motor_and_result
-    buffer = io.StringIO()
-    result.report(file=buffer)
-    output = buffer.getvalue()
+    output = result.report()
 
     assert "Average nozzle efficiency" in output
     assert "Average real, ideal characteristic velocity" in output
@@ -351,9 +348,7 @@ def test_unchoked_run_with_propellant_remaining_leaves_burn_time_undefined() -> 
     result = state.build_result()
     assert result.burn_time is None
 
-    buffer = io.StringIO()
-    result.report(file=buffer)
-    assert "Burnout time: not reached" in buffer.getvalue()
+    assert "Burnout time: not reached" in result.report()
 
 
 def test_live_mixture_ratio_drives_cea() -> None:

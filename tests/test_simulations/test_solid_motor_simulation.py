@@ -8,7 +8,6 @@ they can be reused by benchmarks under tests/benchmarks/.
 from __future__ import annotations
 
 import dataclasses
-import io
 import warnings
 from typing import Callable
 
@@ -237,9 +236,7 @@ def test_report_includes_nozzle_losses() -> None:
     motor, params = motor_builders.build_nero_motor()
     result = run_simulation(motor, params)
 
-    buffer = io.StringIO()
-    result.report(file=buffer)
-    output = buffer.getvalue()
+    output = result.report()
 
     assert "Average geometric throat area" in output
     assert "Average effective throat area" in output
@@ -262,9 +259,7 @@ def test_result_records_the_real_and_the_ideal_characteristic_velocity() -> None
         rtol=1e-12,
     )
 
-    buffer = io.StringIO()
-    result.report(file=buffer)
-    assert "Average real, ideal characteristic velocity" in buffer.getvalue()
+    assert "Average real, ideal characteristic velocity" in result.report()
 
 
 def test_all_both_targets_match_legacy_scalar_correction() -> None:
@@ -362,9 +357,7 @@ def test_undefined_burn_time_still_builds_a_result_and_a_report() -> None:
 
     assert result.burn_time is None
 
-    buffer = io.StringIO()
-    result.report(file=buffer)
-    output = buffer.getvalue()
+    output = result.report()
 
     assert "Burnout time: not reached" in output
     assert f"thrust time: {result.thrust_time:.3f} s" in output

@@ -100,7 +100,7 @@ def main():
 
     result = simulation.run()
 
-    result.report()
+    print(result.report())
     internal_ballistics_plots.thrust_pressure_plot(
         result.time, result.thrust, result.chamber_pressure
     ).show()

@@ -7,8 +7,6 @@ thermochemical service is separate work. These cover the bookkeeping.
 
 from __future__ import annotations
 
-import io
-
 import numpy as np
 import pytest
 
@@ -185,11 +183,7 @@ class TestResultPerLine:
             assert (series[after_burnout] == 0.0).all(), f"{name} kept flowing"
 
     def test_the_report_lists_every_line(self, result):
-        file = io.StringIO()
-
-        result.report(file=file)
-
-        report = file.getvalue()
+        report = result.report()
         assert "PROPELLANT REMAINING (kg)" in report
         for name in result.final_fluid_mass_per_line:
             assert name.capitalize() in report

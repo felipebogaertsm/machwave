@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import IO, TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -127,62 +127,51 @@ class SolidSimulationResult(
         """Fraction of the chamber initially occupied by propellant."""
         return float(initial_propellant_volume / internal_chamber_volume)
 
-    def _report_body(self, file: IO) -> None:
-        print("\nBURN REGRESSION", file=file)
+    def _report_body(self) -> list[str]:
+        lines: list[str] = []
+        lines.append("\nBURN REGRESSION")
         if self.propellant_mass[0] > 1:
-            print(
-                f" Propellant initial mass {self.propellant_mass[0]:.3f} kg", file=file
-            )
+            lines.append(f" Propellant initial mass {self.propellant_mass[0]:.3f} kg")
         else:
-            print(
-                f" Propellant initial mass {self.propellant_mass[0] * 1e3:.3f} g",
-                file=file,
+            lines.append(
+                f" Propellant initial mass {self.propellant_mass[0] * 1e3:.3f} g"
             )
-        print(
-            f" Initial propellant volume: {self.propellant_volume[0] * 1e6:.3f} cm^3",
-            file=file,
+        lines.append(
+            f" Initial propellant volume: {self.propellant_volume[0] * 1e6:.3f} cm^3"
         )
-        print(f" Initial burn area: {self.burn_area[0] * 1e4:.3f} cm^2", file=file)
-        print(
-            f" Peak burn area: {float(np.max(self.burn_area)) * 1e4:.3f} cm^2",
-            file=file,
+        lines.append(f" Initial burn area: {self.burn_area[0] * 1e4:.3f} cm^2")
+        lines.append(f" Peak burn area: {float(np.max(self.burn_area)) * 1e4:.3f} cm^2")
+        lines.append(" Mean Kn: %.2f" % np.mean(self.klemmung))
+        lines.append(" Max Kn: %.2f" % np.max(self.klemmung))
+        lines.append(
+            f" Initial to final Kn ratio: {self.initial_to_final_klemmung_ratio:.3f}"
         )
-        print(" Mean Kn: %.2f" % np.mean(self.klemmung), file=file)
-        print(" Max Kn: %.2f" % np.max(self.klemmung), file=file)
-        print(
-            f" Initial to final Kn ratio: {self.initial_to_final_klemmung_ratio:.3f}",
-            file=file,
-        )
-        print(f" Volumetric efficiency: {self.volumetric_efficiency:.3%}", file=file)
-        print(" Burn profile: " + self.burn_profile, file=file)
-        print(
+        lines.append(f" Volumetric efficiency: {self.volumetric_efficiency:.3%}")
+        lines.append(" Burn profile: " + self.burn_profile)
+        lines.append(
             f" Max initial mass flux: {self.max_mass_flux:.3f} kg/s-m-m or "
             f"{conversions.convert_mass_flux_metric_to_imperial(self.max_mass_flux):.3f} "
-            "lb/s-in-in",
-            file=file,
+            "lb/s-in-in"
         )
 
-        print("\nCHAMBER PRESSURE", file=file)
-        print(
+        lines.append("\nCHAMBER PRESSURE")
+        lines.append(
             f" Maximum, average chamber pressure: {np.max(self.chamber_pressure) * 1e-6:.3f}, "
-            f"{np.mean(self.chamber_pressure) * 1e-6:.3f} MPa",
-            file=file,
+            f"{np.mean(self.chamber_pressure) * 1e-6:.3f} MPa"
         )
 
-        print("\nTHRUST AND IMPULSE", file=file)
-        print(
-            f" Maximum, average thrust: {np.max(self.thrust):.3f}, {np.mean(self.thrust):.3f} N",
-            file=file,
+        lines.append("\nTHRUST AND IMPULSE")
+        lines.append(
+            f" Maximum, average thrust: {np.max(self.thrust):.3f}, {np.mean(self.thrust):.3f} N"
         )
-        print(
-            f" Total, specific impulses: {self.total_impulse:.3f} N-s, {self.specific_impulse:.3f} s",
-            file=file,
+        lines.append(
+            f" Total, specific impulses: {self.total_impulse:.3f} N-s, {self.specific_impulse:.3f} s"
         )
-        print(
+        lines.append(
             f" Burnout time: {self._format_burn_time()}, "
-            f"thrust time: {self.thrust_time:.3f} s",
-            file=file,
+            f"thrust time: {self.thrust_time:.3f} s"
         )
 
-        self._report_characteristic_velocity(file)
-        self._report_nozzle_losses(file)
+        lines += self._report_characteristic_velocity()
+        lines += self._report_nozzle_losses()
+        return lines
