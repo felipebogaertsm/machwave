@@ -61,6 +61,46 @@ def get_choked_flow_function(isentropic_exponent: float) -> float:
     )
 
 
+def get_ideal_characteristic_velocity(
+    gas_constant: float,
+    flame_temperature: float,
+    isentropic_exponent: float,
+) -> float:
+    """
+    Get the ideal characteristic velocity of a gas expanding through a choked throat.
+
+    The characteristic velocity is `P0 * At / m_dot`, which for a choked throat
+    reduces to `sqrt(R * T0) / Γ`. It is a property of the chamber gas, so it is
+    defined at any chamber pressure, but a nozzle delivers it only while choked.
+
+    Args:
+        gas_constant: Specific gas constant of the chamber gas, positive [J/(kg-K)].
+        flame_temperature: Chamber stagnation temperature, positive [K].
+        isentropic_exponent: Isentropic exponent of the gas, greater than 1.
+
+    Returns:
+        Ideal characteristic velocity [m/s].
+
+    Raises:
+        ValueError: If the gas constant or the temperature is not positive, or if
+            the isentropic exponent is not greater than 1.
+
+    References:
+        Sutton, G. P., & Biblarz, O. (2001). Rocket Propulsion Elements (7th ed.).
+        Wiley. Eq. 2-18 (p. 34) defines the characteristic velocity and Eq. 3-32
+        (p. 64) gives it in terms of the chamber state.
+    """
+    if not gas_constant > 0.0:
+        raise ValueError(f"Gas constant must be positive, got {gas_constant} J/(kg-K).")
+    if not flame_temperature > 0.0:
+        raise ValueError(
+            f"Flame temperature must be positive, got {flame_temperature} K."
+        )
+    return (gas_constant * flame_temperature) ** 0.5 / get_choked_flow_function(
+        isentropic_exponent
+    )
+
+
 def get_expansion_ratio_from_exit_mach(mach: float, k: float) -> float:
     """
     Get expansion ratio from exit Mach number.

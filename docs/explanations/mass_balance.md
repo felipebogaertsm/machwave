@@ -50,8 +50,8 @@ The subsonic outflow is divided by $\eta_{c^*}$ as well.
 This treats the loss as a loss of energy in the $\sqrt{R T_0}$ term, which both flow regimes share.
 It is an assumption: $\eta_{c^*}$ cannot be measured while the throat is subsonic.
 
-[`CombustionProducts`][machwave.core.performance.CombustionProducts] holds $R$, $T_0$ and $k$ and gives $c^*_\text{ideal}$ and $c^*$.
-The mass balance takes its outflow from that same $c^*$.
+[`get_ideal_characteristic_velocity`][machwave.core.compressible_flow.isentropic.get_ideal_characteristic_velocity] gives $c^*_\text{ideal}$ from $R$, $T_0$ and $k$, and [`ThermochemicalProperties`][machwave.models.propellants.properties.ThermochemicalProperties] exposes it for the chamber products.
+The motor derates it by $\eta_{c^*}$, and the mass balance takes its outflow from that same $c^*$.
 [`SimulationResult`][machwave.simulation.results.SimulationResult] records `ideal_characteristic_velocity` and `characteristic_velocity` on every step.
 
 Machwave accepts $\eta_{c^*}$ in (0, 1].

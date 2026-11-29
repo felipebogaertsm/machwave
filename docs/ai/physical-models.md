@@ -29,7 +29,7 @@ formulations in `machwave/models/propellants/formulations` state no source.
 ## Losses
 
 - The characteristic velocity efficiency is applied once, in
-  `CombustionProducts.get_characteristic_velocity` (`machwave/core/performance.py`).
+  `Motor.get_characteristic_velocity` (`machwave/models/motors/base.py`).
   The mass balance takes its nozzle outflow from that characteristic velocity, and the
   stored gas keeps the adiabatic flame temperature. Nozzle losses act on the thrust
   coefficient, per term. Never count one effect on both sides.

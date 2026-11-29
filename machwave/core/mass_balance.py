@@ -2,7 +2,6 @@ from typing import Callable
 
 import machwave.core.compressible_flow.isentropic as isentropic
 import machwave.core.compressible_flow.nozzle as nozzle
-import machwave.core.performance as performance
 
 
 def _zero_volume_rate(chamber_pressure: float) -> float:
@@ -16,7 +15,9 @@ def compute_chamber_pressure_mass_balance(
     mass_flow_in: Callable[[float], float],
     free_chamber_volume: float,
     throat_area: float,
-    combustion_products: performance.CombustionProducts,
+    k: float,
+    R: float,
+    flame_temperature: float,
     characteristic_velocity: float,
     nozzle_discharge_coefficient: float = 1.0,
     free_chamber_volume_rate: Callable[[float], float] = _zero_volume_rate,
@@ -43,9 +44,13 @@ def compute_chamber_pressure_mass_balance(
             the outflow term.
         free_chamber_volume: Chamber free volume [m^3].
         throat_area: Geometric nozzle throat area [m^2].
-        combustion_products: Chamber state of the combustion products.
-        characteristic_velocity: Real characteristic velocity of the combustion
-            products [m/s], from `CombustionProducts.get_characteristic_velocity`.
+        k: Isentropic exponent of the chamber products.
+        R: Specific gas constant of the chamber products [J/(kg-K)].
+        flame_temperature: Adiabatic flame temperature [K].
+        characteristic_velocity: Real characteristic velocity of the chamber
+            products [m/s]: the efficiency times the ideal value that
+            `get_ideal_characteristic_velocity` gives for `R`, `flame_temperature`
+            and `k`.
         nozzle_discharge_coefficient: Nozzle discharge coefficient.
         free_chamber_volume_rate: Callable mapping chamber pressure to the rate
             of change of chamber free volume [m^3/s]. Defaults to a callable
@@ -64,10 +69,7 @@ def compute_chamber_pressure_mass_balance(
     inflow = mass_flow_in(chamber_pressure)
     volume_rate = free_chamber_volume_rate(chamber_pressure)
 
-    isentropic_exponent = combustion_products.isentropic_exponent
-    critical_pressure_ratio = isentropic.get_critical_pressure_ratio(
-        k=isentropic_exponent
-    )
+    critical_pressure_ratio = isentropic.get_critical_pressure_ratio(k=k)
     # A chamber at or below ambient drives nothing out of the nozzle. Holding
     # the ratio at one takes the subsonic branch to zero outflow there,
     # rather than to the root of a negative number; flow back in through the
@@ -78,13 +80,12 @@ def compute_chamber_pressure_mass_balance(
         flow_function_ratio = 1.0
     else:
         subsonic_flow_function = (
-            ((2 * isentropic_exponent / (isentropic_exponent - 1)) ** 0.5)
-            * pressure_ratio ** (1 / isentropic_exponent)
-            * (1 - pressure_ratio ** ((isentropic_exponent - 1) / isentropic_exponent))
-            ** 0.5
+            ((2 * k / (k - 1)) ** 0.5)
+            * pressure_ratio ** (1 / k)
+            * (1 - pressure_ratio ** ((k - 1) / k)) ** 0.5
         )
-        flow_function_ratio = subsonic_flow_function / (
-            isentropic.get_choked_flow_function(isentropic_exponent)
+        flow_function_ratio = (
+            subsonic_flow_function / isentropic.get_choked_flow_function(k)
         )
 
     effective_throat_area = nozzle.get_effective_nozzle_throat_area(
@@ -97,10 +98,7 @@ def compute_chamber_pressure_mass_balance(
         / characteristic_velocity
     )
 
-    chamber_pressure_derivative = (
-        combustion_products.pressure_to_density_ratio
-        / free_chamber_volume
-        * (inflow - mass_flow_out)
-        - chamber_pressure * volume_rate / free_chamber_volume
-    )
+    chamber_pressure_derivative = (R * flame_temperature / free_chamber_volume) * (
+        inflow - mass_flow_out
+    ) - chamber_pressure * volume_rate / free_chamber_volume
     return (chamber_pressure_derivative,)
