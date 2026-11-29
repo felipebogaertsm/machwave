@@ -90,9 +90,6 @@ def saturated_liquid_nitrous_oxide(temperature: float) -> PropellantComponent:
     The enthalpy is fixed at `temperature` and does not follow a tank that cools during
     the burn.
 
-    Verified, not validated: at 184.4 K the enthalpy is within about 100 J/mol of
-    RocketCEA's "N2O_nbp" liquid card.
-
     Args:
         temperature: Liquid temperature in the tank at loading [K].
 
