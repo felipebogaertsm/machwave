@@ -1,16 +1,9 @@
-import warnings
 from collections.abc import Mapping, Sequence
 
 import machwave.models.feed_systems.base as feed_system_base
 import machwave.models.feed_systems.lines as line_models
 import machwave.models.feed_systems.tank as tank
 import machwave.models.propellants.components as propellant_components
-
-
-LINE_LOSSES_DEPRECATION_MESSAGE = (
-    "fixed line losses are deprecated and will be removed; give each line a "
-    "FeedlineResistance, whose loss grows with the square of the flow"
-)
 
 
 class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
@@ -23,8 +16,7 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
     As the lines below the piston drain, the fluid at the top of the stack fills its
     tank volume plus the liquid volume pushed out below. The top tank does boundary
     work on the piston. Tanks below the piston must be isothermal, because they stay
-    liquid-full at their loading temperature. The piston travel is verified against
-    an isentropic drain, not validated against test data.
+    liquid-full at their loading temperature.
 
     References:
         Cengel, Y. A., & Boles, M. A. (2015). Thermodynamics: An Engineering
@@ -36,7 +28,6 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
         lines: Sequence[line_models.PropellantLine],
         pressurizing_line: str,
         piston_loss: float = 0.0,
-        line_losses: Mapping[str, float] | None = None,
     ):
         """
         Initialize the StackedTankPressureFedFeedSystem.
@@ -47,25 +38,16 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
                 tank pressure drives every line.
             piston_loss: Pressure loss across the piston [Pa], taken by every
                 line below the top of the stack.
-            line_losses: Deprecated. Fixed pressure loss along each feedline [Pa],
-                keyed by line name. A line left out takes no loss. Give each line a
-                `FeedlineResistance` instead.
 
         Raises:
-            ValueError: If the pressurizing line is not one of the lines, if a
-                loss is keyed by an unknown line, if any pressure loss is
-                negative, or if a tank below the piston is not isothermal.
+            ValueError: If the pressurizing line is not one of the lines, if the
+                piston loss is negative, or if a tank below the piston is not
+                isothermal.
         """
         super().__init__(lines)
 
         self.pressurizing_line = pressurizing_line
         self.piston_loss = piston_loss
-        self.line_losses = {name: 0.0 for name in self.lines}
-        if line_losses is not None:
-            warnings.warn(
-                LINE_LOSSES_DEPRECATION_MESSAGE, DeprecationWarning, stacklevel=2
-            )
-            self.line_losses |= dict(line_losses)
 
         self._validate_pressure_losses()
 
@@ -86,8 +68,6 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
         piston_loss: float = 0.0,
         oxidizer_line_resistance: line_models.FeedlineResistance | None = None,
         fuel_line_resistance: line_models.FeedlineResistance | None = None,
-        oxidizer_line_loss: float | None = None,
-        fuel_line_loss: float | None = None,
     ) -> "StackedTankPressureFedFeedSystem":
         """
         Build the two-line system a biliquid engine runs on.
@@ -104,15 +84,11 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
                 None for a line that loses nothing.
             fuel_line_resistance: Hydraulic resistance of the fuel feedline. None for
                 a line that loses nothing.
-            oxidizer_line_loss: Deprecated. Fixed pressure loss along the oxidizer
-                feedline [Pa]. Use `oxidizer_line_resistance` instead.
-            fuel_line_loss: Deprecated. Fixed pressure loss along the fuel feedline
-                [Pa]. Use `fuel_line_resistance` instead.
 
         Raises:
-            ValueError: If any pressure loss is negative.
+            ValueError: If the piston loss is negative.
         """
-        feed_system = cls(
+        return cls(
             lines=[
                 line_models.PropellantLine(
                     name="oxidizer",
@@ -130,16 +106,6 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
             pressurizing_line="oxidizer",
             piston_loss=piston_loss,
         )
-        if oxidizer_line_loss is not None or fuel_line_loss is not None:
-            warnings.warn(
-                LINE_LOSSES_DEPRECATION_MESSAGE, DeprecationWarning, stacklevel=2
-            )
-            feed_system.line_losses = {
-                "oxidizer": oxidizer_line_loss or 0.0,
-                "fuel": fuel_line_loss or 0.0,
-            }
-            feed_system._validate_pressure_losses()
-        return feed_system
 
     def _validate_pressure_losses(self) -> None:
         if self.pressurizing_line not in self.lines:
@@ -148,19 +114,10 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
                 f"lines, got {list(self.lines)}"
             )
 
-        unknown = [name for name in self.line_losses if name not in self.lines]
-        if unknown:
-            raise ValueError(f"line_losses names {unknown} are not lines of the system")
-
         if self.piston_loss < 0.0:
             raise ValueError(
                 f"piston_loss must be non-negative, got {self.piston_loss}"
             )
-        for name, loss in self.line_losses.items():
-            if loss < 0.0:
-                raise ValueError(
-                    f"line_losses[{name!r}] must be non-negative, got {loss}"
-                )
 
     @property
     def lower_line_names(self) -> tuple[str, ...]:
@@ -203,7 +160,7 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
 
         The top line gets its tank pressure at the volume the piston has swept to.
         Every line below the piston takes the piston pressure loss. The feedline
-        resistance is not taken here. A deprecated fixed line loss is.
+        resistance is not taken here.
 
         Args:
             line_states: Fluid mass and internal energy of every line, keyed by
@@ -225,6 +182,5 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
         return {
             name: stack_pressure
             - (0.0 if name == self.pressurizing_line else self.piston_loss)
-            - self.line_losses[name]
             for name in self.lines
         }

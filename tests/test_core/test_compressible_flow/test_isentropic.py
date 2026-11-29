@@ -10,6 +10,21 @@ def test_get_critical_pressure_ratio():
     assert critical_pressure_ratio == pytest.approx(0.528282)
 
 
+@pytest.mark.parametrize(
+    "isentropic_exponent, expected",
+    [
+        # closed form (Sutton & Biblarz 2001, Eq. 3-24) to six significant figures
+        (1.4, 0.684731),
+        (1.2, 0.648531),
+    ],
+)
+def test_get_choked_flow_function(isentropic_exponent, expected):
+    # the references carry six significant figures
+    assert isentropic.get_choked_flow_function(isentropic_exponent) == pytest.approx(
+        expected, rel=1e-6
+    )
+
+
 def test_get_expansion_ratio_from_exit_mach():
     k = 1.4
     mach = 3.677229
@@ -148,3 +163,11 @@ def test_is_flow_choked_false():
     assert not isentropic.is_flow_choked(
         chamber_pressure, external_pressure, critical_pressure_ratio
     )
+
+
+@pytest.mark.parametrize("isentropic_exponent", [1.0, 0.9])
+def test_get_choked_flow_function_rejects_an_exponent_of_one_or_less(
+    isentropic_exponent,
+):
+    with pytest.raises(ValueError, match="Isentropic exponent must be greater than 1"):
+        isentropic.get_choked_flow_function(isentropic_exponent)
