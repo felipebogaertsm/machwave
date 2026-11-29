@@ -77,9 +77,9 @@ def test_time_step_longer_than_the_time_constant_matches_the_default_step(
         rel=3e-5,
     )
     # the lines drain with first-order accuracy in time, so burnout shifts with the
-    # step. Measured relative difference: 1.3e-3
+    # step. Measured relative difference: 2.2e-4
     assert coarse_result.total_impulse == pytest.approx(
-        simulation_result.total_impulse, rel=3e-3
+        simulation_result.total_impulse, rel=1e-3
     )
 
 
