@@ -30,8 +30,6 @@ class Tank:
         the cycle passes the volume the fluid fills and the simulation takes
         out the boundary work.
 
-    Verified against a slow adiabatic drain along the saturation curve, not validated.
-
     References:
         Zimmerman, J. E., Waxman, B. S., Cantwell, B. J., & Zilliac, G. G. (2013).
         Review and Evaluation of Models for Self-Pressurizing Propellant Tank

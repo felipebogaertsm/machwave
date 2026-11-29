@@ -117,29 +117,29 @@ BURN REGRESSION
  Initial propellant volume: 881.452 cm^3
  Initial burn area: 383.636 cm^2
  Peak burn area: 432.896 cm^2
- Mean Kn: 264.71
+ Mean Kn: 264.68
  Max Kn: 281.21
  Initial to final Kn ratio: 1.098
  Volumetric efficiency: 78.430%
  Burn profile: regressive
- Max initial mass flux: 1758.430 kg/s-m-m or 2.501 lb/s-in-in
+ Max initial mass flux: 1769.731 kg/s-m-m or 2.517 lb/s-in-in
 
 CHAMBER PRESSURE
- Maximum, average chamber pressure: 5.810, 4.778 MPa
+ Maximum, average chamber pressure: 5.829, 4.798 MPa
 
 THRUST AND IMPULSE
- Maximum, average thrust: 1290.482, 1049.092 N
- Total, specific impulses: 2037.248 N-s, 126.167 s
- Burnout time: 1.880 s, thrust time: 1.941 s
+ Maximum, average thrust: 1295.020, 1053.833 N
+ Total, specific impulses: 2038.024 N-s, 126.215 s
+ Burnout time: 1.878 s, thrust time: 1.933 s
 
 NOZZLE
   Average geometric throat area: 1.539 cm^2
   Average effective throat area: 1.539 cm^2
-  Average nozzle efficiency: 86.745%
+  Average nozzle efficiency: 86.733%
   Average divergent nozzle loss fraction: 1.093%
-  Average kinetics loss fraction: 0.114%
-  Average boundary layer loss fraction: 3.136%
-  Average two-phase flow loss fraction: 3.921%
+  Average kinetics loss fraction: 0.113%
+  Average boundary layer loss fraction: 3.147%
+  Average two-phase flow loss fraction: 3.924%
   Average other losses fraction: 5.000%
 ```
 
