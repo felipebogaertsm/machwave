@@ -3,15 +3,18 @@ import pytest
 
 import machwave.core.compressible_flow.isentropic as isentropic
 import machwave.core.mass_balance as mass_balance
+import machwave.core.performance as performance
 import machwave.core.solvers.rk4 as rk4
 
 BASE_KWARGS = {
     "external_pressure": 101_325.0,
     "free_chamber_volume": 1.0e-3,
     "throat_area": 1.0e-4,
-    "k": 1.18,
-    "R": 320.0,
-    "adiabatic_flame_temperature": 2_800.0,
+    "combustion_products": performance.CombustionProducts(
+        gas_constant=320.0,
+        adiabatic_flame_temperature=2_800.0,
+        isentropic_exponent=1.18,
+    ),
     "nozzle_discharge_coefficient": 0.95,
 }
 
@@ -21,9 +24,9 @@ STAGED_CHAMBER_KWARGS = {
     "external_pressure": 101_325.0,
     "free_chamber_volume": 9.0e-4,
     "throat_area": 7.7e-5,
-    "k": 1.2,
-    "R": 320.0,
-    "adiabatic_flame_temperature": 2_800.0,
+    "combustion_products": performance.CombustionProducts(
+        gas_constant=320.0, adiabatic_flame_temperature=2_800.0, isentropic_exponent=1.2
+    ),
     "nozzle_discharge_coefficient": 0.95,
 }
 BURN_RATE_COEFFICIENT = 1.2e-4
@@ -72,7 +75,10 @@ def test_balanced_mass_flow_isolates_volume_term():
     mass_flow_out = (
         -baseline
         * BASE_KWARGS["free_chamber_volume"]
-        / (BASE_KWARGS["R"] * BASE_KWARGS["adiabatic_flame_temperature"])
+        / (
+            BASE_KWARGS["combustion_products"].gas_constant
+            * BASE_KWARGS["combustion_products"].adiabatic_flame_temperature
+        )
     )
 
     free_chamber_volume_rate = 2.5e-5
@@ -287,8 +293,8 @@ def test_characteristic_velocity_efficiency_leaves_the_stored_gas_alone():
     ]
 
     expected = (
-        kwargs["R"]
-        * kwargs["adiabatic_flame_temperature"]
+        kwargs["combustion_products"].gas_constant
+        * kwargs["combustion_products"].adiabatic_flame_temperature
         / kwargs["free_chamber_volume"]
         * mass_flow_in
     )
@@ -298,7 +304,9 @@ def test_characteristic_velocity_efficiency_leaves_the_stored_gas_alone():
 
 def test_outflow_is_continuous_where_the_nozzle_chokes():
     """The sub-critical flow function meets the Vandenkerckhove function there."""
-    critical_pressure_ratio = isentropic.get_critical_pressure_ratio(k=BASE_KWARGS["k"])
+    critical_pressure_ratio = isentropic.get_critical_pressure_ratio(
+        k=BASE_KWARGS["combustion_products"].isentropic_exponent
+    )
     chamber_pressure = BASE_KWARGS["external_pressure"] / critical_pressure_ratio
     relative_offset = 1e-9
 

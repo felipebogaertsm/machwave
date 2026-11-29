@@ -50,10 +50,12 @@ The subsonic outflow is divided by $\eta_{c^*}$ as well.
 This treats the loss as a loss of energy in the $\sqrt{R T_0}$ term, which both flow regimes share.
 It is an assumption: $\eta_{c^*}$ cannot be measured while the throat is subsonic.
 
-$c^*_\text{ideal}$ is computed by [`get_ideal_characteristic_velocity`][machwave.core.performance.get_ideal_characteristic_velocity].
+$c^*_\text{ideal}$ is computed by [`get_ideal_characteristic_velocity`][machwave.core.performance.get_ideal_characteristic_velocity] and $c^*$ by [`get_characteristic_velocity`][machwave.core.performance.get_characteristic_velocity].
+The mass balance takes its outflow from that same $c^*$.
 [`SimulationResult`][machwave.simulation.results.SimulationResult] records `ideal_characteristic_velocity` and `characteristic_velocity` on every step.
 
 Machwave accepts $\eta_{c^*}$ in (0, 1].
+Typical values lie between 0.92 and 0.995 (Sutton & Biblarz 2001, p. 64).
 A $c^*$ measured with the geometric throat area already includes the discharge loss.
 Machwave models that loss separately through $C_d$.
 A unitary $\eta_{c^*}$ overestimates the chamber pressure.

@@ -289,9 +289,7 @@ class BiliquidEngineState(simulation_states.MotorState):
             ),
             free_chamber_volume=self.motor.thrust_chamber.combustion_chamber.internal_volume,
             throat_area=nozzle.get_throat_area(),
-            k=propellant_properties.k_chamber,
-            R=propellant_properties.R_chamber,
-            adiabatic_flame_temperature=propellant_properties.adiabatic_flame_temperature,
+            combustion_products=propellant_properties.chamber_combustion_products,
             characteristic_velocity_efficiency=(
                 self.motor.characteristic_velocity_efficiency
             ),

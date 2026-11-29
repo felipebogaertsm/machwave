@@ -133,15 +133,14 @@ class MotorState(ABC):
         Args:
             propellant_properties: Thermochemical properties at the chamber pressure.
         """
-        ideal_characteristic_velocity = performance.get_ideal_characteristic_velocity(
-            gas_constant=propellant_properties.R_chamber,
-            adiabatic_flame_temperature=propellant_properties.adiabatic_flame_temperature,
-            isentropic_exponent=propellant_properties.k_chamber,
+        combustion_products = propellant_properties.chamber_combustion_products
+        self.ideal_characteristic_velocity.append(
+            performance.get_ideal_characteristic_velocity(combustion_products)
         )
-        self.ideal_characteristic_velocity.append(ideal_characteristic_velocity)
         self.characteristic_velocity.append(
-            self.motor.characteristic_velocity_efficiency
-            * ideal_characteristic_velocity
+            performance.get_characteristic_velocity(
+                combustion_products, self.motor.characteristic_velocity_efficiency
+            )
         )
 
     def _apply_nozzle_losses(
