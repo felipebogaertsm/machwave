@@ -27,13 +27,9 @@ def compute_chamber_pressure_mass_balance(
 
     Handles both choked and subsonic nozzle flow.
 
-    The nozzle outflow is the chamber pressure times the effective throat area over
-    the real characteristic velocity, so a choked nozzle delivers that characteristic
-    velocity. Subsonic outflow takes the same real characteristic velocity, scaled by
-    the ratio of its flow function to the choked one, which treats the loss as a loss
-    of energy in the `sqrt(R * T0)` term. The stored gas keeps the adiabatic flame
-    temperature. The flow functions use the chamber isentropic exponent, which treats
-    the composition as frozen from the chamber to the throat.
+    The real characteristic velocity sets the outflow in both regimes, so the
+    subsonic outflow is derated too. The stored gas stays at the adiabatic flame
+    temperature. The flow functions use the chamber isentropic exponent.
 
     Args:
         chamber_pressure: Chamber pressure [Pa].

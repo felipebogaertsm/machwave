@@ -126,9 +126,7 @@ class MotorState(ABC):
         """
         Append the ideal and the real characteristic velocity for the timestep.
 
-        Both are recorded on every step. The ideal value is a property of the chamber
-        products, so it is defined even while the nozzle is not choked. The mass balance
-        integrates the step with the real value recorded here.
+        The mass balance integrates the step with the real value recorded here.
 
         Args:
             propellant_properties: Thermochemical properties at the chamber pressure.

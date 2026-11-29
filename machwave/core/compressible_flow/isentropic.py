@@ -34,10 +34,7 @@ def get_critical_pressure_ratio(k: float) -> float:
 
 def get_choked_flow_function(isentropic_exponent: float) -> float:
     """
-    Get the Vandenkerckhove function, the mass flux of a choked throat.
-
-    A choked throat passes the mass flow `P0 * At * Γ / sqrt(R * T0)`, so `Γ` depends
-    only on the isentropic exponent.
+    Get the Vandenkerckhove function.
 
     Args:
         isentropic_exponent: Isentropic exponent of the gas, greater than 1.
@@ -67,11 +64,7 @@ def get_ideal_characteristic_velocity(
     isentropic_exponent: float,
 ) -> float:
     """
-    Get the ideal characteristic velocity of a gas expanding through a choked throat.
-
-    The characteristic velocity is `P0 * At / m_dot`, which for a choked throat
-    reduces to `sqrt(R * T0) / Γ`. It is a property of the chamber gas, so it is
-    defined at any chamber pressure, but a nozzle delivers it only while choked.
+    Get the ideal characteristic velocity.
 
     Args:
         gas_constant: Specific gas constant of the chamber gas, positive [J/(kg-K)].

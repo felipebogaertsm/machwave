@@ -79,12 +79,7 @@ class ThermochemicalProperties:
 
     @functools.cached_property
     def ideal_characteristic_velocity(self) -> float:
-        """
-        Ideal characteristic velocity of the chamber products [m/s].
-
-        Uses the chamber isentropic exponent, which treats the composition as frozen
-        from the chamber to the throat.
-        """
+        """Ideal characteristic velocity of the chamber products [m/s]."""
         return isentropic.get_ideal_characteristic_velocity(
             gas_constant=self.R_chamber,
             flame_temperature=self.adiabatic_flame_temperature,
