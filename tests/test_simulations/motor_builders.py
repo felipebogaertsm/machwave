@@ -201,7 +201,7 @@ def build_finocyl_motor() -> tuple[
 
 
 def build_1kn_biliquid_engine(
-    *, isothermal_oxidizer_tank: bool = False, dyer_oxidizer: bool = False
+    *, isothermal_oxidizer_tank: bool = True, dyer_oxidizer: bool = False
 ) -> tuple[
     motors_models.BiliquidEngine, machwave_simulation.InternalBallisticsSimulationParams
 ]:
@@ -211,7 +211,8 @@ def build_1kn_biliquid_engine(
     Args:
         isothermal_oxidizer_tank: Whether the oxidizer tank holds its loading
             temperature instead of running an energy balance. The fuel tank
-            below the piston always does.
+            below the piston always does. The energy balance makes a full burn
+            about four times slower, so tests opt in to it.
         dyer_oxidizer: Whether the oxidizer element uses the Dyer model, as the
             example does. Off by default because the Dyer model is much slower.
     """
