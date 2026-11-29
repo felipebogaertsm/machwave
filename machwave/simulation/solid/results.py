@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import IO, TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -127,58 +127,61 @@ class SolidSimulationResult(
         """Fraction of the chamber initially occupied by propellant."""
         return float(initial_propellant_volume / internal_chamber_volume)
 
-    def _report_body(self) -> list[str]:
-        initial_propellant_mass = self.propellant_mass[0]
-        if initial_propellant_mass > 1:
-            initial_mass_line = (
-                f" Propellant initial mass {initial_propellant_mass:.3f} kg"
+    def _report_body(self, file: IO) -> None:
+        print("\nBURN REGRESSION", file=file)
+        if self.propellant_mass[0] > 1:
+            print(
+                f" Propellant initial mass {self.propellant_mass[0]:.3f} kg", file=file
             )
         else:
-            initial_mass_line = (
-                " Propellant initial mass "
-                f"{conversions.convert_kilogram_to_gram(initial_propellant_mass):.3f} g"
+            print(
+                f" Propellant initial mass {self.propellant_mass[0] * 1e3:.3f} g",
+                file=file,
             )
-        initial_propellant_volume = conversions.convert_cubic_meter_to_cubic_centimeter(
-            self.propellant_volume[0]
+        print(
+            f" Initial propellant volume: {self.propellant_volume[0] * 1e6:.3f} cm^3",
+            file=file,
         )
-        initial_burn_area = conversions.convert_square_meter_to_square_centimeter(
-            self.burn_area[0]
+        print(f" Initial burn area: {self.burn_area[0] * 1e4:.3f} cm^2", file=file)
+        print(
+            f" Peak burn area: {float(np.max(self.burn_area)) * 1e4:.3f} cm^2",
+            file=file,
         )
-        peak_burn_area = conversions.convert_square_meter_to_square_centimeter(
-            float(np.max(self.burn_area))
-        )
-        maximum_chamber_pressure = conversions.convert_pa_to_mpa(
-            float(np.max(self.chamber_pressure))
-        )
-        mean_chamber_pressure = conversions.convert_pa_to_mpa(
-            float(np.mean(self.chamber_pressure))
-        )
-        max_mass_flux_imperial = conversions.convert_mass_flux_metric_to_imperial(
-            self.max_mass_flux
-        )
-        return [
-            "\nBURN REGRESSION",
-            initial_mass_line,
-            f" Initial propellant volume: {initial_propellant_volume:.3f} cm^3",
-            f" Initial burn area: {initial_burn_area:.3f} cm^2",
-            f" Peak burn area: {peak_burn_area:.3f} cm^2",
-            " Mean Kn: %.2f" % np.mean(self.klemmung),
-            " Max Kn: %.2f" % np.max(self.klemmung),
+        print(" Mean Kn: %.2f" % np.mean(self.klemmung), file=file)
+        print(" Max Kn: %.2f" % np.max(self.klemmung), file=file)
+        print(
             f" Initial to final Kn ratio: {self.initial_to_final_klemmung_ratio:.3f}",
-            f" Volumetric efficiency: {self.volumetric_efficiency:.3%}",
-            " Burn profile: " + self.burn_profile,
+            file=file,
+        )
+        print(f" Volumetric efficiency: {self.volumetric_efficiency:.3%}", file=file)
+        print(" Burn profile: " + self.burn_profile, file=file)
+        print(
             f" Max initial mass flux: {self.max_mass_flux:.3f} kg/s-m-m or "
-            f"{max_mass_flux_imperial:.3f} lb/s-in-in",
-            "\nCHAMBER PRESSURE",
-            " Maximum, average chamber pressure: "
-            f"{maximum_chamber_pressure:.3f}, {mean_chamber_pressure:.3f} MPa",
-            "\nTHRUST AND IMPULSE",
-            " Maximum, average thrust: "
-            f"{np.max(self.thrust):.3f}, {np.mean(self.thrust):.3f} N",
-            " Total, specific impulses: "
-            f"{self.total_impulse:.3f} N-s, {self.specific_impulse:.3f} s",
+            f"{conversions.convert_mass_flux_metric_to_imperial(self.max_mass_flux):.3f} "
+            "lb/s-in-in",
+            file=file,
+        )
+
+        print("\nCHAMBER PRESSURE", file=file)
+        print(
+            f" Maximum, average chamber pressure: {np.max(self.chamber_pressure) * 1e-6:.3f}, "
+            f"{np.mean(self.chamber_pressure) * 1e-6:.3f} MPa",
+            file=file,
+        )
+
+        print("\nTHRUST AND IMPULSE", file=file)
+        print(
+            f" Maximum, average thrust: {np.max(self.thrust):.3f}, {np.mean(self.thrust):.3f} N",
+            file=file,
+        )
+        print(
+            f" Total, specific impulses: {self.total_impulse:.3f} N-s, {self.specific_impulse:.3f} s",
+            file=file,
+        )
+        print(
             f" Burnout time: {self._format_burn_time()}, "
             f"thrust time: {self.thrust_time:.3f} s",
-            *self._report_characteristic_velocity(),
-            *self._report_nozzle_losses(),
-        ]
+            file=file,
+        )
+
+        self._report_nozzle_losses(file)

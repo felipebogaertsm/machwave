@@ -69,7 +69,7 @@ def main():
         result.time, result.thrust, result.chamber_pressure
     ).show()
 
-    print(result.report())
+    result.report()
 
 
 if __name__ == "__main__":

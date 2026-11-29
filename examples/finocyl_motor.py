@@ -61,7 +61,7 @@ def main():
     sim = simulation.InternalBallisticsSimulation(motor=motor, params=params)
     result = sim.run()
 
-    print(result.report())
+    result.report()
 
     internal_ballistics_plots.thrust_pressure_plot(
         result.time, result.thrust, result.chamber_pressure

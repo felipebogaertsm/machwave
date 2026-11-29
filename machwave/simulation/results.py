@@ -1,13 +1,13 @@
 from __future__ import annotations
 
+import sys
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any, Generic, TypeAlias, TypeVar
+from typing import IO, Any, Generic, TypeAlias, TypeVar
 
 import numpy as np
 import numpy.typing as npt
 
-import machwave.core.conversions as conversions
 import machwave.core.performance as performance
 import machwave.simulation.states as simulation_states
 
@@ -108,42 +108,35 @@ class SimulationResult(ABC, Generic[StateT]):
     def _collect_extra_fields(cls, state: StateT) -> dict[str, Any]:
         """Build constructor kwargs for fields specific to the subclass."""
 
-    def report(self) -> str:
-        """Return a human-readable report of the simulation result."""
-        lines = ["", "INTERNAL BALLISTICS SIMULATION RESULTS", *self._report_body()]
-        return "\n".join(lines) + "\n"
+    def report(self, file: IO = sys.stdout) -> None:
+        """Print a human-readable report of the simulation result."""
+        print("\nINTERNAL BALLISTICS SIMULATION RESULTS", file=file)
+        self._report_body(file)
 
     @abstractmethod
-    def _report_body(self) -> list[str]:
-        """Return the lines of the subclass-specific portion of the report."""
+    def _report_body(self, file: IO) -> None:
+        """Print the subclass-specific portion of the report."""
 
-    def _report_characteristic_velocity(self) -> list[str]:
-        """Return the report lines for the average characteristic velocities."""
-        return [
-            "\nCHARACTERISTIC VELOCITY",
-            "  Average real, ideal characteristic velocity: "
-            f"{np.mean(self.characteristic_velocity):.3f}, "
-            f"{np.mean(self.ideal_characteristic_velocity):.3f} m/s",
-        ]
-
-    def _report_nozzle_losses(self) -> list[str]:
-        """Return the report lines for the throat areas, nozzle efficiency and losses."""
-        geometric_throat_area = conversions.convert_square_meter_to_square_centimeter(
-            float(np.mean(self.geometric_nozzle_throat_area))
+    def _report_nozzle_losses(self, file: IO) -> None:
+        """Print the throat areas, nozzle efficiency, and loss fractions."""
+        print("\nNOZZLE", file=file)
+        print(
+            "  Average geometric throat area: "
+            f"{np.mean(self.geometric_nozzle_throat_area) * 1e4:.3f} cm^2",
+            file=file,
         )
-        effective_throat_area = conversions.convert_square_meter_to_square_centimeter(
-            float(np.mean(self.effective_nozzle_throat_area))
+        print(
+            "  Average effective throat area: "
+            f"{np.mean(self.effective_nozzle_throat_area) * 1e4:.3f} cm^2",
+            file=file,
         )
-        return [
-            "\nNOZZLE",
-            f"  Average geometric throat area: {geometric_throat_area:.3f} cm^2",
-            f"  Average effective throat area: {effective_throat_area:.3f} cm^2",
+        print(
             f"  Average nozzle efficiency: {np.mean(self.nozzle_efficiency):.3%}",
-            *(
-                f"  Average {self.loss_labels[name]} fraction: {np.mean(series):.3%}"
-                for name, series in self.loss_fractions.items()
-            ),
-        ]
+            file=file,
+        )
+        for name, series in self.loss_fractions.items():
+            label = self.loss_labels[name]
+            print(f"  Average {label} fraction: {np.mean(series):.3%}", file=file)
 
     def _format_burn_time(self, decimals: int = 3) -> str:
         """Format the burn time for a report, or flag it as never reached."""

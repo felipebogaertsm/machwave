@@ -102,7 +102,7 @@ We print the report and plot thrust against chamber pressure:
 ```python
 from machwave.services.plots import internal_ballistics as ib_plots
 
-print(result.report())
+result.report()
 
 ib_plots.thrust_pressure_plot(result.time, result.thrust, result.chamber_pressure).show()
 ```
@@ -131,9 +131,6 @@ THRUST AND IMPULSE
  Maximum, average thrust: 1295.020, 1053.833 N
  Total, specific impulses: 2038.024 N-s, 126.215 s
  Burnout time: 1.878 s, thrust time: 1.933 s
-
-CHARACTERISTIC VELOCITY
-  Average real, ideal characteristic velocity: 867.283, 912.930 m/s
 
 NOZZLE
   Average geometric throat area: 1.539 cm^2

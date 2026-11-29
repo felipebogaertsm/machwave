@@ -78,7 +78,7 @@ def main():
     sim = simulation.InternalBallisticsSimulation(motor=motor, params=params)
     result = sim.run()
 
-    print(result.report())
+    result.report()
 
     # 3. Create RocketPy adapter
     rocketpy_motor = rocketpy_adapters.RocketPySolidMotorAdapter(
