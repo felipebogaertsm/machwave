@@ -112,8 +112,10 @@ def plot_2d_face_map_animated(
     Plots an animated 2D face map with heatmaps and contour lines.
 
     Args:
-        face_maps: A 3D NumPy array representing the face maps. The first dimension corresponds to the frames.
-        web_distances: An array or list of web distances corresponding to each face map frame.
+        face_maps: A 3D NumPy array representing the face maps. The first dimension
+            corresponds to the frames.
+        web_distances: An array or list of web distances corresponding to each face
+            map frame.
 
     Returns:
         A Plotly Figure object with the animation.
@@ -244,8 +246,8 @@ def plot_3d_face_map_animated(
 
     Args:
         face_maps: 4D array of shape
-            ``(n_steps, normalized_length, grid_resolution, grid_resolution)`` with values
-            -1 (outside), 0 (burned), 1 (propellant).
+            ``(n_steps, normalized_length, grid_resolution, grid_resolution)`` with
+            values -1 (outside), 0 (burned), 1 (propellant).
         web_distances: 1D array of web distances [m] for each step.
 
     Returns:
