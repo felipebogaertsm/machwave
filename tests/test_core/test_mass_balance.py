@@ -6,26 +6,30 @@ import machwave.core.mass_balance as mass_balance
 import machwave.core.performance as performance
 import machwave.core.solvers.rk4 as rk4
 
+BASE_COMBUSTION_PRODUCTS = performance.CombustionProducts(
+    gas_constant=320.0, adiabatic_flame_temperature=2_800.0, isentropic_exponent=1.18
+)
 BASE_KWARGS = {
     "external_pressure": 101_325.0,
     "free_chamber_volume": 1.0e-3,
     "throat_area": 1.0e-4,
-    "combustion_products": performance.CombustionProducts(
-        gas_constant=320.0,
-        adiabatic_flame_temperature=2_800.0,
-        isentropic_exponent=1.18,
-    ),
+    "combustion_products": BASE_COMBUSTION_PRODUCTS,
+    "characteristic_velocity": BASE_COMBUSTION_PRODUCTS.ideal_characteristic_velocity,
     "nozzle_discharge_coefficient": 0.95,
 }
 
 # Lumped solid chamber for the staged-inflow convergence test: choked outflow
 # plus a Saint Robert inflow r = a * Pc^n, so the inflow depends on pressure.
+STAGED_CHAMBER_COMBUSTION_PRODUCTS = performance.CombustionProducts(
+    gas_constant=320.0, adiabatic_flame_temperature=2_800.0, isentropic_exponent=1.2
+)
 STAGED_CHAMBER_KWARGS = {
     "external_pressure": 101_325.0,
     "free_chamber_volume": 9.0e-4,
     "throat_area": 7.7e-5,
-    "combustion_products": performance.CombustionProducts(
-        gas_constant=320.0, adiabatic_flame_temperature=2_800.0, isentropic_exponent=1.2
+    "combustion_products": STAGED_CHAMBER_COMBUSTION_PRODUCTS,
+    "characteristic_velocity": (
+        STAGED_CHAMBER_COMBUSTION_PRODUCTS.ideal_characteristic_velocity
     ),
     "nozzle_discharge_coefficient": 0.95,
 }
@@ -258,6 +262,13 @@ def test_characteristic_velocity_efficiency_divides_the_outflow(chamber_pressure
     """With no inflow, the pressure falls at the lossless rate divided by η."""
     characteristic_velocity_efficiency = 0.9
 
+    derated_kwargs = {
+        **BASE_KWARGS,
+        "characteristic_velocity": BASE_COMBUSTION_PRODUCTS.get_characteristic_velocity(
+            characteristic_velocity_efficiency
+        ),
+    }
+
     (lossless,) = mass_balance.compute_chamber_pressure_mass_balance(
         chamber_pressure=chamber_pressure,
         mass_flow_in=constant(0.0),
@@ -266,8 +277,7 @@ def test_characteristic_velocity_efficiency_divides_the_outflow(chamber_pressure
     (derated,) = mass_balance.compute_chamber_pressure_mass_balance(
         chamber_pressure=chamber_pressure,
         mass_flow_in=constant(0.0),
-        characteristic_velocity_efficiency=characteristic_velocity_efficiency,
-        **BASE_KWARGS,
+        **derated_kwargs,
     )
 
     # one division apart, so only round-off separates them
@@ -286,8 +296,12 @@ def test_characteristic_velocity_efficiency_leaves_the_stored_gas_alone():
         mass_balance.compute_chamber_pressure_mass_balance(
             chamber_pressure=chamber_pressure,
             mass_flow_in=constant(mass_flow_in),
-            characteristic_velocity_efficiency=efficiency,
-            **kwargs,
+            **{
+                **kwargs,
+                "characteristic_velocity": (
+                    BASE_COMBUSTION_PRODUCTS.get_characteristic_velocity(efficiency)
+                ),
+            },
         )[0]
         for efficiency in (1.0, 0.5)
     ]
@@ -313,7 +327,6 @@ def test_outflow_is_continuous_where_the_nozzle_chokes():
         mass_balance.compute_chamber_pressure_mass_balance(
             chamber_pressure=chamber_pressure * (1 + offset),
             mass_flow_in=constant(0.0),
-            characteristic_velocity_efficiency=0.9,
             **BASE_KWARGS,
         )[0]
         / (1 + offset)
@@ -324,18 +337,3 @@ def test_outflow_is_continuous_where_the_nozzle_chokes():
     # order in the offset: a measured 7.8e-13 here, against about 1e-6 for a branch
     # that still had a slope there
     assert rates[0] == pytest.approx(rates[1], rel=1e-11)
-
-
-@pytest.mark.parametrize("characteristic_velocity_efficiency", [0.0, -0.5, 1.01])
-def test_characteristic_velocity_efficiency_outside_its_range_raises(
-    characteristic_velocity_efficiency,
-):
-    with pytest.raises(
-        ValueError, match=r"Characteristic velocity efficiency must be in \(0, 1\]"
-    ):
-        mass_balance.compute_chamber_pressure_mass_balance(
-            chamber_pressure=5.0e6,
-            mass_flow_in=constant(0.0),
-            characteristic_velocity_efficiency=characteristic_velocity_efficiency,
-            **BASE_KWARGS,
-        )

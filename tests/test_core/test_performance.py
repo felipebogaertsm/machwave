@@ -74,6 +74,22 @@ def test_characteristic_velocity_efficiency_outside_its_range_is_rejected(
         )
 
 
+@pytest.mark.parametrize("characteristic_velocity_efficiency", [0.0, -0.5, 1.01])
+def test_characteristic_velocity_rejects_an_efficiency_outside_its_range(
+    characteristic_velocity_efficiency,
+):
+    combustion_products = core_performance.CombustionProducts(
+        gas_constant=320.0, adiabatic_flame_temperature=2_800.0, isentropic_exponent=1.2
+    )
+
+    with pytest.raises(
+        ValueError, match=r"Characteristic velocity efficiency must be in \(0, 1\]"
+    ):
+        combustion_products.get_characteristic_velocity(
+            characteristic_velocity_efficiency
+        )
+
+
 @pytest.mark.parametrize("chamber_pressure", [2.0e6, 7.0e6])
 def test_ideal_characteristic_velocity_is_what_a_choked_nozzle_delivers(
     chamber_pressure,
@@ -91,6 +107,7 @@ def test_ideal_characteristic_velocity_is_what_a_choked_nozzle_delivers(
         free_chamber_volume=free_chamber_volume,
         throat_area=throat_area,
         combustion_products=combustion_products,
+        characteristic_velocity=combustion_products.ideal_characteristic_velocity,
     )
     # with no inflow, dP/dt = -(R T0 / V) * outflow
     nozzle_mass_flow = (

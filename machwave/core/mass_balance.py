@@ -17,7 +17,7 @@ def compute_chamber_pressure_mass_balance(
     free_chamber_volume: float,
     throat_area: float,
     combustion_products: performance.CombustionProducts,
-    characteristic_velocity_efficiency: float = 1.0,
+    characteristic_velocity: float,
     nozzle_discharge_coefficient: float = 1.0,
     free_chamber_volume_rate: Callable[[float], float] = _zero_volume_rate,
 ) -> tuple[float]:
@@ -27,12 +27,12 @@ def compute_chamber_pressure_mass_balance(
     Handles both choked and subsonic nozzle flow.
 
     The nozzle outflow is the chamber pressure times the effective throat area over
-    the real characteristic velocity, so a choked nozzle delivers that fraction of the
-    ideal characteristic velocity. Subsonic outflow takes the same real characteristic
-    velocity, scaled by the ratio of its flow function to the choked one, which treats
-    the loss as a loss of energy in the `sqrt(R * T0)` term. The stored gas keeps the
-    adiabatic flame temperature. The flow functions use the chamber isentropic
-    exponent, which treats the composition as frozen from the chamber to the throat.
+    the real characteristic velocity, so a choked nozzle delivers that characteristic
+    velocity. Subsonic outflow takes the same real characteristic velocity, scaled by
+    the ratio of its flow function to the choked one, which treats the loss as a loss
+    of energy in the `sqrt(R * T0)` term. The stored gas keeps the adiabatic flame
+    temperature. The flow functions use the chamber isentropic exponent, which treats
+    the composition as frozen from the chamber to the throat.
 
     Args:
         chamber_pressure: Chamber pressure [Pa].
@@ -44,8 +44,8 @@ def compute_chamber_pressure_mass_balance(
         free_chamber_volume: Chamber free volume [m^3].
         throat_area: Geometric nozzle throat area [m^2].
         combustion_products: Chamber state of the combustion products.
-        characteristic_velocity_efficiency: Ratio of the real to the ideal
-            characteristic velocity (0, 1].
+        characteristic_velocity: Real characteristic velocity of the combustion
+            products [m/s], from `CombustionProducts.get_characteristic_velocity`.
         nozzle_discharge_coefficient: Nozzle discharge coefficient.
         free_chamber_volume_rate: Callable mapping chamber pressure to the rate
             of change of chamber free volume [m^3/s]. Defaults to a callable
@@ -54,9 +54,6 @@ def compute_chamber_pressure_mass_balance(
     Returns:
         Derivative of chamber pressure with respect to time, as a one-tuple.
 
-    Raises:
-        ValueError: If the characteristic velocity efficiency is not in (0, 1].
-
     References:
         Seidel, H. H. (1965). Transient Chamber Pressure and Thrust in Solid Rocket
         Motors. Brown Engineering Company (DTIC AD-613962). Eqs. 19, 20 and 35.
@@ -64,9 +61,6 @@ def compute_chamber_pressure_mass_balance(
         Sutton, G. P., & Biblarz, O. (2001). Rocket Propulsion Elements (7th ed.).
         Wiley. Eq. 3-24 (p. 59), the mass flow through a choked throat.
     """
-    characteristic_velocity = combustion_products.get_characteristic_velocity(
-        characteristic_velocity_efficiency
-    )
     inflow = mass_flow_in(chamber_pressure)
     volume_rate = free_chamber_volume_rate(chamber_pressure)
 

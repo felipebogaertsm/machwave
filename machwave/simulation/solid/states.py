@@ -265,9 +265,7 @@ class SolidMotorState(simulation_states.MotorState):
             free_chamber_volume=free_chamber_volume,
             throat_area=nozzle.get_throat_area(),
             combustion_products=propellant_properties.chamber_combustion_products,
-            characteristic_velocity_efficiency=(
-                self.motor.characteristic_velocity_efficiency
-            ),
+            characteristic_velocity=self.characteristic_velocity[-1],
             nozzle_discharge_coefficient=nozzle.discharge_coefficient,
             free_chamber_volume_rate=free_chamber_volume_rate,
         )

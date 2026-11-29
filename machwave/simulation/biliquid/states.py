@@ -290,9 +290,7 @@ class BiliquidEngineState(simulation_states.MotorState):
             free_chamber_volume=self.motor.thrust_chamber.combustion_chamber.internal_volume,
             throat_area=nozzle.get_throat_area(),
             combustion_products=propellant_properties.chamber_combustion_products,
-            characteristic_velocity_efficiency=(
-                self.motor.characteristic_velocity_efficiency
-            ),
+            characteristic_velocity=self.characteristic_velocity[-1],
             nozzle_discharge_coefficient=nozzle.discharge_coefficient,
         )
         self.chamber_pressure.append(new_chamber_pressure)
