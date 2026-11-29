@@ -203,7 +203,7 @@ def test_mid_burn_delivers_the_recorded_characteristic_velocity(
     stored_gas_mass = [
         result.chamber_pressure[i]
         * result.free_chamber_volume[i]
-        / (properties.R_chamber * properties.adiabatic_flame_temperature)
+        / properties.chamber_combustion_products.pressure_to_density_ratio
         for i in (mid_burn_index - 1, mid_burn_index + 1)
     ]
     stored_gas_mass_rate = (stored_gas_mass[1] - stored_gas_mass[0]) / (2 * params.d_t)
@@ -219,10 +219,11 @@ def test_mid_burn_delivers_the_recorded_characteristic_velocity(
         / nozzle_mass_flow
     )
 
-    # the rebuilt nozzle flow pairs the start-of-step inflow with a central difference
-    # of the stored gas, which is first order in time: at this step it misses by a
-    # measured 2.6e-5 at an efficiency of 1 and 5.2e-5 at 0.9 (and by up to 1.6e-3 at
-    # steps 25 and 75), while the core tests check the relation exactly
+    # the rebuilt nozzle flow pairs a central difference of the stored gas with the
+    # inflow recorded at the start of the step, which makes it first order in time: at
+    # this step it misses by a measured 2.6e-5 at an efficiency of 1 and 5.2e-5 at 0.9
+    # (and by up to 1.6e-3 at steps 25 and 75), while the core tests check the relation
+    # exactly
     assert delivered_characteristic_velocity == pytest.approx(
         result.characteristic_velocity[mid_burn_index], rel=1e-4
     )

@@ -307,7 +307,7 @@ def test_outflow_is_continuous_where_the_nozzle_chokes():
         k=BASE_KWARGS["combustion_products"].isentropic_exponent
     )
     chamber_pressure = BASE_KWARGS["external_pressure"] / critical_pressure_ratio
-    relative_offset = 1e-9
+    relative_offset = 1e-6
 
     rates = [
         mass_balance.compute_chamber_pressure_mass_balance(
@@ -320,9 +320,10 @@ def test_outflow_is_continuous_where_the_nozzle_chokes():
         for offset in (relative_offset, -relative_offset)
     ]
 
-    # the subsonic branch has zero slope at the critical ratio, so the gap is
-    # second order in the offset
-    assert rates[0] == pytest.approx(rates[1], rel=1e-9)
+    # the subsonic branch has zero slope at the critical ratio, so the gap is second
+    # order in the offset: a measured 7.8e-13 here, against about 1e-6 for a branch
+    # that still had a slope there
+    assert rates[0] == pytest.approx(rates[1], rel=1e-11)
 
 
 @pytest.mark.parametrize("characteristic_velocity_efficiency", [0.0, -0.5, 1.01])
