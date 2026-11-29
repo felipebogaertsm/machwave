@@ -116,7 +116,6 @@ def get_dyer_mass_flux(
     `non_equilibrium_factor` scales the non-equilibrium parameter to calibrate a long
     orifice, which is closer to equilibrium. An infinite factor returns the
     incompressible flux without any fluid property.
-    Verified, not validated against measured flow.
 
     Args:
         fluid_name: CoolProp fluid name.

@@ -61,13 +61,15 @@ def test_thrust_time_is_finite_and_positive(
     assert simulation_result.thrust_time > 0.0
 
 
-def test_a_step_past_the_rk4_stability_limit_matches_the_default_step(
+def test_time_step_longer_than_the_time_constant_matches_the_default_step(
     simulation_result: biliquid_simulation.BiliquidSimulationResult,
 ) -> None:
     motor, params = motor_builders.build_1kn_biliquid_engine()
 
-    coarse_step = 4e-4
-    coarse_result = run_simulation(motor, dataclasses.replace(params, d_t=coarse_step))
+    coarse_time_step = 4e-4
+    coarse_result = run_simulation(
+        motor, dataclasses.replace(params, d_t=coarse_time_step)
+    )
 
     # the tanks drain and cool by first-order steps. Measured 1.0e-5
     assert np.interp(
@@ -444,20 +446,20 @@ def test_simulation_runs_through_burnout_without_crashing(
     assert simulation_result.propellant_mass[-1] <= simulation_result.propellant_mass[0]
 
 
-def test_combustion_efficiency_derates_chamber_not_thrust_coefficient() -> None:
-    """Combustion efficiency acts on the chamber side, not the thrust coefficient.
+def test_efficiency_derates_the_chamber_not_the_thrust_coefficient() -> None:
+    """The efficiency acts on the chamber side, not the thrust coefficient.
 
     The nozzle efficiency applied to the thrust coefficient depends only on
-    geometry and nozzle losses, so it is independent of the motor's combustion
-    efficiency. Combustion efficiency instead derates the characteristic velocity
-    of the chamber, so the chamber-pressure path responds to it.
+    geometry and nozzle losses, so it does not depend on the characteristic
+    velocity efficiency. That efficiency derates the characteristic velocity of
+    the chamber, so the chamber-pressure path responds to it.
     """
 
     def first_step(
-        combustion_efficiency: float,
+        characteristic_velocity_efficiency: float,
     ) -> biliquid_simulation.BiliquidEngineState:
         motor, params = motor_builders.build_1kn_biliquid_engine()
-        motor.combustion_efficiency = combustion_efficiency
+        motor.characteristic_velocity_efficiency = characteristic_velocity_efficiency
         state = biliquid_simulation.BiliquidEngineState(
             motor=motor,
             igniter_pressure=params.igniter_pressure,
@@ -474,52 +476,51 @@ def test_combustion_efficiency_derates_chamber_not_thrust_coefficient() -> None:
 
 
 @pytest.mark.parametrize(
-    "combustion_efficiency, discharge_coefficient",
+    "characteristic_velocity_efficiency, discharge_coefficient",
     [(1.0, 1.0), (0.9, 1.0), (0.9, 0.9)],
 )
-def test_combustion_efficiency_is_the_delivered_characteristic_velocity_efficiency(
-    combustion_efficiency: float, discharge_coefficient: float
+def test_the_steady_state_delivers_the_recorded_characteristic_velocity(
+    characteristic_velocity_efficiency: float, discharge_coefficient: float
 ) -> None:
-    """At steady state, the characteristic velocity ratio equals the efficiency."""
+    """At steady state, pressure times throat area over mass flow is the real c*."""
     # an isothermal oxidizer tank holds its pressure, so the chamber settles
     motor, params = motor_builders.build_1kn_biliquid_engine(
         isothermal_oxidizer_tank=True
     )
-    motor.combustion_efficiency = combustion_efficiency
+    motor.characteristic_velocity_efficiency = characteristic_velocity_efficiency
     motor.thrust_chamber.nozzle.discharge_coefficient = discharge_coefficient
     state = biliquid_simulation.BiliquidEngineState(
         motor=motor,
         igniter_pressure=params.igniter_pressure,
         external_pressure=params.external_pressure,
     )
-    steady_state_step_count = 200
-    for _ in range(steady_state_step_count):
+    while not state.end_thrust:
         state.run_timestep(d_t=params.d_t, external_pressure=params.external_pressure)
+    result = state.result_class.from_state(state)
+    steady_state_index = 199
 
-    # the last step computed its flows at the pressure it started from
-    chamber_pressure = state.chamber_pressure[-2]
-    assert state.chamber_pressure[-1] == pytest.approx(chamber_pressure, rel=1e-12)
-    mass_flow = sum(series[-1] for series in state.mass_flow_rate_per_line.values())
+    # the step computed its flows at the pressure it started from
+    chamber_pressure = result.chamber_pressure[steady_state_index]
+    # steady to round-off, so the stored gas term is negligible
+    assert result.chamber_pressure[steady_state_index + 1] == pytest.approx(
+        chamber_pressure, rel=1e-12
+    )
+    mass_flow = sum(
+        series[steady_state_index] for series in result.mass_flow_rate_per_line.values()
+    )
     throat_area = motor.thrust_chamber.nozzle.get_throat_area()
     delivered_characteristic_velocity = (
         chamber_pressure * discharge_coefficient * throat_area / mass_flow
     )
 
-    properties = motor.propellant.evaluate(
-        chamber_pressure=chamber_pressure,
-        expansion_ratio=motor.thrust_chamber.nozzle.expansion_ratio,
-        mixture_ratio=state.oxidizer_to_fuel_ratio[-1],
+    # the pressure change allowed above leaves an inflow-outflow imbalance of at most
+    # 1e-12 times the residence time over the step, far inside this tolerance
+    assert delivered_characteristic_velocity == pytest.approx(
+        result.characteristic_velocity[steady_state_index], rel=1e-9
     )
-    specific_heat_ratio = properties.k_chamber
-    vandenkerckhove_function = np.sqrt(specific_heat_ratio) * (
-        2.0 / (specific_heat_ratio + 1.0)
-    ) ** ((specific_heat_ratio + 1.0) / (2.0 * (specific_heat_ratio - 1.0)))
-    ideal_characteristic_velocity = (
-        np.sqrt(properties.R_chamber * properties.adiabatic_flame_temperature)
-        / vandenkerckhove_function
-    )
-
-    assert (
-        delivered_characteristic_velocity / ideal_characteristic_velocity
-        == pytest.approx(combustion_efficiency, rel=1e-9)
+    # one multiplication, so only round-off separates them
+    assert result.characteristic_velocity[steady_state_index] == pytest.approx(
+        characteristic_velocity_efficiency
+        * result.ideal_characteristic_velocity[steady_state_index],
+        rel=1e-12,
     )
