@@ -8,11 +8,11 @@ does not enforce.
 - Solve the issue with the smallest change that fits the existing design, following the
   nearest existing pattern.
 - Reuse before adding: an existing function before a new one, the standard library
-  before a dependency, a dependency before new code. A new dependency goes in an optional
-  extra unless the core needs it.
+  before a dependency, a dependency before new code. A new dependency goes in an
+  optional extra unless the core needs it.
 - No thin wrappers, no speculative parameters, no `utils` modules.
-- A quantity that more than one consumer needs (mass properties, results) is owned by the
-  core or a shared type, never by one consumer.
+- A quantity that more than one consumer needs (mass properties, results) is owned by
+  the core or a shared type, never by one consumer.
 
 ## Naming
 
@@ -36,14 +36,17 @@ does not enforce.
 
 ## Code
 
-- Namespace imports (`import machwave.models.propellants as propellants`); resolve a name
-  clash with an alias, not a `from` import.
-- Docstrings are short, with `Args`, `Returns` and `Raises` sections and SI units in
-  brackets.
+- Namespace imports (`import machwave.models.propellants as propellants`). Resolve a
+  name clash with an alias, not a `from` import.
+- Docstrings are a short usage guide: what the code does, its assumptions, and `Args`,
+  `Returns` and `Raises` sections with SI units in brackets. The theory lives in the
+  cited source and the evidence in the tests.
 - Comments only for a reason the code cannot state. Never mention issue or pull request
   numbers in source, docstrings or tests.
 - Raise specific exceptions whose message gives the quantity, its value and the allowed
-  range. Warn with `stacklevel` set. New code never prints; reports return text.
+  range. Warn with `stacklevel` set.
+- Reports return text for the caller to print. `SimulationResult.report()` predates the
+  rule and still prints.
 
 ## Module layout
 
