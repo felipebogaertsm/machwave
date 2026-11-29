@@ -71,14 +71,14 @@ def test_time_step_longer_than_the_time_constant_matches_the_default_step(
         motor, dataclasses.replace(params, d_t=coarse_time_step)
     )
 
-    # the tanks drain and cool by first-order steps. Measured 1.0e-5
+    # the steady state at 1 s does not depend on the step
     assert np.interp(
         1.0, coarse_result.time, coarse_result.chamber_pressure
     ) == pytest.approx(
         np.interp(1.0, simulation_result.time, simulation_result.chamber_pressure),
-        rel=3e-5,
+        rel=1e-9,
     )
-    # burnout lands on a step and the impulse sum is trapezoidal. Measured 2.5e-5
+    # burnout lands on a step and the impulse sum is trapezoidal. Measured 1.0e-5
     assert coarse_result.total_impulse == pytest.approx(
         simulation_result.total_impulse, rel=1e-4
     )
@@ -483,10 +483,7 @@ def test_the_steady_state_delivers_the_recorded_characteristic_velocity(
     characteristic_velocity_efficiency: float, discharge_coefficient: float
 ) -> None:
     """At steady state, pressure times throat area over mass flow is the real c*."""
-    # an isothermal oxidizer tank holds its pressure, so the chamber settles
-    motor, params = motor_builders.build_1kn_biliquid_engine(
-        isothermal_oxidizer_tank=True
-    )
+    motor, params = motor_builders.build_1kn_biliquid_engine()
     motor.characteristic_velocity_efficiency = characteristic_velocity_efficiency
     motor.thrust_chamber.nozzle.discharge_coefficient = discharge_coefficient
     state = biliquid_simulation.BiliquidEngineState(
