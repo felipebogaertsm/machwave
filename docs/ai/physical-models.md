@@ -8,10 +8,8 @@ propellants, grain geometries, feed system components and any other equation.
 - A `References:` docstring section: primary source, edition, equation or section.
 - Assumptions, valid range and SI units in the docstring. Use outside the range warns or
   raises, never extrapolates silently.
-- Tests as described in `docs/ai/testing-patterns.md`.
-- Its validation status: the measured data it matches, or "verified, not validated".
-  Calibrated parameters say which data they were fitted to, and that data never
-  validates the same model.
+- Tests against known values, as `docs/ai/testing-patterns.md` describes.
+- Calibrated parameters say which data they were fitted to.
 - Bundled data (propellant formulations) states its source and units.
 
 Most existing models have no `References:` section or range check, and the JSON

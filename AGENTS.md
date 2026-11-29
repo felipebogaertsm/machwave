@@ -15,16 +15,17 @@ biliquid engines, built on internal ballistics.
 - **Any Python in `machwave/` or `tests/`:** read `docs/ai/code-style.md`.
 - **A physical model in `machwave/core` or `machwave/models`** (losses, propellants,
   grain geometries, feed systems, thrust chamber): read `docs/ai/physical-models.md`.
-- **`machwave/simulation`, `machwave/core/solvers` or `machwave/models/grain/fmm`:** read
-  `docs/ai/simulation-patterns.md`.
+- **`machwave/simulation`, `machwave/core/solvers` or `machwave/models/grain/fmm`:**
+  read `docs/ai/simulation-patterns.md`.
 - **`tests/`, or adding tests for a change:** read `docs/ai/testing-patterns.md`.
 - **`docs/`, `mkdocs.yml`, or a change to public API or behaviour:** read
   `docs/ai/documentation.md`.
+- **An issue or pull request description:** read `docs/ai/issues-and-pull-requests.md`.
 - **This file or anything in `docs/ai/`:** read `docs/ai/README.md`.
 
 ## Key commands
 
-`make` is the single entry point; CI only sets up the environment and calls `make`
+`make` is the single entry point. CI only sets up the environment and calls `make`
 targets. A new routine command becomes a `make` target, never a step written only in a
 workflow file.
 
@@ -55,14 +56,15 @@ workflow file.
   the point of use, so the package imports with no extra installed.
   `tests/test_optional_dependencies.py` fails otherwise.
 - `machwave/_version.py` and `uv.lock` are generated. Never edit them by hand.
-- Public API is renamed or removed only after a deprecation warning.
-- Never port code from GPL or commercially licensed software; implement from the paper.
+- Before 1.0, public API can be renamed or removed in one change. The pull request lists
+  each break and its migration under Breaking changes.
+- Never port code from GPL or commercially licensed software. Implement from the paper.
 - Workflow:
   - Branch per issue: `{issue_number}-short-summary`. Independent bugs get separate
     issues, branches and pull requests.
-  - Commit subjects state the behaviour change; bodies explain the mechanism and the
+  - Commit subjects state the behaviour change. Bodies explain the mechanism and the
     measured symptom. Stage files by explicit path.
-  - Pull request bodies are short and start with `Closes #<issue>.`
-  - Issues use standard propulsion terms ("biliquid", spell out a symbol on first use)
-    and one or two sentences.
+  - Issues and pull requests follow the forms in `.github/ISSUE_TEMPLATE/` and
+    `.github/PULL_REQUEST_TEMPLATE.md`, filled as `docs/ai/issues-and-pull-requests.md`
+    describes.
   - No tool or assistant attribution in commits, pull requests or issues.

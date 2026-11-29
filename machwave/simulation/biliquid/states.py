@@ -230,7 +230,11 @@ class BiliquidEngineState(simulation_states.MotorState):
         mass_flows = injector_flows(chamber_pressure)
         for name, mass_flow in mass_flows.items():
             self.mass_flow_rate_per_line[name].append(mass_flow)
-        mass_consumed = {name: flow * d_t for name, flow in mass_flows.items()}
+
+        mass_consumed = {
+            name: min(flow * d_t, fluid_masses[name])
+            for name, flow in mass_flows.items()
+        }
 
         mixture_ratio = self._get_mixture_ratio(mass_flows)
         oxidizer_to_fuel_ratio = math.nan if mixture_ratio is None else mixture_ratio
@@ -297,10 +301,11 @@ class BiliquidEngineState(simulation_states.MotorState):
             adiabatic_flame_temperature=propellant_properties.adiabatic_flame_temperature,
             combustion_efficiency=self.motor.combustion_efficiency,
         )
-        new_chamber_pressure = rk4.rk4th_ode_solver(
-            variables={"chamber_pressure": chamber_pressure},
-            equation=mass_balance.compute_chamber_pressure_mass_balance,
-            d_t=d_t,
+        new_chamber_pressure, substep_count = rk4.integrate_scalar_ode(
+            variable_name="chamber_pressure",
+            initial_value=chamber_pressure,
+            compute_derivatives=mass_balance.compute_chamber_pressure_mass_balance,
+            interval=d_t,
             external_pressure=external_pressure,
             mass_flow_in=functools.partial(
                 get_total_injector_mass_flow, injector_flows=injector_flows
@@ -311,8 +316,9 @@ class BiliquidEngineState(simulation_states.MotorState):
             R=propellant_properties.R_chamber,
             flame_temperature=effective_flame_temperature,
             nozzle_discharge_coefficient=nozzle.discharge_coefficient,
-        )[0]
+        )
         self.chamber_pressure.append(new_chamber_pressure)
+        self.chamber_pressure_substep_count.append(substep_count)
 
         for name, line in self.lines.items():
             self.fluid_mass_per_line[name].append(

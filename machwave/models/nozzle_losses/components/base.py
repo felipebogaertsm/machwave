@@ -62,7 +62,7 @@ class LossComponent(abc.ABC):
     def _parse_compute_loss_fraction_arguments(
         self, timestep_conditions: simulation_states.TimestepConditions
     ) -> dict[str, typing.Any]:
-        """Resolve the keyword arguments for `compute_loss_fraction` for a given timestep."""
+        """Resolve the keyword arguments of `compute_loss_fraction` for a timestep."""
         return {
             argument: functools.reduce(getattr, path.split("."), timestep_conditions)
             for argument, path in self.timestep_parameter_map.items()
