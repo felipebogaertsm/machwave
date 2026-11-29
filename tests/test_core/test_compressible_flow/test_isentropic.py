@@ -162,3 +162,11 @@ def test_is_flow_choked_false():
     assert not isentropic.is_flow_choked(
         chamber_pressure, external_pressure, critical_pressure_ratio
     )
+
+
+@pytest.mark.parametrize("isentropic_exponent", [1.0, 0.9])
+def test_get_choked_flow_function_rejects_an_exponent_of_one_or_less(
+    isentropic_exponent,
+):
+    with pytest.raises(ValueError, match="Isentropic exponent must be greater than 1"):
+        isentropic.get_choked_flow_function(isentropic_exponent)

@@ -20,17 +20,30 @@ def get_ideal_characteristic_velocity(
     choked.
 
     Args:
-        gas_constant: Specific gas constant of the chamber products [J/(kg-K)].
-        adiabatic_flame_temperature: Adiabatic flame temperature [K].
-        isentropic_exponent: Isentropic exponent of the chamber products.
+        gas_constant: Specific gas constant of the chamber products, positive
+            [J/(kg-K)].
+        adiabatic_flame_temperature: Adiabatic flame temperature, positive [K].
+        isentropic_exponent: Isentropic exponent of the chamber products, greater
+            than 1.
 
     Returns:
         Ideal characteristic velocity [m/s].
+
+    Raises:
+        ValueError: If the gas constant or the flame temperature is not positive, or
+            the isentropic exponent is not greater than 1.
 
     References:
         Sutton, G. P., & Biblarz, O. (2001). Rocket Propulsion Elements (7th ed.).
         Wiley. Eq. 3-32.
     """
+    if not gas_constant > 0.0:
+        raise ValueError(f"Gas constant must be positive, got {gas_constant} J/(kg-K).")
+    if not adiabatic_flame_temperature > 0.0:
+        raise ValueError(
+            "Adiabatic flame temperature must be positive, got "
+            f"{adiabatic_flame_temperature} K."
+        )
     return (gas_constant * adiabatic_flame_temperature) ** 0.5 / (
         isentropic.get_choked_flow_function(isentropic_exponent)
     )

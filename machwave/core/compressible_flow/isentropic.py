@@ -40,15 +40,22 @@ def get_choked_flow_function(isentropic_exponent: float) -> float:
     only on the isentropic exponent.
 
     Args:
-        isentropic_exponent: Isentropic exponent of the gas.
+        isentropic_exponent: Isentropic exponent of the gas, greater than 1.
 
     Returns:
         Vandenkerckhove function Γ [-].
+
+    Raises:
+        ValueError: If the isentropic exponent is not greater than 1.
 
     References:
         Sutton, G. P., & Biblarz, O. (2001). Rocket Propulsion Elements (7th ed.).
         Wiley. Eq. 3-24.
     """
+    if not isentropic_exponent > 1.0:
+        raise ValueError(
+            f"Isentropic exponent must be greater than 1, got {isentropic_exponent}."
+        )
     return isentropic_exponent**0.5 * (2 / (isentropic_exponent + 1)) ** (
         (isentropic_exponent + 1) / (2 * (isentropic_exponent - 1))
     )

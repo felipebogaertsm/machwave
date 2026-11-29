@@ -83,3 +83,22 @@ def test_ideal_characteristic_velocity_is_what_a_choked_nozzle_delivers(
         ),
         rel=1e-12,
     )
+
+
+@pytest.mark.parametrize(
+    "gas_constant, adiabatic_flame_temperature, isentropic_exponent, message",
+    [
+        (0.0, 2_800.0, 1.2, "Gas constant must be positive"),
+        (320.0, -1.0, 1.2, "Adiabatic flame temperature must be positive"),
+        (320.0, 2_800.0, 1.0, "Isentropic exponent must be greater than 1"),
+    ],
+)
+def test_ideal_characteristic_velocity_rejects_unphysical_properties(
+    gas_constant, adiabatic_flame_temperature, isentropic_exponent, message
+):
+    with pytest.raises(ValueError, match=message):
+        core_performance.get_ideal_characteristic_velocity(
+            gas_constant=gas_constant,
+            adiabatic_flame_temperature=adiabatic_flame_temperature,
+            isentropic_exponent=isentropic_exponent,
+        )

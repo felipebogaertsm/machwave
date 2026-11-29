@@ -33,7 +33,7 @@ def compute_chamber_pressure_mass_balance(
     The characteristic velocity efficiency divides the nozzle outflow, so a choked
     nozzle delivers that fraction of the ideal characteristic velocity. Sub-critical
     outflow is divided by it too, which treats the loss as a loss of energy in the
-    `sqrt(R * T)` term. The stored gas keeps the adiabatic flame temperature.
+    `sqrt(R * T0)` term. The stored gas keeps the adiabatic flame temperature.
 
     Args:
         chamber_pressure: Chamber pressure [Pa].
@@ -56,7 +56,15 @@ def compute_chamber_pressure_mass_balance(
 
     Returns:
         Derivative of chamber pressure with respect to time, as a one-tuple.
+
+    Raises:
+        ValueError: If the characteristic velocity efficiency is not in (0, 1].
     """
+    if not 0.0 < characteristic_velocity_efficiency <= 1.0:
+        raise ValueError(
+            "Characteristic velocity efficiency must be in (0, 1], got "
+            f"{characteristic_velocity_efficiency}."
+        )
     inflow = mass_flow_in(chamber_pressure)
     volume_rate = free_chamber_volume_rate(chamber_pressure)
 

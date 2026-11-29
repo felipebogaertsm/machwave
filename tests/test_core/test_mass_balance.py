@@ -252,7 +252,7 @@ class TestChamberBelowAmbient:
     [5.0e6, 1.5e5],  # choked, sub-critical
 )
 def test_characteristic_velocity_efficiency_divides_the_outflow(chamber_pressure):
-    """With no inflow, the pressure falls at η times the lossless rate."""
+    """With no inflow, the pressure falls at the lossless rate divided by η."""
     characteristic_velocity_efficiency = 0.9
 
     (lossless,) = mass_balance.compute_chamber_pressure_mass_balance(
@@ -314,3 +314,18 @@ def test_outflow_is_continuous_where_the_nozzle_chokes():
     # the sub-critical branch has zero slope at the critical ratio, so the gap is
     # second order in the offset
     assert rates[0] == pytest.approx(rates[1], rel=1e-9)
+
+
+@pytest.mark.parametrize("characteristic_velocity_efficiency", [0.0, -0.5, 1.01])
+def test_characteristic_velocity_efficiency_outside_its_range_raises(
+    characteristic_velocity_efficiency,
+):
+    with pytest.raises(
+        ValueError, match=r"Characteristic velocity efficiency must be in \(0, 1\]"
+    ):
+        mass_balance.compute_chamber_pressure_mass_balance(
+            chamber_pressure=5.0e6,
+            mass_flow_in=constant(0.0),
+            characteristic_velocity_efficiency=characteristic_velocity_efficiency,
+            **BASE_KWARGS,
+        )
