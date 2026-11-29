@@ -86,7 +86,7 @@ Each equation uses the station it describes:
 
 | Property | Station | Used in |
 |---|---|---|
-| $T_0$ | Chamber | Mass balance, scaled by the combustion efficiency |
+| $T_0$ | Chamber | Mass balance and the ideal characteristic velocity |
 | $k$ | Chamber | Nozzle flow function, critical pressure ratio, loss-of-choking stop criterion |
 | $M$ ($R$) | Chamber | Mass balance |
 | $k_e$ | Exit | Exit pressure, flow separation, ideal thrust coefficient |

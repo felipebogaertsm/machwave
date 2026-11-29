@@ -8,7 +8,6 @@ import numpy as np
 import numpy.typing as npt
 
 import machwave.core.mass_balance as mass_balance
-import machwave.core.performance as performance
 import machwave.core.solvers.rk4 as rk4
 import machwave.models.motors as motors
 import machwave.models.propellants as propellants
@@ -211,6 +210,7 @@ class SolidMotorState(simulation_states.MotorState):
         ) = self._ideal_thrust_coefficient_terms(
             propellant_properties.k_exhaust, chamber_pressure, external_pressure
         )
+        self._record_characteristic_velocity(propellant_properties)
 
         timestep_conditions = SolidTimestepConditions(
             time=time,
@@ -252,26 +252,22 @@ class SolidMotorState(simulation_states.MotorState):
         self.time.append(new_time)
         new_web_distance = web_distance + web_consumed
         self.web.append(new_web_distance)
-        effective_flame_temperature = performance.get_effective_flame_temperature(
-            adiabatic_flame_temperature=propellant_properties.adiabatic_flame_temperature,
-            combustion_efficiency=self.motor.combustion_efficiency,
-        )
 
-        new_chamber_pressure, substep_count = rk4.rk4th_ode_solver(
-            variables={"chamber_pressure": self.chamber_pressure[-1]},
-            equation=mass_balance.compute_chamber_pressure_mass_balance,
-            d_t=d_t,
+        new_chamber_pressure, substep_count = rk4.integrate_scalar_ode(
+            variable_name="chamber_pressure",
+            initial_value=self.chamber_pressure[-1],
+            compute_derivatives=mass_balance.compute_chamber_pressure_mass_balance,
+            interval=d_t,
             external_pressure=external_pressure,
             mass_flow_in=functools.partial(
                 get_grain_mass_flow, mass_flow_per_segment=mass_flow_per_segment
             ),
             free_chamber_volume=free_chamber_volume,
             throat_area=nozzle.get_throat_area(),
-            k=propellant_properties.k_chamber,
-            R=propellant_properties.R_chamber,
-            flame_temperature=effective_flame_temperature,
+            combustion_products=propellant_properties.chamber_combustion_products,
+            characteristic_velocity=self.characteristic_velocity[-1],
             nozzle_discharge_coefficient=nozzle.discharge_coefficient,
             free_chamber_volume_rate=free_chamber_volume_rate,
         )
         self.chamber_pressure.append(new_chamber_pressure)
-        self.substep_count.append(substep_count)
+        self.chamber_pressure_substep_count.append(substep_count)
