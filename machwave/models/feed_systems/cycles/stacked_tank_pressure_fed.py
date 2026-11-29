@@ -16,8 +16,7 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
     As the lines below the piston drain, the fluid at the top of the stack fills its
     tank volume plus the liquid volume pushed out below. The top tank does boundary
     work on the piston. Tanks below the piston must be isothermal, because they stay
-    liquid-full at their loading temperature. The piston travel is verified against
-    an isentropic drain, not validated against test data.
+    liquid-full at their loading temperature.
 
     References:
         Cengel, Y. A., & Boles, M. A. (2015). Thermodynamics: An Engineering
