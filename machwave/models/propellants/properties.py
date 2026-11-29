@@ -5,7 +5,7 @@ import functools
 
 import scipy.constants
 
-import machwave.core.compressible_flow.isentropic as isentropic
+import machwave.core.performance as performance
 
 # Validation bounds (field_name: (min_value, max_value))
 # NOTE 1: field_name must match the dataclass' ThermochemicalProperties attributes
@@ -80,7 +80,7 @@ class ThermochemicalProperties:
     @functools.cached_property
     def ideal_characteristic_velocity(self) -> float:
         """Ideal characteristic velocity of the chamber products [m/s]."""
-        return isentropic.get_ideal_characteristic_velocity(
+        return performance.get_ideal_characteristic_velocity(
             gas_constant=self.R_chamber,
             flame_temperature=self.adiabatic_flame_temperature,
             isentropic_exponent=self.k_chamber,

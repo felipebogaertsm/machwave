@@ -25,37 +25,6 @@ def test_get_choked_flow_function(isentropic_exponent, expected):
     )
 
 
-def test_get_ideal_characteristic_velocity_matches_its_closed_form():
-    """c* = sqrt(R T0) / Γ, which for k = 1.4 has Γ = 0.684731."""
-    ideal_characteristic_velocity = isentropic.get_ideal_characteristic_velocity(
-        gas_constant=320.0, flame_temperature=2_800.0, isentropic_exponent=1.4
-    )
-
-    # Γ is given to six significant figures
-    assert ideal_characteristic_velocity == pytest.approx(
-        (320.0 * 2_800.0) ** 0.5 / 0.684731, rel=1e-6
-    )
-
-
-@pytest.mark.parametrize(
-    "gas_constant, flame_temperature, message",
-    [
-        (0.0, 2_800.0, "Gas constant must be positive"),
-        (320.0, 0.0, "Flame temperature must be positive"),
-        (320.0, -1.0, "Flame temperature must be positive"),
-    ],
-)
-def test_get_ideal_characteristic_velocity_rejects_an_unphysical_chamber_state(
-    gas_constant, flame_temperature, message
-):
-    with pytest.raises(ValueError, match=message):
-        isentropic.get_ideal_characteristic_velocity(
-            gas_constant=gas_constant,
-            flame_temperature=flame_temperature,
-            isentropic_exponent=1.2,
-        )
-
-
 def test_get_expansion_ratio_from_exit_mach():
     k = 1.4
     mach = 3.677229

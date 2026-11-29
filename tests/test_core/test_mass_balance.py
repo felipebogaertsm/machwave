@@ -3,9 +3,10 @@ import pytest
 
 import machwave.core.compressible_flow.isentropic as isentropic
 import machwave.core.mass_balance as mass_balance
+import machwave.core.performance as performance
 import machwave.core.solvers.rk4 as rk4
 
-BASE_IDEAL_CHARACTERISTIC_VELOCITY = isentropic.get_ideal_characteristic_velocity(
+BASE_IDEAL_CHARACTERISTIC_VELOCITY = performance.get_ideal_characteristic_velocity(
     gas_constant=320.0, flame_temperature=2_800.0, isentropic_exponent=1.18
 )
 BASE_KWARGS = {
@@ -28,7 +29,7 @@ STAGED_CHAMBER_KWARGS = {
     "k": 1.2,
     "R": 320.0,
     "flame_temperature": 2_800.0,
-    "characteristic_velocity": isentropic.get_ideal_characteristic_velocity(
+    "characteristic_velocity": performance.get_ideal_characteristic_velocity(
         gas_constant=320.0, flame_temperature=2_800.0, isentropic_exponent=1.2
     ),
     "nozzle_discharge_coefficient": 0.95,

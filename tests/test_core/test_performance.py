@@ -29,3 +29,34 @@ def test_get_specific_impulse():
 
 def test_get_specific_impulse_is_nan_when_no_propellant_was_expelled():
     assert np.isnan(core_performance.get_specific_impulse(2500.0, 0.0))
+
+
+def test_get_ideal_characteristic_velocity_matches_its_closed_form():
+    """c* = sqrt(R T0) / Γ, which for k = 1.4 has Γ = 0.684731."""
+    ideal_characteristic_velocity = core_performance.get_ideal_characteristic_velocity(
+        gas_constant=320.0, flame_temperature=2_800.0, isentropic_exponent=1.4
+    )
+
+    # Γ is given to six significant figures
+    assert ideal_characteristic_velocity == pytest.approx(
+        (320.0 * 2_800.0) ** 0.5 / 0.684731, rel=1e-6
+    )
+
+
+@pytest.mark.parametrize(
+    "gas_constant, flame_temperature, message",
+    [
+        (0.0, 2_800.0, "Gas constant must be positive"),
+        (320.0, 0.0, "Flame temperature must be positive"),
+        (320.0, -1.0, "Flame temperature must be positive"),
+    ],
+)
+def test_get_ideal_characteristic_velocity_rejects_an_unphysical_chamber_state(
+    gas_constant, flame_temperature, message
+):
+    with pytest.raises(ValueError, match=message):
+        core_performance.get_ideal_characteristic_velocity(
+            gas_constant=gas_constant,
+            flame_temperature=flame_temperature,
+            isentropic_exponent=1.2,
+        )

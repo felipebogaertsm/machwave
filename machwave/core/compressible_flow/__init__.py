@@ -14,7 +14,6 @@ __all__ = [
     "get_expansion_ratio_from_exit_mach",
     "get_exit_mach_from_expansion_ratio",
     "get_exit_pressure",
-    "get_ideal_characteristic_velocity",
     "get_maximum_expansion_ratio",
     "is_flow_choked",
 ]
@@ -26,7 +25,6 @@ from .isentropic import (
     get_exit_mach_from_expansion_ratio,
     get_exit_pressure,
     get_expansion_ratio_from_exit_mach,
-    get_ideal_characteristic_velocity,
     get_maximum_expansion_ratio,
     is_flow_choked,
 )
