@@ -23,11 +23,15 @@ class SimulationResult(ABC, Generic[StateT]):
     time: SimulationResultArray
     propellant_mass: SimulationResultArray
     chamber_pressure: SimulationResultArray
-    # one entry per integrated timestep, so its length is len(time) - 1.
-    substep_count: npt.NDArray[np.int_] = field(metadata={"non_aligned": True})
+    # one entry per time step, so its length is len(time) - 1
+    chamber_pressure_substep_count: npt.NDArray[np.int_] = field(
+        metadata={"non_aligned": True}
+    )
     exit_pressure: SimulationResultArray
     thrust_coefficient: SimulationResultArray
     ideal_thrust_coefficient: SimulationResultArray
+    characteristic_velocity: SimulationResultArray
+    ideal_characteristic_velocity: SimulationResultArray
     geometric_nozzle_throat_area: SimulationResultArray
     effective_nozzle_throat_area: SimulationResultArray
     thrust: SimulationResultArray
@@ -62,10 +66,16 @@ class SimulationResult(ABC, Generic[StateT]):
             "time": time,
             "propellant_mass": propellant_mass,
             "chamber_pressure": np.asarray(state.chamber_pressure),
-            "substep_count": np.asarray(state.substep_count, dtype=np.int_),
+            "chamber_pressure_substep_count": np.asarray(
+                state.chamber_pressure_substep_count, dtype=np.int_
+            ),
             "exit_pressure": np.asarray(state.exit_pressure),
             "thrust_coefficient": np.asarray(state.thrust_coefficient),
             "ideal_thrust_coefficient": np.asarray(state.ideal_thrust_coefficient),
+            "characteristic_velocity": np.asarray(state.characteristic_velocity),
+            "ideal_characteristic_velocity": np.asarray(
+                state.ideal_characteristic_velocity
+            ),
             "geometric_nozzle_throat_area": np.asarray(
                 state.geometric_nozzle_throat_area
             ),

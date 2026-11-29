@@ -42,12 +42,14 @@ class MotorState(ABC):
 
         self.time: SimulationStateArray = [0.0]
         self.chamber_pressure: SimulationStateArray = [igniter_pressure]
-        self.substep_count: list[int] = []
+        self.chamber_pressure_substep_count: list[int] = []
 
         self.propellant_mass: SimulationStateArray = []
         self.exit_pressure: SimulationStateArray = []
         self.ideal_thrust_coefficient: SimulationStateArray = []
         self.thrust_coefficient: SimulationStateArray = []
+        self.ideal_characteristic_velocity: SimulationStateArray = []
+        self.characteristic_velocity: SimulationStateArray = []
         self.geometric_nozzle_throat_area: SimulationStateArray = []
         self.effective_nozzle_throat_area: SimulationStateArray = []
         self.thrust: SimulationStateArray = []
@@ -115,6 +117,30 @@ class MotorState(ABC):
             exit_pressure,
             ideal_momentum_term,
             ideal_pressure_term,
+        )
+
+    def _record_characteristic_velocity(
+        self,
+        propellant_properties: propellant_properties_models.ThermochemicalProperties,
+    ) -> None:
+        """
+        Append the ideal and the real characteristic velocity for the timestep.
+
+        Both are recorded on every step. The ideal value is a property of the chamber
+        products, so it is defined even while the nozzle is not choked. The mass balance
+        integrates the step with the real value recorded here.
+
+        Args:
+            propellant_properties: Thermochemical properties at the chamber pressure.
+        """
+        combustion_products = propellant_properties.chamber_combustion_products
+        self.ideal_characteristic_velocity.append(
+            combustion_products.ideal_characteristic_velocity
+        )
+        self.characteristic_velocity.append(
+            combustion_products.get_characteristic_velocity(
+                self.motor.characteristic_velocity_efficiency
+            )
         )
 
     def _apply_nozzle_losses(

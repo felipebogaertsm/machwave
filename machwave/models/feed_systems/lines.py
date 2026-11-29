@@ -33,7 +33,7 @@ class FeedlineResistance:
     The pressure drop grows with the square of the flow. The loss coefficient lumps
     the friction and fitting losses, referred to one flow area. Assumes incompressible
     flow and a loss coefficient independent of the Reynolds number, as in fully
-    turbulent flow. Verified, not validated.
+    turbulent flow.
 
     Attributes:
         loss_coefficient: Total loss coefficient, referred to the flow area [-].
