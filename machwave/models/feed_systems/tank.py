@@ -29,8 +29,6 @@ class Tank:
       - Nothing crosses the tank wall: no heat in, and no work other than what
         the leaving fluid carries.
 
-    Verified against a slow adiabatic drain along the saturation curve, not validated.
-
     References:
         Zimmerman, J. E., Waxman, B. S., Cantwell, B. J., & Zilliac, G. G. (2013).
         Review and Evaluation of Models for Self-Pressurizing Propellant Tank
