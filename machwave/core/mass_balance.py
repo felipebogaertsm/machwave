@@ -34,12 +34,6 @@ def compute_chamber_pressure_mass_balance(
     adiabatic flame temperature. The flow functions use the chamber isentropic
     exponent, which treats the composition as frozen from the chamber to the throat.
 
-    Verified, not validated: the outflow scales as one over the efficiency in both
-    regimes, the storage term does not depend on it and the outflow is continuous
-    where the nozzle chokes. The efficiency is a user input and the chamber state comes
-    from CEA at each chamber pressure or from the fixed properties of a formulation,
-    so no measured data is compared.
-
     Args:
         chamber_pressure: Chamber pressure [Pa].
         external_pressure: External pressure [Pa].

@@ -39,10 +39,6 @@ def get_choked_flow_function(isentropic_exponent: float) -> float:
     A choked throat passes the mass flow `P0 * At * Γ / sqrt(R * T0)`, so `Γ` depends
     only on the isentropic exponent.
 
-    Verified, not validated: it matches the closed form, and the subsonic flow function
-    of the mass balance meets it at the critical pressure ratio. No measured data is
-    compared.
-
     Args:
         isentropic_exponent: Isentropic exponent of the gas, greater than 1.
 

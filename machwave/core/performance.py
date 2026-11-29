@@ -42,11 +42,6 @@ class CombustionProducts:
     throat is choked. The flow function uses the chamber isentropic exponent, which
     treats the composition as frozen from the chamber to the throat.
 
-    Verified, not validated: the characteristic velocity matches the closed form and
-    the outflow of a choked nozzle in the mass balance, and no measured data. It is
-    only as good as its inputs, which come from CEA at each chamber pressure or from
-    the fixed properties of a formulation.
-
     Attributes:
         gas_constant: Specific gas constant of the chamber products, positive
             [J/(kg-K)].
