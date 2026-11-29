@@ -1,59 +1,159 @@
+import math
 from typing import Any, Callable
 
+# a step longer than the time constant can overshoot equilibrium
+_MAX_TIME_CONSTANTS_PER_STEP = 1.0
+# small enough to give the local slope, large enough to stay above round-off error
+_RELATIVE_FINITE_DIFFERENCE_STEP = 1e-6
+# without a floor, a variable at zero would get a zero step and divide by zero
+_MIN_FINITE_DIFFERENCE_SCALE = 1.0
 
-def rk4th_ode_solver(
-    variables: dict[str, float],
-    equation: Callable,
-    d_t: float,
-    **kwargs: Any,
+
+def step_ode_system(
+    initial_values: dict[str, float],
+    compute_derivatives: Callable,
+    time_step: float,
+    **constant_arguments: Any,
 ) -> tuple[float, ...]:
     """
-    Advance a system of ODEs by one step using the 4th-order Runge-Kutta method.
+    Advance a system of ODEs by one classical fourth-order Runge-Kutta step.
 
     Args:
-        variables: Mapping of variable name to current value.
-        equation: Callable returning the derivatives of the variables.
-        d_t: Time step [s].
-        **kwargs: Additional keyword arguments forwarded to `equation`. These
-            are held constant across all four stages, while `variables` are
-            advanced; a term that depends on a `variables` entry must be
-            computed inside `equation` (or passed as a callable it resolves)
-            so it stays consistent across the stages.
+        initial_values: Mapping of variable name to its value at the start of the step.
+        compute_derivatives: Callable taking the variables and `constant_arguments`
+            as keywords and returning the time derivatives of the variables, in the
+            order of `initial_values`.
+        time_step: Step size [s].
+        **constant_arguments: Keyword arguments passed unchanged to
+            `compute_derivatives` at all four stages. A term that depends on a variable
+            must be evaluated inside `compute_derivatives`, or passed as a callable it
+            evaluates, so that it follows the stage values.
 
     Returns:
-        Tuple containing the new values of the variables followed by the
-        averaged auxiliary term; length equals `len(variables) + 1`.
+        Values of the variables at the end of the step, in the order of
+        `initial_values`.
     """
-    k_1 = equation(**variables, **kwargs)
-    k_2 = equation(
+    stage_1_derivatives = compute_derivatives(**initial_values, **constant_arguments)
+    stage_2_derivatives = compute_derivatives(
         **{
-            key: value + 0.5 * k_1[index] * d_t
-            for index, (key, value) in enumerate(variables.items())
+            name: value + 0.5 * stage_1_derivatives[index] * time_step
+            for index, (name, value) in enumerate(initial_values.items())
         },
-        **kwargs,
+        **constant_arguments,
     )
-    k_3 = equation(
+    stage_3_derivatives = compute_derivatives(
         **{
-            key: value + 0.5 * k_2[index] * d_t
-            for index, (key, value) in enumerate(variables.items())
+            name: value + 0.5 * stage_2_derivatives[index] * time_step
+            for index, (name, value) in enumerate(initial_values.items())
         },
-        **kwargs,
+        **constant_arguments,
     )
-    k_4 = equation(
+    stage_4_derivatives = compute_derivatives(
         **{
-            key: value + k_3[index] * d_t
-            for index, (key, value) in enumerate(variables.items())
+            name: value + stage_3_derivatives[index] * time_step
+            for index, (name, value) in enumerate(initial_values.items())
         },
-        **kwargs,
+        **constant_arguments,
     )
 
-    derivatives = (
-        variables[key]
-        + (1 / 6) * (k_1[index] + 2 * (k_2[index] + k_3[index]) + k_4[index]) * d_t
-        for index, key in enumerate(variables.keys())
+    return tuple(
+        value
+        + (1 / 6)
+        * (
+            stage_1_derivatives[index]
+            + 2 * (stage_2_derivatives[index] + stage_3_derivatives[index])
+            + stage_4_derivatives[index]
+        )
+        * time_step
+        for index, value in enumerate(initial_values.values())
     )
 
-    return (
-        *derivatives,
-        (1 / 6) * (k_1[-1] + 2 * (k_2[-1] + k_3[-1]) + k_4[-1]),
+
+def get_stable_step_count(
+    variable_name: str,
+    initial_value: float,
+    compute_derivatives: Callable,
+    interval: float,
+    **constant_arguments: Any,
+) -> int:
+    """
+    Return the number of equal Runge-Kutta steps to split `interval` into.
+
+    Each step spans at most `_MAX_TIME_CONSTANTS_PER_STEP` time constants.
+    A longer step can overshoot equilibrium.
+    A variable that is not settling toward equilibrium takes a single step.
+
+    Args:
+        variable_name: Keyword under which `compute_derivatives` takes the variable.
+        initial_value: Value of the variable at the start of the interval.
+        compute_derivatives: Callable returning a tuple whose first item is the time
+            derivative of the variable.
+        interval: Time interval to integrate over [s].
+        **constant_arguments: Keyword arguments passed unchanged to
+            `compute_derivatives`.
+
+    Returns:
+        Number of steps, at least one.
+
+    References:
+        Dahlquist, G., "A Special Stability Problem for Linear Multistep Methods",
+        BIT 3, 1963, pp. 27-43.
+    """
+    finite_difference_step = _RELATIVE_FINITE_DIFFERENCE_STEP * max(
+        abs(initial_value), _MIN_FINITE_DIFFERENCE_SCALE
     )
+    decay_rate = -(
+        compute_derivatives(
+            **{variable_name: initial_value + finite_difference_step},
+            **constant_arguments,
+        )[0]
+        - compute_derivatives(
+            **{variable_name: initial_value - finite_difference_step},
+            **constant_arguments,
+        )[0]
+    ) / (2 * finite_difference_step)
+
+    return max(1, math.ceil(decay_rate * interval / _MAX_TIME_CONSTANTS_PER_STEP))
+
+
+def integrate_scalar_ode(
+    variable_name: str,
+    initial_value: float,
+    compute_derivatives: Callable,
+    interval: float,
+    **constant_arguments: Any,
+) -> tuple[float, int]:
+    """
+    Integrate a scalar ODE over `interval` in equal Runge-Kutta steps.
+
+    Args:
+        variable_name: Keyword under which `compute_derivatives` takes the variable.
+        initial_value: Value of the variable at the start of the interval.
+        compute_derivatives: Callable returning a tuple whose first item is the time
+            derivative of the variable.
+        interval: Time interval to integrate over [s].
+        **constant_arguments: Keyword arguments passed unchanged to
+            `compute_derivatives`.
+
+    Returns:
+        Value of the variable at the end of the interval and the number of steps
+        taken.
+    """
+    step_count = get_stable_step_count(
+        variable_name,
+        initial_value,
+        compute_derivatives,
+        interval,
+        **constant_arguments,
+    )
+    value = initial_value
+
+    for _ in range(step_count):
+        value = step_ode_system(
+            {variable_name: value},
+            compute_derivatives,
+            interval / step_count,
+            **constant_arguments,
+        )[0]
+
+    return value, step_count

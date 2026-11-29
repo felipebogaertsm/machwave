@@ -249,7 +249,8 @@ class TestFMM2DGrainMultiSegmentMomentOfInertia:
         assert moi_with_spacing[1, 1] > moi_no_spacing[1, 1]
         assert moi_with_spacing[2, 2] > moi_no_spacing[2, 2]
 
-        # Axial MOI (Ixx) should be the same (spacing doesn't affect radial distribution)
+        # Axial MOI (Ixx) should be the same (spacing doesn't affect radial
+        # distribution)
         np.testing.assert_almost_equal(
             moi_with_spacing[0, 0], moi_no_spacing[0, 0], decimal=6
         )
