@@ -8,7 +8,6 @@ import pytest
 import machwave.adapters.rocketpy as rocketpy_adapters
 import machwave.adapters.rocketpy.solid_motor as rocketpy_solid_motor
 import machwave.models.grain as grain_models
-
 from tests.factories import (
     BatesSegmentFactory,
     ConicalGrainSegmentFactory,

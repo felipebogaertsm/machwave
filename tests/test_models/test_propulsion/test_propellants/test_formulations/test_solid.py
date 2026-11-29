@@ -124,7 +124,9 @@ class TestFixedSolidPropellantSpecifics:
         ]
 
     def test_fixed_have_immediate_properties(self, fixed_propellants):
-        """Verify solid propellants with pre-defined properties have them immediately."""
+        """
+        Verify solid propellants with pre-defined properties have them immediately.
+        """
         for name, propellant in fixed_propellants:
             assert propellant.properties is not None, (
                 f"{name} should have immediate properties"

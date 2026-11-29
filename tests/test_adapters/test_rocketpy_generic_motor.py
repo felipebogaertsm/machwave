@@ -17,8 +17,8 @@ from tests.factories import (
     TankFactory,
     TankPlacementFactory,
 )
-from tests.test_simulations.conftest import run_simulation
 from tests.test_simulations import motor_builders
+from tests.test_simulations.conftest import run_simulation
 
 RAIL_LENGTH = 5.2
 # Absolute tolerance. The center of mass can reach the nozzle exit at burnout, and the
