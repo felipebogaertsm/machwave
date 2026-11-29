@@ -199,7 +199,7 @@ def build_finocyl_motor() -> tuple[
 
 
 def build_1kn_biliquid_engine(
-    *, isothermal_tanks: bool = False
+    *, isothermal_tanks: bool = True
 ) -> tuple[
     motors_models.BiliquidEngine, machwave_simulation.InternalBallisticsSimulationParams
 ]:
@@ -208,7 +208,8 @@ def build_1kn_biliquid_engine(
 
     Args:
         isothermal_tanks: Whether both tanks hold their loading temperature
-            instead of running an energy balance.
+            instead of running an energy balance. The energy balance makes a full
+            burn about four times slower, so tests opt in to it.
     """
     tank_temperature = 300.0
     # the built-in "N2O" card is the 298.15 K gas, not the tank liquid
