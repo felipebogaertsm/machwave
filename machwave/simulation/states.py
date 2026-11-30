@@ -48,6 +48,8 @@ class MotorState(ABC):
         self.exit_pressure: SimulationStateArray = []
         self.ideal_thrust_coefficient: SimulationStateArray = []
         self.thrust_coefficient: SimulationStateArray = []
+        self.ideal_characteristic_velocity: SimulationStateArray = []
+        self.characteristic_velocity: SimulationStateArray = []
         self.geometric_nozzle_throat_area: SimulationStateArray = []
         self.effective_nozzle_throat_area: SimulationStateArray = []
         self.thrust: SimulationStateArray = []
@@ -116,6 +118,30 @@ class MotorState(ABC):
             ideal_momentum_term,
             ideal_pressure_term,
         )
+
+    def _record_characteristic_velocity(
+        self,
+        propellant_properties: propellant_properties_models.ThermochemicalProperties,
+    ) -> float:
+        """
+        Append the ideal and the real characteristic velocity for the timestep.
+
+        Args:
+            propellant_properties: Thermochemical properties at the chamber pressure.
+
+        Returns:
+            Real characteristic velocity [m/s], for the mass balance to integrate the
+            step with.
+        """
+        ideal_characteristic_velocity = (
+            propellant_properties.ideal_characteristic_velocity
+        )
+        self.ideal_characteristic_velocity.append(ideal_characteristic_velocity)
+        characteristic_velocity = self.motor.get_characteristic_velocity(
+            ideal_characteristic_velocity
+        )
+        self.characteristic_velocity.append(characteristic_velocity)
+        return characteristic_velocity
 
     def _apply_nozzle_losses(
         self,

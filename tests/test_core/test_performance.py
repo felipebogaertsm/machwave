@@ -31,29 +31,32 @@ def test_get_specific_impulse_is_nan_when_no_propellant_was_expelled():
     assert np.isnan(core_performance.get_specific_impulse(2500.0, 0.0))
 
 
-def test_effective_flame_temperature_unity_efficiency_is_unchanged():
-    """An efficiency of 1.0 returns the flame temperature untouched."""
-    assert core_performance.get_effective_flame_temperature(
-        adiabatic_flame_temperature=2_800.0, combustion_efficiency=1.0
-    ) == pytest.approx(2_800.0)
+def test_get_ideal_characteristic_velocity_matches_its_closed_form():
+    """c* = sqrt(R T0) / Γ, which for k = 1.4 has Γ = 0.684731."""
+    ideal_characteristic_velocity = core_performance.get_ideal_characteristic_velocity(
+        gas_constant=320.0, flame_temperature=2_800.0, isentropic_exponent=1.4
+    )
+
+    # Γ is given to six significant figures
+    assert ideal_characteristic_velocity == pytest.approx(
+        (320.0 * 2_800.0) ** 0.5 / 0.684731, rel=1e-6
+    )
 
 
 @pytest.mark.parametrize(
-    "combustion_efficiency, adiabatic_flame_temperature, expected",
+    "gas_constant, flame_temperature, message",
     [
-        (0.95, 2_800.0, 0.95 * 2_800.0),
-        (0.5, 2_800.0, 1_400.0),  # the efficiency scales the temperature directly
+        (0.0, 2_800.0, "Gas constant must be positive"),
+        (320.0, 0.0, "Flame temperature must be positive"),
+        (320.0, -1.0, "Flame temperature must be positive"),
     ],
 )
-def test_effective_flame_temperature_applies_efficiency_linearly(
-    combustion_efficiency, adiabatic_flame_temperature, expected
+def test_get_ideal_characteristic_velocity_rejects_an_unphysical_chamber_state(
+    gas_constant, flame_temperature, message
 ):
-    """T_eff = combustion_efficiency * T0 (a flame-temperature efficiency).
-
-    The characteristic-velocity efficiency is the square root of this value, since
-    c_star scales with sqrt(T).
-    """
-    assert core_performance.get_effective_flame_temperature(
-        adiabatic_flame_temperature=adiabatic_flame_temperature,
-        combustion_efficiency=combustion_efficiency,
-    ) == pytest.approx(expected)
+    with pytest.raises(ValueError, match=message):
+        core_performance.get_ideal_characteristic_velocity(
+            gas_constant=gas_constant,
+            flame_temperature=flame_temperature,
+            isentropic_exponent=1.2,
+        )
