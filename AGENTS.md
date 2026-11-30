@@ -67,6 +67,5 @@ workflow file.
   - Commit subjects state the behaviour change. Bodies are two lines at most: the cause
     and the measured result. Stage files by explicit path.
   - Issues and pull requests follow the forms in `.github/ISSUE_TEMPLATE/` and
-    `.github/PULL_REQUEST_TEMPLATE.md`, filled as `docs/ai/issues-and-pull-requests.md`
-    describes.
+    `.github/PULL_REQUEST_TEMPLATE.md`. Each form says what goes in its sections.
   - No tool or assistant attribution in commits, pull requests or issues.
