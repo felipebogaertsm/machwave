@@ -32,6 +32,35 @@ def get_critical_pressure_ratio(k: float) -> float:
     return (2 / (k + 1)) ** (k / (k - 1))
 
 
+def get_choked_flow_function(isentropic_exponent: float) -> float:
+    """
+    Get the Vandenkerckhove function.
+
+    Calculates the dimensionless mass flux through a choked nozzle, only dependent on
+    the isentropic exponent.
+
+    Args:
+        isentropic_exponent: Isentropic exponent of the gas, greater than 1.
+
+    Returns:
+        Vandenkerckhove function Γ [-].
+
+    Raises:
+        ValueError: If the isentropic exponent is not greater than 1.
+
+    References:
+        Sutton, G. P., & Biblarz, O. (2001). Rocket Propulsion Elements (7th ed.).
+        Wiley. Eq. 3-24 (p. 59).
+    """
+    if not isentropic_exponent > 1.0:
+        raise ValueError(
+            f"Isentropic exponent must be greater than 1, got {isentropic_exponent}."
+        )
+    return isentropic_exponent**0.5 * (2 / (isentropic_exponent + 1)) ** (
+        (isentropic_exponent + 1) / (2 * (isentropic_exponent - 1))
+    )
+
+
 def get_expansion_ratio_from_exit_mach(mach: float, k: float) -> float:
     """
     Get expansion ratio from exit Mach number.

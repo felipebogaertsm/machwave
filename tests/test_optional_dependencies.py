@@ -70,7 +70,7 @@ BATES_SIMULATION = """
             ),
             nozzle_exit_to_grain_port_distance=0.01,
         ),
-        combustion_efficiency=0.95,
+        characteristic_velocity_efficiency=0.95,
         nozzle_loss_model=nozzle_losses.presets.spp1975_solid_loss_model(
             other_losses=0.12
         ),

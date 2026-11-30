@@ -8,7 +8,6 @@ from typing import Callable
 
 import machwave.common.fluid_state as fluid_state_models
 import machwave.core.mass_balance as mass_balance
-import machwave.core.performance as performance
 import machwave.core.solvers.rk4 as rk4
 import machwave.models.feed_systems.lines as line_models
 import machwave.models.feed_systems.tank as tank_models
@@ -234,6 +233,9 @@ class BiliquidEngineState(simulation_states.MotorState):
         ) = self._ideal_thrust_coefficient_terms(
             propellant_properties.k_exhaust, chamber_pressure, external_pressure
         )
+        characteristic_velocity = self._record_characteristic_velocity(
+            propellant_properties
+        )
 
         timestep_conditions = BiliquidTimestepConditions(
             time=time,
@@ -278,10 +280,6 @@ class BiliquidEngineState(simulation_states.MotorState):
 
         new_time = time + d_t
         self.time.append(new_time)
-        effective_flame_temperature = performance.get_effective_flame_temperature(
-            adiabatic_flame_temperature=propellant_properties.adiabatic_flame_temperature,
-            combustion_efficiency=self.motor.combustion_efficiency,
-        )
         new_chamber_pressure, substep_count = rk4.integrate_scalar_ode(
             variable_name="chamber_pressure",
             initial_value=chamber_pressure,
@@ -295,7 +293,8 @@ class BiliquidEngineState(simulation_states.MotorState):
             throat_area=nozzle.get_throat_area(),
             k=propellant_properties.k_chamber,
             R=propellant_properties.R_chamber,
-            flame_temperature=effective_flame_temperature,
+            flame_temperature=propellant_properties.adiabatic_flame_temperature,
+            characteristic_velocity=characteristic_velocity,
             nozzle_discharge_coefficient=nozzle.discharge_coefficient,
         )
         self.chamber_pressure.append(new_chamber_pressure)
