@@ -254,7 +254,7 @@ class RocketCEAService:
         expansion_ratio: float,
         mixture_ratio: float | None = None,
     ) -> tuple[float, float]:
-        """Get exhaust molecular weight [kg/mol] and isentropic exponent (frozen flow)."""
+        """Get exhaust molecular weight [kg/mol] and frozen-flow isentropic exponent."""
         chamber_pressure_psi = conversions.convert_pa_to_psi(chamber_pressure)
         mr = self._resolve_mixture_ratio(mixture_ratio)
 
