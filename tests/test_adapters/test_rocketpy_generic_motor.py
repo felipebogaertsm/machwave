@@ -10,8 +10,6 @@ import machwave.adapters.rocketpy as rocketpy_adapters
 from tests.factories import (
     BatesSegmentFactory,
     BiliquidEngineFactory,
-    SolidMotorFactory,
-    SolidMotorThrustChamberFactory,
     StackedTankPressureFedFeedSystemFactory,
     StarGrainSegmentFactory,
     TankFactory,
@@ -62,24 +60,23 @@ def _fly(adapter: rocketpy_adapters.RocketPyGenericMotorAdapter) -> rocketpy.Fli
 
 
 def test_chamber_attributes_describe_the_grain_and_combustion_chamber() -> None:
-    thrust_chamber = SolidMotorThrustChamberFactory.build(
-        nozzle_exit_to_grain_port_distance=0.01
+    motor, params = motor_builders.build_rocketpy_example_motor()
+    result = run_simulation(motor, params)
+    adapter = rocketpy_adapters.RocketPyGenericMotorAdapter(
+        motor=motor, simulation_result=result
     )
-    motor = SolidMotorFactory.build(thrust_chamber=thrust_chamber)
-    adapter = _build_adapter_without_init(motor)
+    thrust_chamber = motor.thrust_chamber
 
-    attrs = adapter._get_rocketpy_attributes()
-
-    assert attrs["chamber_radius"] == pytest.approx(
+    assert adapter.chamber_radius == pytest.approx(
         thrust_chamber.combustion_chamber.inner_diameter / 2
     )
-    assert attrs["chamber_height"] == pytest.approx(motor.grain.total_length)
-    assert attrs["chamber_position"] == pytest.approx(
+    assert adapter.chamber_height == pytest.approx(motor.grain.total_length)
+    assert adapter.chamber_position == pytest.approx(
         motor.grain.get_center_of_gravity(web_distance=0.0)[0]
         + thrust_chamber.nozzle_exit_to_grain_port_distance
     )
-    assert attrs["propellant_initial_mass"] == pytest.approx(
-        adapter.simulation_result.initial_propellant_mass
+    assert adapter.propellant_initial_mass == pytest.approx(
+        result.initial_propellant_mass
     )
 
 
