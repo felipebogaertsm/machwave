@@ -1,42 +1,27 @@
 # Issues and pull requests
 
-How to fill the forms in `.github/ISSUE_TEMPLATE/` and
-`.github/PULL_REQUEST_TEMPLATE.md`. The forms give the sections. This file gives what
-goes in them.
+The forms in `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` give each
+section, its skeleton and what goes in it. Read the form first. This file holds what a
+form cannot say. Prose follows `docs/ai/writing.md`.
 
 ## Size
 
-- A small change takes one to three sentences and the required sections.
+- A small change fills the opening list and Verification of a pull request, or the
+  required section of an issue.
 - A bug, or a change to a physical model, a solver, the simulation loop or the public
-  API, keeps every section that applies and follows the order below.
+  API, fills every section that applies.
 
-## Order of the explanation
+## Titles
 
-1. The answer. One or two sentences with the cause and its consequence. A reader who
-   stops here knows what breaks and why.
-2. The mechanism. The chain from the governing equation or numerical property to the
-   symptom. Give the equation, name each symbol on first use, and give the magnitudes
-   that put this case where it fails.
-3. The evidence. The case, its parameters and the exact error or value on the base
-   branch. Use a table when several cases compare.
-4. Why this fix. Each alternative a reviewer would ask about, and the reason, with
-   its number, that rules it out.
-5. The result. The same cases after the change: both values and the relative
-   difference.
+- A title states the wrong or new behaviour in about 60 characters, starting at the
+  subject: "Boundary layer loss uses time since ignition as the burn time".
 
-An issue covers 1 to 3, and 2 only when the cause is known.
+## Across sections
 
-## Writing
-
-- Prose follows the Style section of `docs/ai/documentation.md`.
-- Equations go in ```` ```math ```` blocks and inline math in `` $`...`$ ``. Never write
-  a formula as code in prose.
-- Standard propulsion terms: "biliquid", "characteristic length", "chamber filling
-  time". Spell out a symbol or abbreviation on first use.
-- A word like "stiff", "diverges" or "unstable" comes with the number and the mechanism
-  behind it, or is left out.
-- Every number carries its case, its unit and what it is compared with.
-- Verification names the test that fails on the base branch and passes on the change,
-  and the checks that ran. A count of passing tests is not evidence.
-- Describe the behaviour, not the diff. No file lists or per-function changelogs. Name
-  a function only where a reader has to find it, as in a breaking change.
+- The opening is scannable alone: a reader who stops after it knows what changes and by
+  how much.
+- The body describes behaviour, what a user or caller observes. The diff already lists
+  the files and functions, so a function is named only where a reader has to find it,
+  as in a breaking change.
+- Equations go in ```` ```math ```` blocks and inline math in `` $`...`$ ``, including
+  inside table cells.
