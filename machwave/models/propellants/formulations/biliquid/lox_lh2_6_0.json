@@ -8,8 +8,8 @@
       "role": "oxidizer",
       "density": 1141.0,
       "chemical_formula": {"O": 2},
-      "enthalpy": 0.0,
-      "temperature": 298.15
+      "enthalpy": -12978.768,
+      "temperature": 90.18
     },
     {
       "name": "LH2",
@@ -17,8 +17,8 @@
       "role": "fuel",
       "density": 70.8,
       "chemical_formula": {"H": 2},
-      "enthalpy": 0.0,
-      "temperature": 298.15
+      "enthalpy": -9012.336,
+      "temperature": 20.27
     }
   ],
   "oxidizer_to_fuel_ratio": 6.0

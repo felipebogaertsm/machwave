@@ -6,13 +6,19 @@ builders so chemical formulas stay deterministic rather than randomized.
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
 from polyfactory.factories import DataclassFactory
 
+import machwave.core.conversions as conversions
 import machwave.models.propellants.categories as categories
 import machwave.models.propellants.components as components
+import machwave.models.propellants.formulations.biliquid as biliquid_formulations
 import machwave.models.propellants.properties as properties
+
+# RocketCEA's built-in "Ethanol" card, liquid at 298.15 K
+ROCKETCEA_ETHANOL_ENTHALPY = -66370.0  # [cal/mol]
 
 
 class SolidPropellantPropertiesFactory(
@@ -102,20 +108,15 @@ class BiliquidPropellantPropertiesFactory(
 
 
 class OxidizerComponentFactory:
-    """Defaults to N2O."""
+    """Defaults to saturated liquid N2O at 298.15 K."""
 
     @classmethod
     def build(cls, **overrides: Any) -> components.PropellantComponent:
-        kwargs: dict[str, Any] = dict(
-            name="N2O",
-            role=components.ComponentRole.OXIDIZER,
-            density=745.0,
-            chemical_formula={"N": 2, "O": 1},
-            enthalpy=0.0,
-            initial_temperature=298.15,
+        temperature = overrides.pop(
+            "initial_temperature", components.CEA_REFERENCE_TEMPERATURE
         )
-        kwargs.update(overrides)
-        return components.PropellantComponent(**kwargs)
+        oxidizer = biliquid_formulations.saturated_liquid_nitrous_oxide(temperature)
+        return dataclasses.replace(oxidizer, **overrides)
 
 
 class FuelComponentFactory:
@@ -128,8 +129,10 @@ class FuelComponentFactory:
             role=components.ComponentRole.FUEL,
             density=789.0,
             chemical_formula={"C": 2, "H": 6, "O": 1},
-            enthalpy=0.0,
-            initial_temperature=298.15,
+            enthalpy=conversions.convert_cal_per_mol_to_joules_per_mol(
+                ROCKETCEA_ETHANOL_ENTHALPY
+            ),
+            initial_temperature=components.CEA_REFERENCE_TEMPERATURE,
         )
         kwargs.update(overrides)
         return components.PropellantComponent(**kwargs)

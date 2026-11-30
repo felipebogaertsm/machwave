@@ -1,14 +1,16 @@
 from .. import components as propellant_components
 from . import base as propellant_base
 
+# each card holds a single reactant
+_REACTANT_WEIGHT_PERCENT = 100.0  # [%]
+
 
 class BiliquidPropellant(propellant_base.Propellant):
     """
     Biliquid propellant with separate oxidizer and fuel.
 
-    Each component's `name` is looked up in RocketCEA's built-in cards unless the
-    component sets `has_custom_card`. The built-in "N2O" card is the ideal gas at
-    298.15 K; use `saturated_liquid_nitrous_oxide` for a self-pressurized tank.
+    CEA sees each component as a reactant built from its formula, enthalpy and
+    initial temperature, the same as a solid propellant component.
     """
 
     mixture_type = propellant_base.MixtureType.BILIQUID
@@ -83,48 +85,26 @@ class BiliquidPropellant(propellant_base.Propellant):
             RocketCEAService instance.
 
         Raises:
-            ValueError: If creating the CEA object for the oxidizer and fuel
-                fails.
+            ValueError: If registering the oxidizer or fuel card with CEA, or
+                creating the CEA object, fails.
             MissingOptionalDependencyError: If the `cea` extra is not installed.
         """
         import machwave.services.cea as cea_service
 
         fuel = self._get_fuel()
         oxidizer = self._get_oxidizer()
-        oxidizer_name, oxidizer_card = self._get_reactant(oxidizer, "oxid")
-        fuel_name, fuel_card = self._get_reactant(fuel, "fuel")
 
         return cea_service.create_cea_service(
-            oxidizer_name=oxidizer_name,
-            oxidizer_card_string=oxidizer_card,
-            fuel_name=fuel_name,
-            fuel_card_string=fuel_card,
+            oxidizer_name=cea_service.normalize_custom_propellant_name(oxidizer.name),
+            oxidizer_card_string=cea_service.generate_card_string(
+                [oxidizer.to_cea_dict(weight_percent=_REACTANT_WEIGHT_PERCENT)],
+                reactant_type="oxid",
+            ),
+            fuel_name=cea_service.normalize_custom_propellant_name(fuel.name),
+            fuel_card_string=cea_service.generate_card_string(
+                [fuel.to_cea_dict(weight_percent=_REACTANT_WEIGHT_PERCENT)],
+                reactant_type="fuel",
+            ),
             oxidizer_to_fuel_ratio=self.oxidizer_to_fuel_ratio,
             has_condensed_phase=self.has_condensed_phase,
         )
-
-    @staticmethod
-    def _get_reactant(
-        component: propellant_components.PropellantComponent, reactant_type: str
-    ) -> tuple[str, str | None]:
-        """
-        Get the RocketCEA name and, for a custom component, its card string.
-
-        Args:
-            component: Oxidizer or fuel component.
-            reactant_type: CEA reactant keyword, "oxid" or "fuel".
-
-        Returns:
-            Name to register or look up, and the card string, or None to use
-            RocketCEA's built-in card for that name.
-        """
-        import machwave.services.cea as cea_service
-
-        if not component.has_custom_card:
-            return component.name, None
-
-        card = cea_service.generate_card_string(
-            [component.to_cea_dict(weight_percent=100.0)],
-            reactant_type=reactant_type,
-        )
-        return cea_service.normalize_custom_propellant_name(component.name), card

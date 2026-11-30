@@ -1,7 +1,22 @@
+import dataclasses
+
+import CoolProp.CoolProp as CP
 import pytest
 
+import machwave.core.conversions as conversions
 import machwave.models.propellants as propellants_models
 import machwave.models.propellants.components as propellant_components
+import machwave.models.propellants.formulations.biliquid as biliquid_formulations
+import machwave.services.cea as cea_service
+from tests.factories import FuelComponentFactory, OxidizerComponentFactory
+
+# RocketCEA's "N2O_nbp" liquid card
+_ROCKETCEA_NITROUS_OXIDE_NORMAL_BOILING_POINT_ENTHALPY = 14583.0  # [cal/mol]
+_ROCKETCEA_NITROUS_OXIDE_NORMAL_BOILING_POINT_TEMPERATURE = 184.4  # [K]
+
+_CHAMBER_PRESSURE = 3.26e6  # [Pa]
+_EXPANSION_RATIO = 4.0  # [-]
+_NITROUS_OXIDE_ETHANOL_MIXTURE_RATIO = 1.95  # [-]
 
 
 @pytest.fixture
@@ -121,3 +136,124 @@ class TestBiliquidCondensedPhase:
 
     def test_service_inherits_no_condensed_phase_flag(self, lox_rp1_propellant):
         assert lox_rp1_propellant.thermochemical_service.has_condensed_phase is False
+
+
+def _nitrous_oxide_ethanol(
+    oxidizer: propellant_components.PropellantComponent,
+    fuel: propellant_components.PropellantComponent | None = None,
+) -> propellants_models.BiliquidPropellant:
+    return propellants_models.BiliquidPropellant(
+        name="N2O/Ethanol",
+        components=[oxidizer, fuel or FuelComponentFactory.build()],
+        oxidizer_to_fuel_ratio=_NITROUS_OXIDE_ETHANOL_MIXTURE_RATIO,
+    )
+
+
+def _flame_temperature(propellant: propellants_models.BiliquidPropellant) -> float:
+    return propellant.evaluate(
+        _CHAMBER_PRESSURE, _EXPANSION_RATIO
+    ).adiabatic_flame_temperature
+
+
+class TestBiliquidReactantCards:
+    def test_bundled_lox_lh2_matches_rocketcea_built_in_cards(self):
+        built_in = cea_service.create_cea_service(
+            oxidizer_name="LOX", fuel_name="LH2", oxidizer_to_fuel_ratio=6.0
+        )
+        # the card writes the enthalpy to 0.1 cal/mol, far below what moves the flame
+        assert _flame_temperature(biliquid_formulations.LOX_LH2_6_0) == pytest.approx(
+            built_in.get_adiabatic_flame_temperature(_CHAMBER_PRESSURE), rel=1e-6
+        )
+
+    def test_ethanol_factory_matches_rocketcea_built_in_card(self):
+        oxidizer = OxidizerComponentFactory.build(initial_temperature=300.0)
+        built_in = cea_service.create_cea_service(
+            oxidizer_name="N2O_L",
+            oxidizer_card_string=cea_service.generate_card_string(
+                [oxidizer.to_cea_dict(weight_percent=100.0)], reactant_type="oxid"
+            ),
+            fuel_name="Ethanol",
+            oxidizer_to_fuel_ratio=_NITROUS_OXIDE_ETHANOL_MIXTURE_RATIO,
+        )
+        assert _flame_temperature(_nitrous_oxide_ethanol(oxidizer)) == pytest.approx(
+            built_in.get_adiabatic_flame_temperature(_CHAMBER_PRESSURE), rel=1e-6
+        )
+
+    def test_liquid_nitrous_oxide_burns_cooler_than_the_gas(self):
+        gas = propellant_components.PropellantComponent(
+            name="N2O",
+            role=propellant_components.ComponentRole.OXIDIZER,
+            density=745.0,
+            chemical_formula={"N": 2, "O": 1},
+            enthalpy=biliquid_formulations.NITROUS_OXIDE_GAS_HEAT_OF_FORMATION,
+        )
+        liquid = OxidizerComponentFactory.build(initial_temperature=300.0)
+
+        gas_properties = _nitrous_oxide_ethanol(gas).evaluate(
+            _CHAMBER_PRESSURE, _EXPANSION_RATIO
+        )
+        liquid_properties = _nitrous_oxide_ethanol(liquid).evaluate(
+            _CHAMBER_PRESSURE, _EXPANSION_RATIO
+        )
+
+        # about 10 kJ/mol less reactant enthalpy, measured 77 K cooler
+        temperature_drop = (
+            gas_properties.adiabatic_flame_temperature
+            - liquid_properties.adiabatic_flame_temperature
+        )
+        assert 50.0 < temperature_drop < 110.0
+        assert liquid_properties.i_sp_frozen < gas_properties.i_sp_frozen
+
+    def test_flame_temperature_follows_mixture_ratio(self):
+        propellant = _nitrous_oxide_ethanol(OxidizerComponentFactory.build())
+        at_low_mixture_ratio = propellant.evaluate(
+            _CHAMBER_PRESSURE, _EXPANSION_RATIO, mixture_ratio=1.95
+        )
+        at_high_mixture_ratio = propellant.evaluate(
+            _CHAMBER_PRESSURE, _EXPANSION_RATIO, mixture_ratio=4.0
+        )
+        assert (
+            at_high_mixture_ratio.adiabatic_flame_temperature
+            > at_low_mixture_ratio.adiabatic_flame_temperature + 300.0
+        )
+
+    def test_flame_temperature_follows_component_enthalpy(self):
+        oxidizer = OxidizerComponentFactory.build()
+        fuel = FuelComponentFactory.build()
+        richer_fuel = dataclasses.replace(fuel, enthalpy=fuel.enthalpy + 50000.0)
+        assert _flame_temperature(
+            _nitrous_oxide_ethanol(oxidizer, richer_fuel)
+        ) > _flame_temperature(_nitrous_oxide_ethanol(oxidizer, fuel))
+
+
+class TestSaturatedLiquidNitrousOxide:
+    def test_matches_rocketcea_normal_boiling_point_card(self):
+        component = biliquid_formulations.saturated_liquid_nitrous_oxide(
+            _ROCKETCEA_NITROUS_OXIDE_NORMAL_BOILING_POINT_TEMPERATURE
+        )
+        # measured 102 J/mol apart. The liquid and gas cards differ by 10 kJ/mol
+        assert component.enthalpy == pytest.approx(
+            conversions.convert_cal_per_mol_to_joules_per_mol(
+                _ROCKETCEA_NITROUS_OXIDE_NORMAL_BOILING_POINT_ENTHALPY
+            ),
+            abs=200.0,
+        )
+
+    def test_density_and_state_follow_temperature(self):
+        component = biliquid_formulations.saturated_liquid_nitrous_oxide(300.0)
+        assert component.density == pytest.approx(
+            CP.PropsSI("D", "T", 300.0, "Q", 0, "NitrousOxide")
+        )
+        assert component.initial_temperature == 300.0
+        assert component.chemical_formula == {"N": 2, "O": 1}
+        assert component.role == propellant_components.ComponentRole.OXIDIZER
+
+    def test_enthalpy_drops_as_liquid_cools(self):
+        warm = biliquid_formulations.saturated_liquid_nitrous_oxide(300.0)
+        cold = biliquid_formulations.saturated_liquid_nitrous_oxide(290.0)
+        assert cold.enthalpy < warm.enthalpy
+
+    @pytest.mark.parametrize("temperature", [150.0, 309.6, 320.0])
+    def test_rejects_temperature_outside_saturation_range(self, temperature):
+        with pytest.raises(ValueError, match="saturated-liquid temperature"):
+            biliquid_formulations.saturated_liquid_nitrous_oxide(temperature)
