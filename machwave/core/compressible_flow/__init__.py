@@ -9,6 +9,7 @@ __all__ = [
     "get_thrust_from_thrust_coefficient",
     # isentropic
     "FlowBranch",
+    "get_choked_flow_function",
     "get_critical_pressure_ratio",
     "get_expansion_ratio_from_exit_mach",
     "get_exit_mach_from_expansion_ratio",
@@ -19,6 +20,7 @@ __all__ = [
 
 from .isentropic import (
     FlowBranch,
+    get_choked_flow_function,
     get_critical_pressure_ratio,
     get_exit_mach_from_expansion_ratio,
     get_exit_pressure,
