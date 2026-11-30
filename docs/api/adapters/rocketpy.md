@@ -158,13 +158,16 @@ and its simulation result. The adapter currently provides:
 ## Current Scope And Limitations
 
 - `RocketPySolidMotorAdapter` builds a RocketPy `SolidMotor` and only accepts grains of identical BATES segments.
-  It raises `ValueError` otherwise.
+  It raises `ValueError` for any other grain.
 - The solid-motor adapter assumes RocketPy's segmented-grain model and uses the first Machwave grain segment as the representative geometry.
 - `RocketPyGenericMotorAdapter` builds a RocketPy `GenericMotor` and accepts any grain geometry.
+  Both adapters pass the same propellant mass, center of mass, and inertia from the Machwave simulation result.
+  For a BATES grain they give the same mass properties.
 - `RocketPyGenericMotorAdapter` also accepts a biliquid engine.
   Every propellant line must define `tank_placement`.
   The adapter raises `ValueError` otherwise.
-- RocketPy must be installed, otherwise adapter import or initialization raises `ImportError`.
+- RocketPy must be installed.
+  Without it, importing or initializing an adapter raises `ImportError`.
 - The thrust chamber must define `dry_mass_properties`; the adapter raises `ValueError` otherwise.
 - The coordinate system orientation is `nozzle_to_combustion_chamber`, and `nozzle_position` is zero, so RocketPy measures from the nozzle exit. Machwave's motor frame shares that origin, so the propellant and dry mass positions pass through unchanged.
 
