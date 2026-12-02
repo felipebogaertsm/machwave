@@ -24,6 +24,8 @@ def get_injector_mass_flows(
     *,
     injector: injector_models.Injector,
     inlet_states: Mapping[str, fluid_state_models.FluidState],
+    vapor_inlet_states: Mapping[str, fluid_state_models.FluidState],
+    liquid_masses: Mapping[str, float],
     line_masses: Mapping[str, float],
     is_feeding: bool,
     d_t: float,
@@ -31,7 +33,25 @@ def get_injector_mass_flows(
     """
     Injector flow on every line at the given chamber pressure [kg/s].
 
-    No line delivers more than the mass it has left over the timestep.
+    The flow is the mean over the timestep. A line whose tank runs out of
+    liquid within the step delivers the liquid left, then saturated vapor for
+    the rest of the step, so the mass left after the step does not depend on
+    where the step falls. No line delivers more than the mass it has left.
+
+    Args:
+        chamber_pressure: Chamber pressure [Pa].
+        injector: Injector the lines flow through.
+        inlet_states: Injector inlet state of every line.
+        vapor_inlet_states: Injector inlet state once the liquid has run out,
+            for every line still delivering liquid.
+        liquid_masses: Mass each line delivers before its tank holds vapor
+            alone [kg], for every line still delivering liquid.
+        line_masses: Fluid mass left on every line [kg].
+        is_feeding: Whether the lines are flowing.
+        d_t: Timestep [s].
+
+    Returns:
+        Mass flow rate of every line [kg/s], keyed by line name.
     """
     if not is_feeding:
         return {name: 0.0 for name in inlet_states}
@@ -39,6 +59,26 @@ def get_injector_mass_flows(
     flows = injector.get_mass_flows(
         inlet_states=inlet_states, chamber_pressure=chamber_pressure
     )
+
+    depleting_line_names = [
+        name
+        for name, liquid_mass in liquid_masses.items()
+        if flows[name] * d_t > liquid_mass
+    ]
+    if depleting_line_names:
+        vapor_flows = injector.get_mass_flows(
+            inlet_states={
+                **inlet_states,
+                **{name: vapor_inlet_states[name] for name in depleting_line_names},
+            },
+            chamber_pressure=chamber_pressure,
+        )
+        for name in depleting_line_names:
+            liquid_time = liquid_masses[name] / flows[name]
+            flows[name] = (
+                liquid_masses[name] + vapor_flows[name] * (d_t - liquid_time)
+            ) / d_t
+
     return {name: min(flow, line_masses[name] / d_t) for name, flow in flows.items()}
 
 
@@ -152,6 +192,38 @@ class BiliquidEngineState(simulation_states.MotorState):
 
         return oxidizer_flow / fuel_flow
 
+    def _get_liquid_depletion(
+        self,
+        fluid_masses: Mapping[str, float],
+        inlet_states: Mapping[str, fluid_state_models.FluidState],
+    ) -> tuple[dict[str, float], dict[str, fluid_state_models.FluidState]]:
+        """
+        Liquid left on every line still delivering liquid, and what follows it.
+
+        Returns:
+            The mass each line delivers before its tank holds saturated vapor
+            alone [kg], and the injector inlet state once it does: the same
+            pressure and temperature at the saturated vapor density.
+        """
+        liquid_masses = {}
+        vapor_inlet_states = {}
+        for name, line in self.lines.items():
+            if fluid_masses[name] <= 0.0:
+                continue
+
+            saturated_vapor_mass = line.tank.get_saturated_vapor_mass(
+                fluid_masses[name], self.internal_energy_per_line[name]
+            )
+            if fluid_masses[name] <= saturated_vapor_mass:
+                continue
+
+            liquid_masses[name] = fluid_masses[name] - saturated_vapor_mass
+            vapor_inlet_states[name] = dataclasses.replace(
+                inlet_states[name], density=saturated_vapor_mass / line.tank.volume
+            )
+
+        return liquid_masses, vapor_inlet_states
+
     def run_timestep(
         self,
         d_t: float,
@@ -194,6 +266,10 @@ class BiliquidEngineState(simulation_states.MotorState):
             self.tank_pressure_per_line[name].append(tank_pressures[name])
             self.tank_temperature_per_line[name].append(tank_temperatures[name])
 
+        liquid_masses, vapor_inlet_states = self._get_liquid_depletion(
+            fluid_masses, inlet_states
+        )
+
         is_feeding = (
             not self.end_burn
             and all(fluid_mass > 0 for fluid_mass in fluid_masses.values())
@@ -203,6 +279,8 @@ class BiliquidEngineState(simulation_states.MotorState):
             get_injector_mass_flows,
             injector=self.motor.thrust_chamber.injector,
             inlet_states=inlet_states,
+            vapor_inlet_states=vapor_inlet_states,
+            liquid_masses=liquid_masses,
             line_masses=fluid_masses,
             is_feeding=is_feeding,
             d_t=d_t,

@@ -1,3 +1,5 @@
+import dataclasses
+
 import pytest
 
 import machwave.models.feed_systems as feed_systems_models
@@ -105,6 +107,8 @@ class TestSingleLineContract:
             20e5,
             injector=injector,
             inlet_states=feed_system.get_inlet_states(line_states(feed_system)),
+            vapor_inlet_states={},
+            liquid_masses={},
             line_masses={"oxidizer": feed_system.line.tank.initial_fluid_mass},
             is_feeding=True,
             d_t=1e-4,
@@ -112,6 +116,45 @@ class TestSingleLineContract:
 
         assert list(flows) == ["oxidizer"]
         assert flows["oxidizer"] > 0.0
+
+    def test_a_tank_running_out_of_liquid_delivers_vapor_for_the_rest_of_the_step(
+        self,
+    ):
+        feed_system = SingleLinePressureFedFeedSystemFactory.build()
+        tank = feed_system.line.tank
+        injector = InjectorFactory.build(
+            elements={"oxidizer": InjectorElementFactory.build()}
+        )
+        chamber_pressure = 20e5
+        time_step = 1e-3
+        inlet_states = feed_system.get_inlet_states(line_states(feed_system))
+        vapor_inlet_states = {
+            "oxidizer": dataclasses.replace(
+                inlet_states["oxidizer"], density=tank.saturated_vapor_density
+            )
+        }
+        liquid_flow = injector.get_mass_flows(
+            inlet_states=inlet_states, chamber_pressure=chamber_pressure
+        )["oxidizer"]
+        vapor_flow = injector.get_mass_flows(
+            inlet_states=vapor_inlet_states, chamber_pressure=chamber_pressure
+        )["oxidizer"]
+        liquid_mass = 0.25 * liquid_flow * time_step
+
+        flows = biliquid_states.get_injector_mass_flows(
+            chamber_pressure,
+            injector=injector,
+            inlet_states=inlet_states,
+            vapor_inlet_states=vapor_inlet_states,
+            liquid_masses={"oxidizer": liquid_mass},
+            line_masses={"oxidizer": tank.initial_fluid_mass},
+            is_feeding=True,
+            d_t=time_step,
+        )
+
+        assert flows["oxidizer"] * time_step == pytest.approx(
+            liquid_mass + vapor_flow * 0.75 * time_step, rel=1e-12
+        )
 
 
 class TestOxidizerTankConstructor:
