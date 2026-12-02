@@ -29,6 +29,7 @@ def _build_engine(oxidizer_temperature: float, fuel_temperature: float):
                 volume=0.008,
                 initial_fluid_mass=3.0,
                 temperature=TANK_TEMPERATURE,
+                isothermal=True,
             ),
         ),
     )
