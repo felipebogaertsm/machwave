@@ -626,15 +626,18 @@ class TestGenerateCardStringReactantType:
         card = cea_service.generate_card_string([self._component()])
         assert card.startswith("name N2O(L)")
 
-    def test_oxidizer_keyword(self):
+    @pytest.mark.parametrize(
+        "reactant_type, keyword",
+        [
+            (cea_service.ReactantType.OXIDIZER, "oxid"),
+            (cea_service.ReactantType.FUEL, "fuel"),
+        ],
+    )
+    def test_biliquid_keywords(self, reactant_type, keyword):
         card = cea_service.generate_card_string(
-            [self._component()], reactant_type="oxid"
+            [self._component()], reactant_type=reactant_type
         )
-        assert card.startswith("oxid N2O(L)")
-
-    def test_unknown_keyword_raises(self):
-        with pytest.raises(ValueError, match="Unknown reactant type"):
-            cea_service.generate_card_string([self._component()], reactant_type="ox")
+        assert card.startswith(f"{keyword} N2O(L)")
 
 
 if __name__ == "__main__":

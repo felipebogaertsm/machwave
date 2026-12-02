@@ -210,7 +210,9 @@ class SolidMotorState(simulation_states.MotorState):
         ) = self._ideal_thrust_coefficient_terms(
             propellant_properties.k_exhaust, chamber_pressure, external_pressure
         )
-        self._record_characteristic_velocity(propellant_properties)
+        characteristic_velocity = self._record_characteristic_velocity(
+            propellant_properties
+        )
 
         timestep_conditions = SolidTimestepConditions(
             time=time,
@@ -264,8 +266,10 @@ class SolidMotorState(simulation_states.MotorState):
             ),
             free_chamber_volume=free_chamber_volume,
             throat_area=nozzle.get_throat_area(),
-            combustion_products=propellant_properties.chamber_combustion_products,
-            characteristic_velocity=self.characteristic_velocity[-1],
+            k=propellant_properties.k_chamber,
+            R=propellant_properties.R_chamber,
+            flame_temperature=propellant_properties.adiabatic_flame_temperature,
+            characteristic_velocity=characteristic_velocity,
             nozzle_discharge_coefficient=nozzle.discharge_coefficient,
             free_chamber_volume_rate=free_chamber_volume_rate,
         )

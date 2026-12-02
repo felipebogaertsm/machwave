@@ -5,6 +5,7 @@ from typing import Any
 import machwave.models.feed_systems as feed_systems_models
 import machwave.models.feed_systems.tank as tank_models
 import machwave.models.propellants as propellants_models
+import machwave.models.propellants.components as propellant_components
 
 
 class TankFactory:
@@ -13,7 +14,7 @@ class TankFactory:
         kwargs: dict[str, Any] = dict(
             fluid_name="N2O",
             volume=0.01,
-            temperature=298.0,
+            temperature=propellant_components.CEA_REFERENCE_TEMPERATURE,
             initial_fluid_mass=5.0,
         )
         kwargs.update(overrides)

@@ -57,6 +57,34 @@ def test_out_of_range_efficiency_raises(factory, characteristic_velocity_efficie
         )
 
 
+@pytest.mark.parametrize("characteristic_velocity_efficiency", [1.0, 0.9])
+def test_characteristic_velocity_is_the_efficiency_times_the_ideal_one(
+    characteristic_velocity_efficiency,
+):
+    motor = SolidMotorFactory.build(
+        characteristic_velocity_efficiency=characteristic_velocity_efficiency
+    )
+
+    # one multiplication, so only round-off separates them
+    assert motor.get_characteristic_velocity(1_500.0) == pytest.approx(
+        characteristic_velocity_efficiency * 1_500.0, rel=1e-12
+    )
+
+
+@pytest.mark.parametrize("characteristic_velocity_efficiency", [0.0, 1.01])
+def test_an_efficiency_assigned_after_construction_is_rejected_when_used(
+    characteristic_velocity_efficiency,
+):
+    """A Monte Carlo sample is assigned, not passed in, so it is checked on use."""
+    motor = SolidMotorFactory.build()
+    motor.characteristic_velocity_efficiency = characteristic_velocity_efficiency
+
+    with pytest.raises(
+        ValueError, match=r"Characteristic velocity efficiency must be in \(0, 1\]"
+    ):
+        motor.get_characteristic_velocity(1_500.0)
+
+
 def test_propellants_do_not_carry_the_characteristic_velocity_efficiency():
     """Neither propellant category carries the efficiency."""
     assert not hasattr(solid_propellants.KNDX, "characteristic_velocity_efficiency")
