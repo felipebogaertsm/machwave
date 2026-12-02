@@ -149,6 +149,61 @@ class TestEnergyBalanceTank:
             tank.get_pressure(FLUID_MASS, -1e12)
 
 
+class TestSaturatedMixtureTemperature:
+    @pytest.mark.parametrize("temperature", [250.0, 280.0, 300.0])
+    @pytest.mark.parametrize("quality", [0.01, 0.5, 0.99])
+    def test_matches_coolprop_inside_the_dome(self, temperature, quality):
+        tank = build(isothermal=False)
+
+        assert tank.get_saturated_mixture_temperature(
+            CP.PropsSI("D", "T", temperature, "Q", quality, FLUID),
+            CP.PropsSI("U", "T", temperature, "Q", quality, FLUID),
+        ) == pytest.approx(temperature, rel=1e-12)
+
+    def test_resolves_the_dew_line_where_the_coolprop_flash_fails(self):
+        tank = tank_models.Tank(
+            fluid_name="ETHANOL",
+            volume=2.0e-3,
+            temperature=300.0,
+            initial_fluid_mass=1.55,
+            isothermal=False,
+        )
+        density = 0.08418607188366435
+        specific_internal_energy = 712746.8689035089
+        fluid_mass = density * tank.volume
+        with pytest.raises(ValueError, match="Brent"):
+            CP.PropsSI("T", "D", density, "U", specific_internal_energy, "ETHANOL")
+
+        temperature = tank.get_temperature(
+            fluid_mass, specific_internal_energy * fluid_mass
+        )
+
+        liquid_volume = 1.0 / CP.PropsSI("D", "T", temperature, "Q", 0, "ETHANOL")
+        vapor_volume = 1.0 / CP.PropsSI("D", "T", temperature, "Q", 1, "ETHANOL")
+        quality = (1.0 / density - liquid_volume) / (vapor_volume - liquid_volume)
+        assert 0.999 < quality < 1.0
+        assert CP.PropsSI(
+            "U", "T", temperature, "Q", quality, "ETHANOL"
+        ) == pytest.approx(specific_internal_energy, rel=1e-12)
+        assert tank.get_pressure(
+            fluid_mass, specific_internal_energy * fluid_mass
+        ) == pytest.approx(CP.PropsSI("P", "T", temperature, "Q", 1, "ETHANOL"))
+
+    @pytest.mark.parametrize(
+        "temperature, pressure",
+        [(250.0, 1e7), (290.0, 8e6), (350.0, 2e6)],
+        ids=["compressed liquid", "dense fluid", "superheated vapor"],
+    )
+    def test_a_single_phase_state_raises(self, temperature, pressure):
+        tank = build(isothermal=False)
+
+        with pytest.raises(ValueError, match="No saturated mixture"):
+            tank.get_saturated_mixture_temperature(
+                CP.PropsSI("D", "T", temperature, "P", pressure, FLUID),
+                CP.PropsSI("U", "T", temperature, "P", pressure, FLUID),
+            )
+
+
 class TestOutflowEnthalpy:
     def test_liquid_leaves_at_the_saturated_liquid_enthalpy(self):
         tank = build(isothermal=False)

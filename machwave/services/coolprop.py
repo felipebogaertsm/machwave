@@ -38,6 +38,15 @@ class CoolPropService:
         """
         return CP.PropsSI("Tcrit", self.fluid_name)
 
+    def get_critical_density(self) -> float:
+        """
+        Get the critical density of the fluid.
+
+        Returns:
+            Critical density [kg/m^3].
+        """
+        return CP.PropsSI("rhocrit", self.fluid_name)
+
     def get_saturation_pressure(self, temperature: float) -> float:
         """
         Get the saturation pressure on the liquid side of the saturation curve.
@@ -97,6 +106,30 @@ class CoolPropService:
             Saturated-vapor specific enthalpy [J/kg].
         """
         return CP.PropsSI("H", "T", temperature, "Q", 1, self.fluid_name)
+
+    def get_saturated_liquid_internal_energy(self, temperature: float) -> float:
+        """
+        Get the saturated-liquid specific internal energy at a given temperature.
+
+        Args:
+            temperature: Temperature [K].
+
+        Returns:
+            Saturated-liquid specific internal energy [J/kg].
+        """
+        return CP.PropsSI("U", "T", temperature, "Q", 0, self.fluid_name)
+
+    def get_saturated_vapor_internal_energy(self, temperature: float) -> float:
+        """
+        Get the saturated-vapor specific internal energy at a given temperature.
+
+        Args:
+            temperature: Temperature [K].
+
+        Returns:
+            Saturated-vapor specific internal energy [J/kg].
+        """
+        return CP.PropsSI("U", "T", temperature, "Q", 1, self.fluid_name)
 
     def get_saturated_liquid_entropy(self, temperature: float) -> float:
         """
