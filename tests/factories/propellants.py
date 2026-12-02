@@ -14,11 +14,14 @@ from polyfactory.factories import DataclassFactory
 import machwave.core.conversions as conversions
 import machwave.models.propellants.categories as categories
 import machwave.models.propellants.components as components
-import machwave.models.propellants.formulations.biliquid as biliquid_formulations
+import machwave.models.propellants.formulations.saturated_liquids as saturated_liquids
 import machwave.models.propellants.properties as properties
 
 # RocketCEA's built-in "Ethanol" card, liquid at 298.15 K
 ROCKETCEA_ETHANOL_ENTHALPY = -66370.0  # [cal/mol]
+# RocketCEA's built-in "LOX" card, liquid at the normal boiling point
+ROCKETCEA_LIQUID_OXYGEN_ENTHALPY = -3102.0  # [cal/mol]
+ROCKETCEA_LIQUID_OXYGEN_TEMPERATURE = 90.18  # [K]
 
 
 class SolidPropellantPropertiesFactory(
@@ -108,19 +111,38 @@ class BiliquidPropellantPropertiesFactory(
 
 
 class OxidizerComponentFactory:
-    """Defaults to saturated liquid N2O at 298.15 K."""
+    """Defaults to saturated liquid nitrous oxide at 298.15 K."""
 
     @classmethod
     def build(cls, **overrides: Any) -> components.PropellantComponent:
         temperature = overrides.pop(
             "initial_temperature", components.CEA_REFERENCE_TEMPERATURE
         )
-        oxidizer = biliquid_formulations.saturated_liquid_nitrous_oxide(temperature)
+        oxidizer = saturated_liquids.build_nitrous_oxide(temperature)
         return dataclasses.replace(oxidizer, **overrides)
 
 
+class LiquidOxygenComponentFactory:
+    """Defaults to liquid oxygen at its normal boiling point."""
+
+    @classmethod
+    def build(cls, **overrides: Any) -> components.PropellantComponent:
+        kwargs: dict[str, Any] = dict(
+            name="LOX",
+            role=components.ComponentRole.OXIDIZER,
+            density=1141.0,
+            chemical_formula={"O": 2},
+            enthalpy=conversions.convert_cal_per_mol_to_joules_per_mol(
+                ROCKETCEA_LIQUID_OXYGEN_ENTHALPY
+            ),
+            initial_temperature=ROCKETCEA_LIQUID_OXYGEN_TEMPERATURE,
+        )
+        kwargs.update(overrides)
+        return components.PropellantComponent(**kwargs)
+
+
 class FuelComponentFactory:
-    """Defaults to Ethanol."""
+    """Defaults to liquid ethanol at 298.15 K."""
 
     @classmethod
     def build(cls, **overrides: Any) -> components.PropellantComponent:

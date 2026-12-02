@@ -1,5 +1,10 @@
+import typing
+
 from .. import components as propellant_components
 from . import base as propellant_base
+
+if typing.TYPE_CHECKING:
+    import machwave.services.cea as cea_service
 
 # each card holds a single reactant
 _REACTANT_WEIGHT_PERCENT = 100.0  # [%]
@@ -91,20 +96,30 @@ class BiliquidPropellant(propellant_base.Propellant):
         """
         import machwave.services.cea as cea_service
 
-        fuel = self._get_fuel()
         oxidizer = self._get_oxidizer()
+        fuel = self._get_fuel()
 
         return cea_service.create_cea_service(
             oxidizer_name=cea_service.normalize_custom_propellant_name(oxidizer.name),
-            oxidizer_card_string=cea_service.generate_card_string(
-                [oxidizer.to_cea_dict(weight_percent=_REACTANT_WEIGHT_PERCENT)],
-                reactant_type="oxid",
+            oxidizer_card_string=_generate_reactant_card(
+                oxidizer, cea_service.ReactantType.OXIDIZER
             ),
             fuel_name=cea_service.normalize_custom_propellant_name(fuel.name),
-            fuel_card_string=cea_service.generate_card_string(
-                [fuel.to_cea_dict(weight_percent=_REACTANT_WEIGHT_PERCENT)],
-                reactant_type="fuel",
+            fuel_card_string=_generate_reactant_card(
+                fuel, cea_service.ReactantType.FUEL
             ),
             oxidizer_to_fuel_ratio=self.oxidizer_to_fuel_ratio,
             has_condensed_phase=self.has_condensed_phase,
         )
+
+
+def _generate_reactant_card(
+    component: propellant_components.PropellantComponent,
+    reactant_type: "cea_service.ReactantType",
+) -> str:
+    import machwave.services.cea as cea_service
+
+    return cea_service.generate_card_string(
+        [component.to_cea_dict(weight_percent=_REACTANT_WEIGHT_PERCENT)],
+        reactant_type=reactant_type,
+    )

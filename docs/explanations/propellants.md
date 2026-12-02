@@ -24,7 +24,10 @@ The enthalpy is the molar enthalpy at the initial temperature, on the scale of t
 At 298.15 K it is the standard enthalpy of formation.
 Each component has a role (oxidizer, fuel or additive), used for validation and, in a biliquid, to pick the oxidizer and the fuel for the equilibrium calculation; the calculation itself sees the elemental composition and enthalpy only.
 A liquid enters at its storage state, so its enthalpy sits below that of the gas at 298.15 K.
-Liquid nitrous oxide at 300 K carries about 10 kJ/mol less than the gas, and burns about 77 K cooler with ethanol at $O/F = 1.95$.
+Liquid nitrous oxide at 300 K carries about 10 kJ/mol less than the gas.
+With ethanol at $O/F = 1.95$, it burns about 77 K cooler.
+A biliquid engine requires each component's initial temperature to equal the loading temperature of its tank.
+The enthalpy stays at that loading state while a tank that runs an energy balance cools.
 
 A **solid** propellant has a fixed composition, given by mass fractions $w_i$.
 A **biliquid** propellant is defined by its oxidizer, its fuel and the mixture ratio $O/F = \dot{m}_{ox} / \dot{m}_{fuel}$, which can vary during the burn (see [Mixture Ratio](#mixture-ratio)).
@@ -160,7 +163,7 @@ Propellant classes derive from [`Propellant`][machwave.models.propellants.Propel
 
 - [`SolidPropellant`][machwave.models.propellants.SolidPropellant]: mass fractions, burn rate map, optional fixed properties; provides [`ideal_density`][machwave.models.propellants.SolidPropellant.ideal_density] (TMD) and [`get_burn_rate`][machwave.models.propellants.SolidPropellant.get_burn_rate].
 - [`BiliquidPropellant`][machwave.models.propellants.BiliquidPropellant]: one oxidizer, one fuel and `oxidizer_to_fuel_ratio`.
-  [`saturated_liquid_nitrous_oxide`][machwave.models.propellants.formulations.biliquid.saturated_liquid_nitrous_oxide] builds nitrous oxide as saturated liquid at a tank temperature.
+  [`saturated_liquids.build_nitrous_oxide`][machwave.models.propellants.formulations.saturated_liquids.build_nitrous_oxide] builds nitrous oxide as saturated liquid at a tank temperature.
 
 [`Propellant.evaluate`][machwave.models.propellants.Propellant.evaluate] handles quantization and caching and returns a [`ThermochemicalProperties`][machwave.models.propellants.ThermochemicalProperties].
 On a cache miss it calls the RocketCEA wrapper in [services](../api/services.md) (`cea` extra).

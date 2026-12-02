@@ -1,5 +1,6 @@
 """Thermochemical service wrapper around `rocketcea` (NASA CEA)."""
 
+import enum
 import re
 from uuid import uuid4
 
@@ -15,6 +16,14 @@ try:
     )
 except ImportError as e:  # pragma: no cover - exercised only without rocketcea
     raise extras.MissingOptionalDependencyError("rocketcea", extras.CEA) from e
+
+
+class ReactantType(enum.StrEnum):
+    """CEA keyword that opens a reactant card."""
+
+    PROPELLANT = "name"
+    OXIDIZER = "oxid"
+    FUEL = "fuel"
 
 
 def normalize_custom_propellant_name(name: str) -> str:
@@ -39,32 +48,26 @@ def normalize_custom_propellant_name(name: str) -> str:
     return normalized
 
 
-_REACTANT_TYPES = ("name", "oxid", "fuel")
-
-
-def generate_card_string(components: list[dict], *, reactant_type: str = "name") -> str:
+def generate_card_string(
+    components: list[dict], *, reactant_type: ReactantType = ReactantType.PROPELLANT
+) -> str:
     """
     Generate CEA card string from component list.
 
     Args:
         components: Components in the format of `PropellantComponent.to_cea_dict`.
-        reactant_type: CEA reactant keyword. Use "name" for a solid or
-            monopropellant. Use "oxid" or "fuel" for the cards of a biliquid, so
+        reactant_type: CEA reactant keyword. `PROPELLANT` for a solid or
+            monopropellant. `OXIDIZER` or `FUEL` for the cards of a biliquid, so
             that CEA applies the mixture ratio between them.
 
     Returns:
         CEA card string.
 
     Raises:
-        ValueError: If no components are given or `reactant_type` is unknown.
+        ValueError: If no components are given.
     """
     if not components:
         raise ValueError("No components provided")
-    if reactant_type not in _REACTANT_TYPES:
-        raise ValueError(
-            f"Unknown reactant type '{reactant_type}'. Must be one of: "
-            f"{list(_REACTANT_TYPES)}"
-        )
 
     card_lines = []
     for comp in components:
@@ -72,7 +75,7 @@ def generate_card_string(components: list[dict], *, reactant_type: str = "name")
             f"{elem} {count}" for elem, count in comp["formula"].items()
         )
         line = (
-            f"{reactant_type} {comp['name']}  {formula_str}  "
+            f"{reactant_type.value} {comp['name']}  {formula_str}  "
             f"wt%={comp['weight_percent']:.1f}"
         )
         card_lines.append(line)

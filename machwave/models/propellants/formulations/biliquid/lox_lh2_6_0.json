@@ -1,6 +1,7 @@
 {
   "mixture_type": "biliquid",
   "name": "LOX/LH2 (O/F=6.0)",
+  "source": "Enthalpy [J/mol] and temperature [K] of each liquid from RocketCEA's built-in LOX and LH2 cards, -3102 and -2154 cal/mol at 4.184 J/cal. Density [kg/m^3] at the normal boiling point.",
   "components": [
     {
       "name": "LOX",
