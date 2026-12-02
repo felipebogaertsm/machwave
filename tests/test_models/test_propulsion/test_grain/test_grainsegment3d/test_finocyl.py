@@ -193,7 +193,9 @@ def test_transition_does_not_taper_at_flush_end():
 
 
 def test_transition_bound_depends_on_tapering_interfaces():
-    """A flush band allows a transition up to the finned length; centered, half of it."""
+    """
+    A flush band allows a transition up to the finned length; centered, half of it.
+    """
     # Flush at the aft end: one tapering interface, transition up to finned_length.
     grain_geometries.FinocylGrainSegment(
         **{**VALID_PARAMS, "fin_axial_offset": 0.0, "transition_length": FINNED_LENGTH}
