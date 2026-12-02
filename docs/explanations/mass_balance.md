@@ -48,14 +48,15 @@ Machwave applies $\eta_{c^*}$ to the nozzle outflow, so a choked nozzle delivers
 The gas stored in the chamber stays at $T_0$.
 The subsonic outflow is divided by $\eta_{c^*}$ as well.
 This treats the loss as a loss of energy in the $\sqrt{R T_0}$ term, which both flow regimes share.
-It is an assumption: $\eta_{c^*}$ cannot be measured while the throat is subsonic.
+It is an assumption, because $\eta_{c^*}$ cannot be measured while the throat is subsonic.
 
-[`CombustionProducts`][machwave.core.performance.CombustionProducts] holds $R$, $T_0$ and $k$ and gives $c^*_\text{ideal}$ and $c^*$.
+[`get_ideal_characteristic_velocity`][machwave.core.performance.get_ideal_characteristic_velocity] gives $c^*_\text{ideal}$ from $R$, $T_0$ and $k$.
+[`ThermochemicalProperties`][machwave.models.propellants.properties.ThermochemicalProperties] exposes it for the chamber products.
+The motor derates it by $\eta_{c^*}$.
 The mass balance takes its outflow from that same $c^*$.
 [`SimulationResult`][machwave.simulation.results.SimulationResult] records `ideal_characteristic_velocity` and `characteristic_velocity` on every step.
 
-Machwave accepts $\eta_{c^*}$ in (0, 1].
-Typical values lie between 0.92 and 0.995 (Sutton & Biblarz 2001, p. 64).
+Typical values of $\eta_{c^*}$ lie between 0.92 and 0.995 (Sutton & Biblarz 2001, p. 64).
 A $c^*$ measured with the geometric throat area already includes the discharge loss.
 Machwave models that loss separately through $C_d$.
 A unitary $\eta_{c^*}$ overestimates the chamber pressure.
