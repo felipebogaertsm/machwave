@@ -177,6 +177,14 @@ def test_tank_construction_names_the_liquid_extra():
         )
 
 
+@skip_if_installed("CoolProp")
+def test_saturated_liquid_nitrous_oxide_names_the_liquid_extra():
+    import machwave.models.propellants.formulations.saturated_liquids as saturated_liquids
+
+    with pytest.raises(ImportError, match=rf"machwave\[{extras.LIQUID}\]"):
+        saturated_liquids.build_nitrous_oxide(300.0)
+
+
 @skip_if_installed("rocketcea")
 def test_biliquid_evaluation_names_the_cea_extra():
     import machwave.models.propellants.formulations as formulations
