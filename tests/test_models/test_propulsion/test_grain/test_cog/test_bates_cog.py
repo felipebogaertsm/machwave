@@ -345,7 +345,8 @@ class TestBatesGrainCenterOfGravity:
     def test_two_segments_burn_progression_different_web_thickness(self):
         """
         Test CoG shift during burn with 2 segments of different web thickness.
-        When the thinner segment burns out, CoG should be at center of remaining segment.
+        When the thinner segment burns out, CoG should be at center of remaining
+        segment.
         """
         grain = grain_models.Grain(spacing=0.1)
 

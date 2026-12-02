@@ -67,7 +67,9 @@ def _is_burning_end(segment, idx: int) -> bool:
 
 
 def test_2d_outer_surface_inhibited_by_default():
-    """Default config: outer surface IS inhibited → boundary ring = all propellant (1s)."""
+    """
+    Default config: outer surface IS inhibited → boundary ring = all propellant (1s).
+    """
     seg = grain_geometries.StarGrainSegment(
         **STAR_PARAMS
     )  # outer_surface=True by default
@@ -127,7 +129,9 @@ def test_2d_inner_surface_inhibited():
 
 
 def test_2d_outer_exposed_inner_inhibited():
-    """OD=F, ID=T → outer boundary burns, bore is masked; they must not cancel each other."""
+    """
+    OD=F, ID=T → outer boundary burns, bore is masked; they must not cancel each other.
+    """
     seg = grain_geometries.StarGrainSegment(
         **STAR_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(
@@ -144,7 +148,8 @@ def test_2d_outer_exposed_inner_inhibited():
     # Outer boundary must be burning
     assert np.any((mf.data == 0) & boundary), "OD=F: outer boundary should be burning."
     # No masked cell should appear inside the boundary (bore masked → outside mask)
-    # Bore is masked, so all unmasked burning cells come from the outer ring, not the bore
+    # Bore is masked, so all unmasked burning cells come from the outer ring, not the
+    # bore
     assert _burning_cells(mf) > 0, "There should be burning cells on the outer ring."
 
 
