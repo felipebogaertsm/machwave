@@ -204,7 +204,7 @@ def test_mid_burn_delivers_the_recorded_characteristic_velocity(
     stored_gas_mass = [
         result.chamber_pressure[i]
         * result.free_chamber_volume[i]
-        / properties.chamber_combustion_products.pressure_to_density_ratio
+        / (properties.R_chamber * properties.adiabatic_flame_temperature)
         for i in (mid_burn_index - 1, mid_burn_index + 1)
     ]
     stored_gas_mass_rate = (stored_gas_mass[1] - stored_gas_mass[0]) / (2 * params.d_t)

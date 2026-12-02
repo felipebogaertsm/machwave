@@ -1,7 +1,6 @@
 from abc import ABC, abstractmethod
 from typing import Generic, TypeVar
 
-import machwave.core.performance as performance
 import machwave.models.nozzle_losses as nozzle_losses
 import machwave.models.propellants as propellants
 import machwave.models.thrust_chamber as thrust_chamber_models
@@ -36,7 +35,7 @@ class Motor(Generic[P, T], ABC):
                 `nozzle_loss_model` is missing, or if its mixture type does not
                 match the propellant.
         """
-        performance.check_characteristic_velocity_efficiency(
+        self._check_characteristic_velocity_efficiency(
             characteristic_velocity_efficiency
         )
 
@@ -56,6 +55,44 @@ class Motor(Generic[P, T], ABC):
         self.thrust_chamber = thrust_chamber
         self.characteristic_velocity_efficiency = characteristic_velocity_efficiency
         self.nozzle_loss_model = nozzle_loss_model
+
+    def get_characteristic_velocity(
+        self, ideal_characteristic_velocity: float
+    ) -> float:
+        """
+        Get the real characteristic velocity, the ideal one derated by the efficiency.
+
+        Args:
+            ideal_characteristic_velocity: Ideal characteristic velocity of the
+                chamber products [m/s].
+
+        Returns:
+            Real characteristic velocity [m/s].
+
+        Raises:
+            ValueError: If `characteristic_velocity_efficiency` is not in (0, 1].
+        """
+        self._check_characteristic_velocity_efficiency(
+            self.characteristic_velocity_efficiency
+        )
+        return self.characteristic_velocity_efficiency * ideal_characteristic_velocity
+
+    @staticmethod
+    def _check_characteristic_velocity_efficiency(efficiency: float) -> None:
+        """
+        Reject a characteristic velocity efficiency outside (0, 1].
+
+        Args:
+            efficiency: Ratio of the real to the ideal characteristic velocity.
+
+        Raises:
+            ValueError: If the efficiency is not in (0, 1].
+        """
+        if not 0.0 < efficiency <= 1.0:
+            raise ValueError(
+                "Characteristic velocity efficiency must be in (0, 1], got "
+                f"{efficiency}."
+            )
 
     @property
     @abstractmethod

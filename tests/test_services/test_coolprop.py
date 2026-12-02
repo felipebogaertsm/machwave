@@ -10,6 +10,8 @@ import machwave.services.coolprop as coolprop_service
 
 FLUID_NAME = "N2O"
 TEMPERATURE = 293.0
+# NIST Chemistry WebBook, nitrous oxide
+NIST_MOLAR_MASS = 0.0440128  # [kg/mol]
 
 
 @pytest.fixture
@@ -179,7 +181,8 @@ def test_a_service_that_has_flashed_can_be_copied_and_pickled(service):
 
 
 def test_get_molar_mass(service):
-    assert service.get_molar_mass() == CP.PropsSI("M", FLUID_NAME)
+    # the reference is written to six significant figures
+    assert service.get_molar_mass() == pytest.approx(NIST_MOLAR_MASS, rel=1e-6)
 
 
 @pytest.mark.parametrize(
