@@ -28,7 +28,7 @@ An issue covers 1 to 3, and 2 only when the cause is known.
 
 ## Writing
 
-- One sentence per line and one fact per sentence. Periods over semicolons.
+- Prose follows the Style section of `docs/ai/documentation.md`.
 - Equations go in ```` ```math ```` blocks and inline math in `` $`...`$ ``. Never write
   a formula as code in prose.
 - Standard propulsion terms: "biliquid", "characteristic length", "chamber filling
@@ -40,4 +40,3 @@ An issue covers 1 to 3, and 2 only when the cause is known.
   and the checks that ran. A count of passing tests is not evidence.
 - Describe the behaviour, not the diff. No file lists or per-function changelogs. Name
   a function only where a reader has to find it, as in a breaking change.
-- No rhetorical openers, "X, not Y" contrasts, heavy bolding or hedging.

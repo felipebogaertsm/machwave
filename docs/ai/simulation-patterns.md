@@ -9,12 +9,12 @@ Rules for the time-marched loop and the numerical methods in `machwave/simulatio
   names and array conventions. A change to one is mirrored in the other unless the
   physics differs.
 - `TimestepConditions` may carry fields no current consumer reads. They are deliberate
-  extension seams; do not remove them as dead code.
+  extension seams. Keep them.
 
 ## Order of accuracy
 
-- The order stated for a coupled scheme is the global order of the loop, not the order of
-  its inner solver.
+- The order stated for a coupled scheme is the global order of the loop, not the order
+  of its inner solver.
 - In the solid loop the chamber pressure uses RK4 but the web distance advances with
   explicit Euler, so the loop is first order overall.
 

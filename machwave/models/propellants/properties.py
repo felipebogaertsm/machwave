@@ -78,11 +78,11 @@ class ThermochemicalProperties:
         return scipy.constants.R / self.molecular_weight_chamber
 
     @functools.cached_property
-    def chamber_combustion_products(self) -> performance.CombustionProducts:
-        """Chamber state of the products for the mass balance and c*."""
-        return performance.CombustionProducts(
+    def ideal_characteristic_velocity(self) -> float:
+        """Ideal characteristic velocity of the chamber products [m/s]."""
+        return performance.get_ideal_characteristic_velocity(
             gas_constant=self.R_chamber,
-            adiabatic_flame_temperature=self.adiabatic_flame_temperature,
+            flame_temperature=self.adiabatic_flame_temperature,
             isentropic_exponent=self.k_chamber,
         )
 

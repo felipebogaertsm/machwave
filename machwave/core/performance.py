@@ -1,6 +1,4 @@
-"""Performance metrics and calculations."""
-
-import dataclasses
+"""Performance parameters: characteristic velocity, total and specific impulse."""
 
 import numpy as np
 import numpy.typing as npt
@@ -8,102 +6,41 @@ import scipy.constants
 
 import machwave.core.compressible_flow.isentropic as isentropic
 
-MINIMUM_CHARACTERISTIC_VELOCITY_EFFICIENCY = 0.0  # exclusive
-MAXIMUM_CHARACTERISTIC_VELOCITY_EFFICIENCY = 1.0  # inclusive
 
-
-def check_characteristic_velocity_efficiency(efficiency: float) -> None:
+def get_ideal_characteristic_velocity(
+    gas_constant: float,
+    flame_temperature: float,
+    isentropic_exponent: float,
+) -> float:
     """
-    Reject a characteristic velocity efficiency outside (0, 1].
+    Get the ideal characteristic velocity.
 
     Args:
-        efficiency: Ratio of the real to the ideal characteristic velocity.
+        gas_constant: Specific gas constant of the chamber gas, positive [J/(kg-K)].
+        flame_temperature: Adiabatic flame temperature, positive [K].
+        isentropic_exponent: Isentropic exponent of the gas, greater than 1.
+
+    Returns:
+        Ideal characteristic velocity [m/s].
 
     Raises:
-        ValueError: If the efficiency is not in (0, 1].
-    """
-    if not (
-        MINIMUM_CHARACTERISTIC_VELOCITY_EFFICIENCY
-        < efficiency
-        <= MAXIMUM_CHARACTERISTIC_VELOCITY_EFFICIENCY
-    ):
-        raise ValueError(
-            f"Characteristic velocity efficiency must be in (0, 1], got {efficiency}."
-        )
-
-
-@dataclasses.dataclass(frozen=True, kw_only=True)
-class CombustionProducts:
-    """
-    Chamber state of the combustion products, as the mass balance sees it.
-
-    The ideal characteristic velocity is a property of these products. The ratio of
-    chamber pressure times throat area to nozzle mass flow equals it only while the
-    throat is choked. The flow function uses the chamber isentropic exponent, which
-    treats the composition as frozen from the chamber to the throat.
-
-    Attributes:
-        gas_constant: Specific gas constant of the chamber products, positive
-            [J/(kg-K)].
-        adiabatic_flame_temperature: Adiabatic flame temperature, positive [K].
-        isentropic_exponent: Isentropic exponent of the chamber products, greater
-            than 1. The Vandenkerckhove function checks it.
-
-    Raises:
-        ValueError: If the gas constant or the flame temperature is not positive.
+        ValueError: If the gas constant or the temperature is not positive, or if
+            the isentropic exponent is not greater than 1.
 
     References:
         Sutton, G. P., & Biblarz, O. (2001). Rocket Propulsion Elements (7th ed.).
-        Wiley. Eq. 2-18 (p. 34) defines the characteristic velocity, Eq. 3-32
-        (p. 64) gives it in terms of the chamber state, and p. 64 gives typical
-        efficiencies of 0.92 to 0.995.
+        Wiley. Eq. 2-18 (p. 34) defines the characteristic velocity and Eq. 3-32
+        (p. 64) gives it in terms of the chamber state.
     """
-
-    gas_constant: float
-    adiabatic_flame_temperature: float
-    isentropic_exponent: float
-
-    def __post_init__(self) -> None:
-        if not self.gas_constant > 0.0:
-            raise ValueError(
-                f"Gas constant must be positive, got {self.gas_constant} J/(kg-K)."
-            )
-        if not self.adiabatic_flame_temperature > 0.0:
-            raise ValueError(
-                "Adiabatic flame temperature must be positive, got "
-                f"{self.adiabatic_flame_temperature} K."
-            )
-
-    @property
-    def pressure_to_density_ratio(self) -> float:
-        """Product of the gas constant and the flame temperature, P/rho [J/kg]."""
-        return self.gas_constant * self.adiabatic_flame_temperature
-
-    @property
-    def ideal_characteristic_velocity(self) -> float:
-        """Ideal characteristic velocity, sqrt(R * T0) over Γ [m/s]."""
-        return self.pressure_to_density_ratio**0.5 / (
-            isentropic.get_choked_flow_function(self.isentropic_exponent)
+    if not gas_constant > 0.0:
+        raise ValueError(f"Gas constant must be positive, got {gas_constant} J/(kg-K).")
+    if not flame_temperature > 0.0:
+        raise ValueError(
+            f"Flame temperature must be positive, got {flame_temperature} K."
         )
-
-    def get_characteristic_velocity(self, efficiency: float) -> float:
-        """
-        Get the real characteristic velocity, the ideal one derated by an efficiency.
-
-        The mass balance takes its nozzle outflow from this value, so it is the
-        characteristic velocity a choked nozzle delivers.
-
-        Args:
-            efficiency: Ratio of the real to the ideal characteristic velocity (0, 1].
-
-        Returns:
-            Real characteristic velocity [m/s].
-
-        Raises:
-            ValueError: If the efficiency is not in (0, 1].
-        """
-        check_characteristic_velocity_efficiency(efficiency)
-        return efficiency * self.ideal_characteristic_velocity
+    return (
+        gas_constant * flame_temperature
+    ) ** 0.5 / isentropic.get_choked_flow_function(isentropic_exponent)
 
 
 def get_total_impulse(

@@ -40,7 +40,8 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         """
         Return the coordinate grids `(map_x, map_y)`.
 
-        Each array has shape `(grid_resolution, grid_resolution)` and ranges from -1 to 1.
+        Each array has shape `(grid_resolution, grid_resolution)` and ranges from -1
+        to 1.
         """
         if self.coordinate_grids is None:
             map_x, map_y = np.meshgrid(
@@ -439,7 +440,8 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         )
 
         # For 2D grain (uniform along axial direction), add axial contribution
-        # For a uniform rod of length L with mass M: axial_inertia_contribution = M*L^2/12 (about the center of gravity)
+        # For a uniform rod of length L with mass M: axial_inertia_contribution =
+        # M*L^2/12 (about the center of gravity)
         axial_inertia_contribution = total_mass * current_length**2 / 12
 
         # Add axial contribution to radial axes (indices 1 and 2 in [z,x,y] system)
