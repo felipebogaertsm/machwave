@@ -58,3 +58,28 @@ def test_biliquid_engine_simulation_loop(benchmark: BenchmarkFixture) -> None:
         iterations=1,
         warmup_rounds=0,
     )
+
+
+@pytest.mark.benchmark(group="simulation-loop")
+def test_biliquid_engine_with_energy_balance_tank_simulation_loop(
+    benchmark: BenchmarkFixture,
+) -> None:
+    def setup() -> tuple[
+        tuple[simulation_module.InternalBallisticsSimulation], dict[str, object]
+    ]:
+        motor, params = motor_builders.build_1kn_biliquid_engine(
+            isothermal_oxidizer_tank=False
+        )
+        params = dataclasses.replace(params, d_t=4e-4)
+        simulation = simulation_module.InternalBallisticsSimulation(
+            motor=motor, params=params
+        )
+        return (simulation,), {}
+
+    benchmark.pedantic(
+        _run_simulation_silently,
+        setup=setup,
+        rounds=3,
+        iterations=1,
+        warmup_rounds=0,
+    )

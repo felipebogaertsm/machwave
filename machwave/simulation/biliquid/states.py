@@ -10,7 +10,6 @@ import machwave.common.fluid_state as fluid_state_models
 import machwave.core.mass_balance as mass_balance
 import machwave.core.solvers.rk4 as rk4
 import machwave.models.feed_systems.lines as line_models
-import machwave.models.feed_systems.tank as tank_models
 import machwave.models.motors as motors
 import machwave.models.propellants.components as propellant_components
 import machwave.models.propellants.properties as propellant_properties_models
@@ -125,16 +124,86 @@ class BiliquidEngineState(simulation_states.MotorState):
         ] = {name: [] for name in self.lines}
         self.oxidizer_to_fuel_ratio: simulation_states.SimulationStateArray = []
 
+        # What the oxidizer card's enthalpy stands for: the fluid each oxidizer
+        # tank running an energy balance delivers as loaded.
+        self.loading_outflow_specific_enthalpy_per_line: dict[str, float] = {
+            name: self.lines[name].tank.get_outflow_specific_enthalpy(
+                initial_states[name].fluid_mass,
+                initial_states[name].internal_energy,
+                mass_drained=0.0,
+            )
+            for name in self.oxidizer_line_names
+            if not self.lines[name].tank.isothermal
+        }
+
     def _evaluate_propellant_properties(
         self,
         chamber_pressure: float,
         mixture_ratio: float | None,
+        oxidizer_enthalpy_change: float,
     ) -> propellant_properties_models.ThermochemicalProperties:
         """Evaluate the propellant at the chamber pressure and mixture ratio."""
         return self.motor.propellant.evaluate(
             chamber_pressure=chamber_pressure,
             expansion_ratio=self.motor.thrust_chamber.nozzle.expansion_ratio,
             mixture_ratio=mixture_ratio,
+            oxidizer_enthalpy_change=oxidizer_enthalpy_change,
+        )
+
+    def _get_outflow_specific_enthalpies(
+        self,
+        fluid_masses: Mapping[str, float],
+        mass_drained: Mapping[str, float],
+    ) -> dict[str, float]:
+        """
+        Specific enthalpy of the fluid leaving each draining energy-balance tank [J/kg].
+
+        Keyed by line name. An isothermal tank runs no energy balance and has no entry.
+        The tank is adiabatic and does no work on anything but the fluid it pushes
+        out, so its internal energy falls by the enthalpy of what left. The fluid
+        behind boils to refill the ullage and cools doing it, which is what walks the
+        saturation pressure down over the burn.
+        """
+        return {
+            name: line.tank.get_outflow_specific_enthalpy(
+                fluid_masses[name],
+                self.internal_energy_per_line[name],
+                mass_drained=mass_drained[name],
+            )
+            for name, line in self.lines.items()
+            if not line.tank.isothermal and mass_drained[name] > 0.0
+        }
+
+    def _get_oxidizer_enthalpy_change(
+        self,
+        mass_flows: Mapping[str, float],
+        outflow_specific_enthalpies: Mapping[str, float],
+    ) -> float:
+        """
+        Molar enthalpy of the oxidizer reaching the chamber less its card's [J/mol].
+
+        The line and injector are adiabatic and do no work, so the oxidizer keeps the
+        enthalpy it left the tank with. Each tank running an energy balance adds how
+        far its outflow has drifted from the loading state, weighted by its share of
+        the oxidizer flow. An isothermal tank adds nothing.
+
+        References:
+            Dyer, J., et al. (2007). Modeling Feed System Flow Physics for
+            Self-Pressurizing Propellants (AIAA 2007-5702), Eq. 26-29.
+        """
+        oxidizer_flow = sum(mass_flows[name] for name in self.oxidizer_line_names)
+        if oxidizer_flow <= 0.0:
+            return 0.0
+
+        return sum(
+            mass_flows[name]
+            / oxidizer_flow
+            * self.lines[name].tank.molar_mass
+            * (outflow_specific_enthalpies[name] - loading_outflow_specific_enthalpy)
+            for name, loading_outflow_specific_enthalpy in (
+                self.loading_outflow_specific_enthalpy_per_line.items()
+            )
+            if name in outflow_specific_enthalpies
         )
 
     def _get_mixture_ratio(self, mass_flows: Mapping[str, float]) -> float | None:
@@ -220,9 +289,15 @@ class BiliquidEngineState(simulation_states.MotorState):
         oxidizer_to_fuel_ratio = math.nan if mixture_ratio is None else mixture_ratio
         self.oxidizer_to_fuel_ratio.append(oxidizer_to_fuel_ratio)
 
+        outflow_specific_enthalpies = self._get_outflow_specific_enthalpies(
+            fluid_masses, mass_consumed
+        )
         propellant_properties = self._evaluate_propellant_properties(
             chamber_pressure=chamber_pressure,
             mixture_ratio=mixture_ratio,
+            oxidizer_enthalpy_change=self._get_oxidizer_enthalpy_change(
+                mass_flows, outflow_specific_enthalpies
+            ),
         )
 
         (
@@ -300,40 +375,13 @@ class BiliquidEngineState(simulation_states.MotorState):
         self.chamber_pressure.append(new_chamber_pressure)
         self.chamber_pressure_substep_count.append(substep_count)
 
-        for name, line in self.lines.items():
+        for name in self.lines:
             self.fluid_mass_per_line[name].append(
                 fluid_masses[name] - mass_consumed[name]
             )
-            self.internal_energy_per_line[name] = self._drain_internal_energy(
-                tank=line.tank,
-                internal_energy=self.internal_energy_per_line[name],
-                fluid_mass=fluid_masses[name],
-                mass_drained=mass_consumed[name],
+        for name, outflow_specific_enthalpy in outflow_specific_enthalpies.items():
+            internal_energy = self.internal_energy_per_line[name]
+            assert internal_energy is not None
+            self.internal_energy_per_line[name] = (
+                internal_energy - mass_consumed[name] * outflow_specific_enthalpy
             )
-
-    @staticmethod
-    def _drain_internal_energy(
-        *,
-        tank: tank_models.Tank,
-        internal_energy: float | None,
-        fluid_mass: float,
-        mass_drained: float,
-    ) -> float | None:
-        """
-        Take the enthalpy the drained fluid carries out of the tank [J].
-
-        The tank is adiabatic and does no work on anything but the fluid it
-        pushes out, so its internal energy falls by the enthalpy of what left.
-        The fluid behind boils to refill the ullage and cools doing it, which
-        is what walks the saturation pressure down over the burn.
-
-        Returns:
-            The internal energy left in the tank [J], or None for an
-            isothermal tank, which runs no energy balance.
-        """
-        if internal_energy is None or mass_drained <= 0.0:
-            return internal_energy
-
-        return internal_energy - mass_drained * tank.get_outflow_specific_enthalpy(
-            fluid_mass, internal_energy, mass_drained=mass_drained
-        )

@@ -17,8 +17,11 @@ import pytest
 import scipy.constants
 
 import machwave.models.motors as motors_models
+import machwave.models.propellants as propellants_models
+import machwave.models.propellants.formulations.saturated_liquids as saturated_liquids
 import machwave.simulation.biliquid as biliquid_simulation
 import machwave.simulation.states as simulation_states
+from tests.factories import FuelComponentFactory
 from tests.test_simulations import motor_builders
 from tests.test_simulations.conftest import (
     assert_recorded_arrays_aligned,
@@ -481,4 +484,46 @@ def test_the_steady_state_delivers_the_recorded_characteristic_velocity(
         characteristic_velocity_efficiency
         * result.ideal_characteristic_velocity[steady_state_index],
         rel=1e-12,
+    )
+
+
+def test_characteristic_velocity_follows_a_cooling_oxidizer_tank() -> None:
+    motor, params = motor_builders.build_1kn_biliquid_engine(
+        isothermal_oxidizer_tank=False
+    )
+    state = biliquid_simulation.BiliquidEngineState(
+        motor=motor,
+        igniter_pressure=params.igniter_pressure,
+        external_pressure=params.external_pressure,
+    )
+    cooled_tank_temperature = 295.0
+    time_step = 4e-4
+    tank_temperatures = state.tank_temperature_per_line["oxidizer"]
+    while not tank_temperatures or tank_temperatures[-1] > cooled_tank_temperature:
+        state.run_timestep(d_t=time_step, external_pressure=params.external_pressure)
+
+    tank_temperature = tank_temperatures[-1]
+    # the step evaluated CEA at the pressure it started from
+    chamber_pressure = state.chamber_pressure[-2]
+    mixture_ratio = state.oxidizer_to_fuel_ratio[-1]
+    expansion_ratio = motor.thrust_chamber.nozzle.expansion_ratio
+    cooled_card = propellants_models.BiliquidPropellant(
+        name="N2O/Ethanol",
+        components=[
+            saturated_liquids.build_nitrous_oxide(tank_temperature),
+            FuelComponentFactory.build(),
+        ],
+    ).evaluate(chamber_pressure, expansion_ratio, mixture_ratio)
+    loading_card = motor.propellant.evaluate(
+        chamber_pressure, expansion_ratio, mixture_ratio
+    )
+
+    # half a 100 J/mol enthalpy step moves the characteristic velocity 0.15 m/s
+    quantization_tolerance = 0.15  # [m/s]
+    assert state.ideal_characteristic_velocity[-1] == pytest.approx(
+        cooled_card.ideal_characteristic_velocity, abs=quantization_tolerance
+    )
+    assert (
+        state.ideal_characteristic_velocity[-1]
+        < loading_card.ideal_characteristic_velocity - quantization_tolerance
     )

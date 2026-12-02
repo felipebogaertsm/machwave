@@ -97,6 +97,7 @@ class Tank:
 
         # The tank is isothermal with a fixed fluid, so these properties are constant
         # and cached
+        self.molar_mass = self._coolprop.get_molar_mass()  # [kg/mol]
         self.saturation_pressure = self._coolprop.get_saturation_pressure(temperature)
         self.saturated_liquid_density = self._coolprop.get_saturated_liquid_density(
             temperature

@@ -1,6 +1,8 @@
+import dataclasses
 import typing
 
 from .. import components as propellant_components
+from .. import properties as propellant_properties
 from . import base as propellant_base
 
 if typing.TYPE_CHECKING:
@@ -19,6 +21,9 @@ class BiliquidPropellant(propellant_base.Propellant):
     """
 
     mixture_type = propellant_base.MixtureType.BILIQUID
+
+    # Oxidizer molar enthalpy is quantized to this width [J/mol] before evaluation.
+    OXIDIZER_ENTHALPY_QUANTIZATION: float = 100.0
 
     def __init__(
         self,
@@ -48,6 +53,66 @@ class BiliquidPropellant(propellant_base.Propellant):
 
         self.oxidizer_to_fuel_ratio = oxidizer_to_fuel_ratio
         self._validate_components()
+        self._propellant_by_oxidizer_enthalpy_change: dict[
+            float, BiliquidPropellant
+        ] = {}
+
+    def evaluate(
+        self,
+        chamber_pressure: float,
+        expansion_ratio: float = 8.0,
+        mixture_ratio: float | None = None,
+        *,
+        oxidizer_enthalpy_change: float = 0.0,
+    ) -> propellant_properties.ThermochemicalProperties:
+        """
+        Evaluate thermochemical properties at given conditions.
+
+        `oxidizer_enthalpy_change` moves the enthalpy on the oxidizer card. It is
+        quantized to `OXIDIZER_ENTHALPY_QUANTIZATION`, and each quantized change keeps
+        its own CEA card and cache.
+
+        Args:
+            chamber_pressure: Chamber pressure [Pa].
+            expansion_ratio: Nozzle area ratio (Ae/At).
+            mixture_ratio: Ratio of the propellant mixture.
+            oxidizer_enthalpy_change: Molar enthalpy of the oxidizer burned less the
+                oxidizer component's [J/mol].
+
+        Returns:
+            ThermochemicalProperties.
+
+        Raises:
+            ValueError: If evaluation fails.
+            MissingOptionalDependencyError: If the `cea` extra is not installed.
+        """
+        quantized_enthalpy_change = (
+            round(oxidizer_enthalpy_change / self.OXIDIZER_ENTHALPY_QUANTIZATION)
+            * self.OXIDIZER_ENTHALPY_QUANTIZATION
+        )
+        if quantized_enthalpy_change == 0.0:
+            return super().evaluate(chamber_pressure, expansion_ratio, mixture_ratio)
+
+        propellant = self._propellant_by_oxidizer_enthalpy_change.get(
+            quantized_enthalpy_change
+        )
+        if propellant is None:
+            oxidizer = self._get_oxidizer()
+            propellant = BiliquidPropellant(
+                name=self.name,
+                components=[
+                    dataclasses.replace(
+                        oxidizer,
+                        enthalpy=oxidizer.enthalpy + quantized_enthalpy_change,
+                    ),
+                    self._get_fuel(),
+                ],
+                oxidizer_to_fuel_ratio=self.oxidizer_to_fuel_ratio,
+            )
+            self._propellant_by_oxidizer_enthalpy_change[quantized_enthalpy_change] = (
+                propellant
+            )
+        return propellant.evaluate(chamber_pressure, expansion_ratio, mixture_ratio)
 
     def _validate_components(self):
         """

@@ -27,6 +27,10 @@ _TANK_TEMPERATURE = 300.0  # [K]
 _COOLED_TANK_TEMPERATURE = 290.0  # [K]
 _SINGLE_REACTANT_WEIGHT_PERCENT = 100.0  # [%]
 _FUEL_ENTHALPY_STEP = 50000.0  # [J/mol]
+_OXIDIZER_ENTHALPY_CHANGE = -1000.0  # [J/mol]
+
+# measured flame temperature drop per J/mol of oxidizer enthalpy, 300 K to 290 K
+_FLAME_TEMPERATURE_PER_OXIDIZER_ENTHALPY = 7.6e-3  # [K/(J/mol)]
 
 # measured flame temperature drop from the 298.15 K gas to the 300 K liquid
 _MEASURED_LIQUID_FLAME_TEMPERATURE_DROP = 78.4  # [K]
@@ -223,6 +227,55 @@ class TestBiliquidReactantCards:
         assert _flame_temperature(
             _nitrous_oxide_ethanol(oxidizer, richer_fuel)
         ) > _flame_temperature(_nitrous_oxide_ethanol(oxidizer, fuel))
+
+
+class TestBiliquidEvaluateOxidizerEnthalpyChange:
+    def test_flame_temperature_follows_the_cooled_liquid(self):
+        warm = OxidizerComponentFactory.build(initial_temperature=_TANK_TEMPERATURE)
+        cold = OxidizerComponentFactory.build(
+            initial_temperature=_COOLED_TANK_TEMPERATURE
+        )
+        propellant = _nitrous_oxide_ethanol(warm)
+
+        shifted = propellant.evaluate(
+            _CHAMBER_PRESSURE,
+            _EXPANSION_RATIO,
+            oxidizer_enthalpy_change=cold.enthalpy - warm.enthalpy,
+        )
+
+        # the change is quantized to within half a step of the cold card's
+        quantization_error = propellant.OXIDIZER_ENTHALPY_QUANTIZATION / 2
+        assert shifted.adiabatic_flame_temperature == pytest.approx(
+            _flame_temperature(_nitrous_oxide_ethanol(cold)),
+            abs=quantization_error * _FLAME_TEMPERATURE_PER_OXIDIZER_ENTHALPY,
+        )
+        assert shifted.adiabatic_flame_temperature < _flame_temperature(propellant)
+
+    def test_change_under_half_a_step_keeps_the_component_card(self):
+        propellant = _nitrous_oxide_ethanol(OxidizerComponentFactory.build())
+        quantization = propellant.OXIDIZER_ENTHALPY_QUANTIZATION
+
+        assert propellant.evaluate(
+            _CHAMBER_PRESSURE,
+            _EXPANSION_RATIO,
+            oxidizer_enthalpy_change=quantization / 4,
+        ) is propellant.evaluate(_CHAMBER_PRESSURE, _EXPANSION_RATIO)
+
+    def test_changes_within_a_step_share_a_card(self):
+        propellant = _nitrous_oxide_ethanol(OxidizerComponentFactory.build())
+        quantization = propellant.OXIDIZER_ENTHALPY_QUANTIZATION
+
+        first = propellant.evaluate(
+            _CHAMBER_PRESSURE,
+            _EXPANSION_RATIO,
+            oxidizer_enthalpy_change=_OXIDIZER_ENTHALPY_CHANGE,
+        )
+        second = propellant.evaluate(
+            _CHAMBER_PRESSURE,
+            _EXPANSION_RATIO,
+            oxidizer_enthalpy_change=_OXIDIZER_ENTHALPY_CHANGE + quantization / 4,
+        )
+        assert second is first
 
 
 class TestBuildNitrousOxide:

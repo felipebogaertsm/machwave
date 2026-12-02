@@ -15,8 +15,8 @@ def build_nitrous_oxide(
     """
     Build a nitrous oxide oxidizer component as saturated liquid at a tank temperature.
 
-    The enthalpy is fixed at `temperature` and does not follow a tank that cools during
-    the burn.
+    The enthalpy is the liquid's at `temperature`. A biliquid engine moves it with the
+    fluid leaving an oxidizer tank that runs an energy balance.
 
     Args:
         temperature: Liquid temperature in the tank at loading [K].
