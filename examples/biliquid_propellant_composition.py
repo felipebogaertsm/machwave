@@ -12,14 +12,16 @@ def main() -> None:
         role=propellant_components.ComponentRole.OXIDIZER,
         density=1141.0,
         chemical_formula={"O": 2},
-        enthalpy=-118730.0,
+        enthalpy=-12978.8,
+        initial_temperature=90.18,
     )
     lh2 = propellant_components.PropellantComponent(
         name="LH2",
         role=propellant_components.ComponentRole.FUEL,
         density=70.8,
         chemical_formula={"H": 2},
-        enthalpy=0.0,
+        enthalpy=-9012.3,
+        initial_temperature=20.27,
     )
 
     loxlh2 = propellant_categories.BiliquidPropellant(
