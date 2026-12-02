@@ -26,7 +26,9 @@ fmm_factories = pytest.mark.parametrize(
 
 @fmm_factories
 def test_grid_resolution_forwarded_to_segment(factory):
-    """The constructor forwards grid_resolution to the FMM base instead of dropping it."""
+    """
+    The constructor forwards grid_resolution to the FMM base instead of dropping it.
+    """
     segment = factory.build(grid_resolution=120)
     assert segment.grid_resolution == 120
 
