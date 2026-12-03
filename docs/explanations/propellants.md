@@ -23,11 +23,6 @@ A propellant is a set of components, each defined by its chemical formula, entha
 The enthalpy is the molar enthalpy at the initial temperature, on the scale of the CEA thermodynamic library.
 At 298.15 K it is the standard enthalpy of formation.
 Each component has a role (oxidizer, fuel or additive), used for validation and, in a biliquid, to pick the oxidizer and the fuel for the equilibrium calculation; the calculation itself sees the elemental composition and enthalpy only.
-A liquid enters at its storage state, so its enthalpy sits below that of the gas at 298.15 K.
-Liquid nitrous oxide at 300 K carries about 10 kJ/mol less than the gas.
-With ethanol at $O/F = 1.95$, it burns about 77 K cooler.
-A biliquid engine requires each component's initial temperature to equal the loading temperature of its tank.
-The enthalpy stays at that loading state while a tank that runs an energy balance cools.
 
 A **solid** propellant has a fixed composition, given by mass fractions $w_i$.
 A **biliquid** propellant is defined by its oxidizer, its fuel and the mixture ratio $O/F = \dot{m}_{ox} / \dot{m}_{fuel}$, which can vary during the burn (see [Mixture Ratio](#mixture-ratio)).
