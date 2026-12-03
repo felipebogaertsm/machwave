@@ -163,7 +163,7 @@ Propellant classes derive from [`Propellant`][machwave.models.propellants.Propel
 
 - [`SolidPropellant`][machwave.models.propellants.SolidPropellant]: mass fractions, burn rate map, optional fixed properties; provides [`ideal_density`][machwave.models.propellants.SolidPropellant.ideal_density] (TMD) and [`get_burn_rate`][machwave.models.propellants.SolidPropellant.get_burn_rate].
 - [`BiliquidPropellant`][machwave.models.propellants.BiliquidPropellant]: one oxidizer, one fuel and `oxidizer_to_fuel_ratio`.
-  [`saturated_liquids.build_nitrous_oxide`][machwave.models.propellants.formulations.saturated_liquids.build_nitrous_oxide] builds nitrous oxide as saturated liquid at a tank temperature.
+  [`PropellantComponent.from_saturated_liquid`][machwave.models.propellants.PropellantComponent.from_saturated_liquid] builds a component as saturated liquid at its tank temperature.
 
 [`Propellant.evaluate`][machwave.models.propellants.Propellant.evaluate] handles quantization and caching and returns a [`ThermochemicalProperties`][machwave.models.propellants.ThermochemicalProperties].
 On a cache miss it calls the RocketCEA wrapper in [services](../api/services.md) (`cea` extra).

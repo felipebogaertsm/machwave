@@ -82,7 +82,6 @@ nav:
               - Overview: api/models/propellants.md
               - categories: api/models/propellants/categories.md
               - formulations: api/models/propellants/formulations.md
-              - saturated_liquids: api/models/propellants/saturated_liquids.md
           - thrust_chamber: api/models/thrust_chamber.md
       - montecarlo: api/montecarlo.md
       - services:
