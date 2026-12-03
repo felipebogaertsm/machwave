@@ -7,13 +7,13 @@ import machwave.core.conversions as conversions
 import machwave.models.propellants as propellants_models
 import machwave.models.propellants.components as propellant_components
 import machwave.models.propellants.formulations.biliquid as biliquid_formulations
-import machwave.models.propellants.formulations.saturated_liquids as saturated_liquids
 import machwave.services.cea as cea_service
 from tests.factories import (
     FuelComponentFactory,
     LiquidOxygenComponentFactory,
     OxidizerComponentFactory,
 )
+from tests.factories.propellants import CEA_NITROUS_OXIDE_GAS_HEAT_OF_FORMATION
 
 # RocketCEA's "N2O_nbp" liquid card
 _ROCKETCEA_NITROUS_OXIDE_NORMAL_BOILING_POINT_ENTHALPY = 14583.0  # [cal/mol]
@@ -178,7 +178,7 @@ class TestBiliquidReactantCards:
         gas = dataclasses.replace(
             OxidizerComponentFactory.build(),
             name="N2O",
-            enthalpy=saturated_liquids.NITROUS_OXIDE_GAS_HEAT_OF_FORMATION,
+            enthalpy=CEA_NITROUS_OXIDE_GAS_HEAT_OF_FORMATION,
         )
         liquid = OxidizerComponentFactory.build(initial_temperature=_TANK_TEMPERATURE)
 
@@ -225,10 +225,10 @@ class TestBiliquidReactantCards:
         ) > _flame_temperature(_nitrous_oxide_ethanol(oxidizer, fuel))
 
 
-class TestBuildNitrousOxide:
+class TestFromSaturatedLiquid:
     def test_matches_rocketcea_normal_boiling_point_card(self):
-        component = saturated_liquids.build_nitrous_oxide(
-            _ROCKETCEA_NITROUS_OXIDE_NORMAL_BOILING_POINT_TEMPERATURE
+        component = OxidizerComponentFactory.build(
+            initial_temperature=_ROCKETCEA_NITROUS_OXIDE_NORMAL_BOILING_POINT_TEMPERATURE
         )
         # measured 102 J/mol apart. The liquid and gas cards differ by 10 kJ/mol
         assert component.enthalpy == pytest.approx(
@@ -238,22 +238,24 @@ class TestBuildNitrousOxide:
             abs=200.0,
         )
 
-    def test_density_and_state_follow_temperature(self):
-        component = saturated_liquids.build_nitrous_oxide(_TANK_TEMPERATURE)
+    def test_density_and_temperature_follow_the_tank(self):
+        component = OxidizerComponentFactory.build(
+            initial_temperature=_TANK_TEMPERATURE
+        )
         # the same CoolProp call, so only round-off remains
         assert component.density == pytest.approx(
             CP.PropsSI("D", "T", _TANK_TEMPERATURE, "Q", 0, "NitrousOxide")
         )
         assert component.initial_temperature == _TANK_TEMPERATURE
-        assert component.chemical_formula == {"N": 2, "O": 1}
-        assert component.role == propellant_components.ComponentRole.OXIDIZER
 
     def test_enthalpy_drops_as_liquid_cools(self):
-        warm = saturated_liquids.build_nitrous_oxide(_TANK_TEMPERATURE)
-        cold = saturated_liquids.build_nitrous_oxide(_COOLED_TANK_TEMPERATURE)
+        warm = OxidizerComponentFactory.build(initial_temperature=_TANK_TEMPERATURE)
+        cold = OxidizerComponentFactory.build(
+            initial_temperature=_COOLED_TANK_TEMPERATURE
+        )
         assert cold.enthalpy < warm.enthalpy
 
     @pytest.mark.parametrize("temperature", [150.0, 309.6, 320.0])
     def test_rejects_temperature_outside_saturation_range(self, temperature):
         with pytest.raises(ValueError, match="saturated-liquid temperature"):
-            saturated_liquids.build_nitrous_oxide(temperature)
+            OxidizerComponentFactory.build(initial_temperature=temperature)

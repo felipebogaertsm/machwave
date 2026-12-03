@@ -6,7 +6,6 @@ builders so chemical formulas stay deterministic rather than randomized.
 
 from __future__ import annotations
 
-import dataclasses
 from typing import Any
 
 from polyfactory.factories import DataclassFactory
@@ -14,9 +13,10 @@ from polyfactory.factories import DataclassFactory
 import machwave.core.conversions as conversions
 import machwave.models.propellants.categories as categories
 import machwave.models.propellants.components as components
-import machwave.models.propellants.formulations.saturated_liquids as saturated_liquids
 import machwave.models.propellants.properties as properties
 
+# CEA thermo library value for gaseous nitrous oxide
+CEA_NITROUS_OXIDE_GAS_HEAT_OF_FORMATION = 81600.0  # [J/mol]
 # RocketCEA's built-in "Ethanol" card, liquid at 298.15 K
 ROCKETCEA_ETHANOL_ENTHALPY = -66370.0  # [cal/mol]
 # RocketCEA's built-in "LOX" card, liquid at the normal boiling point
@@ -115,11 +115,16 @@ class OxidizerComponentFactory:
 
     @classmethod
     def build(cls, **overrides: Any) -> components.PropellantComponent:
-        temperature = overrides.pop(
-            "initial_temperature", components.CEA_REFERENCE_TEMPERATURE
+        kwargs: dict[str, Any] = dict(
+            name="N2O(L)",
+            role=components.ComponentRole.OXIDIZER,
+            chemical_formula={"N": 2, "O": 1},
+            fluid_name="NitrousOxide",
+            gas_heat_of_formation=CEA_NITROUS_OXIDE_GAS_HEAT_OF_FORMATION,
+            initial_temperature=components.CEA_REFERENCE_TEMPERATURE,
         )
-        oxidizer = saturated_liquids.build_nitrous_oxide(temperature)
-        return dataclasses.replace(oxidizer, **overrides)
+        kwargs.update(overrides)
+        return components.PropellantComponent.from_saturated_liquid(**kwargs)
 
 
 class LiquidOxygenComponentFactory:
