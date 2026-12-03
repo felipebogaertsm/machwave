@@ -203,7 +203,7 @@ def build_1kn_biliquid_engine() -> tuple[
 ]:
     """1 kN-class N2O / Ethanol biliquid engine (HalfCat Sphinx-like)."""
     oxidizer = OxidizerComponentFactory.build(initial_temperature=300.0)
-    fuel = FuelComponentFactory.build(initial_temperature=300.0)
+    fuel = FuelComponentFactory.build()
     propellant = BiliquidPropellantFactory.build(
         components=[oxidizer, fuel],
         oxidizer_to_fuel_ratio=1.9495,
@@ -213,13 +213,13 @@ def build_1kn_biliquid_engine() -> tuple[
         oxidizer_tank=TankFactory.build(
             fluid_name="N2O",
             volume=3.80e-3,
-            temperature=300,
+            temperature=oxidizer.initial_temperature,
             initial_fluid_mass=2.78,
         ),
         fuel_tank=TankFactory.build(
             fluid_name="ETHANOL",
             volume=2.0e-3,
-            temperature=300,
+            temperature=fuel.initial_temperature,
             initial_fluid_mass=1.55,
         ),
         piston_loss=1e5,
