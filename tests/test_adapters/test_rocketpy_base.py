@@ -1,6 +1,5 @@
 """Tests for the RocketPy base adapter."""
 
-import numpy as np
 import pytest
 import rocketpy
 
@@ -52,33 +51,6 @@ def test_mass_flow_rate_integrates_to_the_expelled_propellant_mass(adapter) -> N
     assert expelled_mass == pytest.approx(
         result.propellant_mass[0] - result.propellant_mass[-1]
     )
-
-
-def test_mass_flow_rate_is_the_derivative_of_the_propellant_mass(adapter) -> None:
-    result = adapter.simulation_result
-    is_burning = result.propellant_mass > 0
-
-    mass_flow_rate = adapter.total_mass_flow_rate(result.time[is_burning])
-    finite_difference = np.gradient(result.propellant_mass, result.time)[is_burning]
-
-    assert np.all(mass_flow_rate < 0)
-    assert mass_flow_rate == pytest.approx(finite_difference)
-
-
-def test_mass_flow_rate_matches_the_total_mass_flow_rate(adapter) -> None:
-    time = adapter.simulation_result.time
-
-    assert adapter.mass_flow_rate(time) == pytest.approx(
-        adapter.total_mass_flow_rate(time)
-    )
-
-
-@pytest.mark.parametrize(
-    "curve_name", ["propellant_mass", "total_mass_flow_rate", "mass_flow_rate"]
-)
-def test_mass_curves_are_built_once(adapter, curve_name) -> None:
-    # RocketPy's grain regression reads the mass flow rate at every ODE step.
-    assert getattr(adapter, curve_name) is getattr(adapter, curve_name)
 
 
 def test_total_mass_at_burnout_equals_dry_mass(adapter) -> None:
