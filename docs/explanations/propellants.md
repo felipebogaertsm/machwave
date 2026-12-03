@@ -19,7 +19,9 @@ flowchart LR
 
 ## Composition
 
-A propellant is a set of components, each defined by its chemical formula, standard enthalpy of formation [J/mol], initial temperature [K] and density [kg/m$^3$].
+A propellant is a set of components, each defined by its chemical formula, enthalpy [J/mol], initial temperature [K] and density [kg/m$^3$].
+The enthalpy is the molar enthalpy at the initial temperature, on the scale of the CEA thermodynamic library.
+At 298.15 K it is the standard enthalpy of formation.
 Each component has a role (oxidizer, fuel or additive), used for validation and, in a biliquid, to pick the oxidizer and the fuel for the equilibrium calculation; the calculation itself sees the elemental composition and enthalpy only.
 
 A **solid** propellant has a fixed composition, given by mass fractions $w_i$.
@@ -156,6 +158,7 @@ Propellant classes derive from [`Propellant`][machwave.models.propellants.Propel
 
 - [`SolidPropellant`][machwave.models.propellants.SolidPropellant]: mass fractions, burn rate map, optional fixed properties; provides [`ideal_density`][machwave.models.propellants.SolidPropellant.ideal_density] (TMD) and [`get_burn_rate`][machwave.models.propellants.SolidPropellant.get_burn_rate].
 - [`BiliquidPropellant`][machwave.models.propellants.BiliquidPropellant]: one oxidizer, one fuel and `oxidizer_to_fuel_ratio`.
+  [`PropellantComponent.from_saturated_liquid`][machwave.models.propellants.PropellantComponent.from_saturated_liquid] builds a component as saturated liquid at its tank temperature.
 
 [`Propellant.evaluate`][machwave.models.propellants.Propellant.evaluate] handles quantization and caching and returns a [`ThermochemicalProperties`][machwave.models.propellants.ThermochemicalProperties].
 On a cache miss it calls the RocketCEA wrapper in [services](../api/services.md) (`cea` extra).

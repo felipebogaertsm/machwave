@@ -13,24 +13,30 @@ import machwave.simulation as simulation_module
 
 FUEL_NAME = "Ethanol"
 OXIDIZER_NAME = "N2O"
+OXIDIZER_TANK_TEMPERATURE = 300.0  # [K]
+# CEA thermo library value for gaseous nitrous oxide
+OXIDIZER_GAS_HEAT_OF_FORMATION = 81600.0  # [J/mol]
+FUEL_TANK_TEMPERATURE = 298.15  # [K]
+# liquid ethanol at 298.15 K, as in RocketCEA's built-in "Ethanol" card
+FUEL_ENTHALPY = -277692.1  # [J/mol]
 
 
 def main():
-    oxidizer = propellants.PropellantComponent(
-        name=OXIDIZER_NAME,
+    oxidizer = propellants.PropellantComponent.from_saturated_liquid(
+        name="N2O(L)",
         role=propellants.ComponentRole.OXIDIZER,
-        density=745.0,
         chemical_formula={"N": 2, "O": 1},
-        enthalpy=0.0,
-        initial_temperature=300.0,
+        fluid_name="NitrousOxide",
+        gas_heat_of_formation=OXIDIZER_GAS_HEAT_OF_FORMATION,
+        initial_temperature=OXIDIZER_TANK_TEMPERATURE,
     )
     fuel = propellants.PropellantComponent(
         name=FUEL_NAME,
         role=propellants.ComponentRole.FUEL,
         density=789.0,
         chemical_formula={"C": 2, "H": 6, "O": 1},
-        enthalpy=0.0,
-        initial_temperature=300.0,
+        enthalpy=FUEL_ENTHALPY,
+        initial_temperature=FUEL_TANK_TEMPERATURE,
     )
 
     propellant = propellants.BiliquidPropellant(
@@ -40,10 +46,16 @@ def main():
     )
 
     fuel_tank = tank.Tank(
-        FUEL_NAME.upper(), volume=2.0e-3, temperature=300, initial_fluid_mass=1.55
+        FUEL_NAME.upper(),
+        volume=2.0e-3,
+        temperature=FUEL_TANK_TEMPERATURE,
+        initial_fluid_mass=1.55,
     )
     oxidizer_tank = tank.Tank(
-        OXIDIZER_NAME, volume=3.80e-3, temperature=300, initial_fluid_mass=2.78
+        OXIDIZER_NAME,
+        volume=3.80e-3,
+        temperature=OXIDIZER_TANK_TEMPERATURE,
+        initial_fluid_mass=2.78,
     )
 
     feed_system = feed_systems.StackedTankPressureFedFeedSystem.from_oxidizer_and_fuel(
