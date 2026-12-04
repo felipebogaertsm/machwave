@@ -13,7 +13,6 @@ import io
 import math
 import warnings
 
-import CoolProp.CoolProp as CP
 import numpy as np
 import pytest
 import scipy.constants
@@ -253,20 +252,9 @@ def _build_state_for_burnout_test() -> biliquid_simulation.BiliquidEngineState:
     )
 
 
-def _leave_a_trace(
-    state: biliquid_simulation.BiliquidEngineState, name: str, fluid_mass: float
-) -> None:
-    """Cut a line to a trace of vapor, with the internal energy to match."""
-    tank = state.motor.feed_system.lines[name].tank
-    state.fluid_mass_per_line[name][-1] = fluid_mass
-    state.internal_energy_per_line[name] = fluid_mass * CP.PropsSI(
-        "U", "T", tank.temperature, "D", fluid_mass / tank.volume, tank.fluid_name
-    )
-
-
 def test_run_timestep_sets_end_burn_when_fuel_exhausts() -> None:
     state = _build_state_for_burnout_test()
-    _leave_a_trace(state, "fuel", 1e-9)
+    state.fluid_mass_per_line["fuel"][-1] = 1e-9
 
     state.run_timestep(d_t=1e-4, external_pressure=1e5)
 
@@ -276,7 +264,7 @@ def test_run_timestep_sets_end_burn_when_fuel_exhausts() -> None:
 
 def test_run_timestep_sets_end_burn_when_oxidizer_exhausts() -> None:
     state = _build_state_for_burnout_test()
-    _leave_a_trace(state, "oxidizer", 1e-9)
+    state.fluid_mass_per_line["oxidizer"][-1] = 1e-9
 
     state.run_timestep(d_t=1e-4, external_pressure=1e5)
 
@@ -286,9 +274,8 @@ def test_run_timestep_sets_end_burn_when_oxidizer_exhausts() -> None:
 
 def test_a_line_capped_at_its_remaining_mass_drains_to_zero() -> None:
     state = _build_state_for_burnout_test()
-    # dense enough for CoolProp
-    mass_that_rounds_up_through_the_time_step = 1.5454226100014102e-09
-    _leave_a_trace(state, "fuel", mass_that_rounds_up_through_the_time_step)
+    mass_that_rounds_up_through_the_time_step = 1.0000000000000006e-10
+    state.fluid_mass_per_line["fuel"][-1] = mass_that_rounds_up_through_the_time_step
 
     state.run_timestep(d_t=1e-4, external_pressure=1e5)
 
@@ -298,7 +285,7 @@ def test_a_line_capped_at_its_remaining_mass_drains_to_zero() -> None:
 def test_flows_stop_after_fuel_exhausts() -> None:
     """The oxidizer is not burned on its own once the fuel is gone."""
     state = _build_state_for_burnout_test()
-    _leave_a_trace(state, "fuel", 1e-9)
+    state.fluid_mass_per_line["fuel"][-1] = 1e-9
 
     state.run_timestep(d_t=1e-4, external_pressure=1e5)
     assert state.end_burn is True
@@ -316,7 +303,7 @@ def test_flows_stop_after_fuel_exhausts() -> None:
 def test_flows_stop_after_oxidizer_exhausts() -> None:
     """The fuel is not burned on its own once the oxidizer is gone."""
     state = _build_state_for_burnout_test()
-    _leave_a_trace(state, "oxidizer", 1e-9)
+    state.fluid_mass_per_line["oxidizer"][-1] = 1e-9
 
     state.run_timestep(d_t=1e-4, external_pressure=1e5)
     assert state.end_burn is True
@@ -360,7 +347,7 @@ def test_specific_impulse_divides_by_the_expelled_propellant_mass(
 def test_tail_off_terminates_thrust_against_zero_ambient_pressure() -> None:
     """Against zero ambient pressure the nozzle stays choked, so tail-off ends it."""
     state = _build_state_for_burnout_test()
-    _leave_a_trace(state, "fuel", 1e-9)
+    state.fluid_mass_per_line["fuel"][-1] = 1e-9
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)

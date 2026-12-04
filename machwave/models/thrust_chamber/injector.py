@@ -15,19 +15,13 @@ class InjectorElement:
 
     An element is a pure function of its own inlet: everything upstream of the
     face is the feed system's to account for. It flows by Dyer's non-homogeneous
-    non-equilibrium model, `machwave.core.two_phase_flow.get_dyer_mass_flux`:
-    the incompressible orifice flow where nothing flashes, blended with the
-    homogeneous equilibrium flow where the liquid is near saturation, as
-    self-pressurized nitrous oxide is.
+    non-equilibrium model, `machwave.core.two_phase_flow.get_dyer_mass_flux`.
 
     Attributes:
         discharge_coefficient: Discharge coefficient (dimensionless).
         area: Effective flow area [m^2].
         non_equilibrium_factor: Multiplier on Dyer's non-equilibrium parameter
-            kappa (dimensionless). A calibration knob next to the discharge
-            coefficient: below 1.0 weights the equilibrium flow, as a long orifice
-            does; above 1.0 the incompressible flow; infinite is the incompressible
-            flow alone.
+            kappa (dimensionless). Infinite gives the incompressible flow alone.
     """
 
     discharge_coefficient: float
@@ -122,9 +116,6 @@ class InjectorElement:
         """
         Compute the equilibrium flux maximum shared by saturated inlets.
 
-        Every saturated inlet at the given temperature and chamber pressure reuses it
-        through `get_mass_flow`, whatever its pressure.
-
         Args:
             fluid_name: CoolProp fluid name.
             temperature: Inlet temperature [K].
@@ -133,8 +124,7 @@ class InjectorElement:
                 `None`, it is looked up when needed.
 
         Returns:
-            Mass flux [kg/(m^2-s)] and the pressure it occurs at [Pa], from
-            `machwave.core.two_phase_flow.get_saturated_inlet_flux_maximum`.
+            Result of `machwave.core.two_phase_flow.get_saturated_inlet_flux_maximum`.
             `None` if the non-equilibrium factor is infinite, the temperature is at or
             above the critical temperature, or the chamber is at or above the
             saturation pressure.

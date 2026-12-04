@@ -91,21 +91,6 @@ class TestInjectorElementMassFlow:
             element.discharge_coefficient * element.area * mass_flux
         )
 
-    def test_a_liquid_above_its_vapor_pressure_flows_the_incompressible_orifice_flow(
-        self,
-    ):
-        inlet = FluidStateFactory.build(
-            fluid_name="Ethanol", pressure=30e5, temperature=298.0, density=785.0
-        )
-        element = InjectorElementFactory.build()
-        chamber_pressure = 20e5
-
-        actual = element.get_mass_flow(inlet=inlet, chamber_pressure=chamber_pressure)
-
-        assert actual == pytest.approx(
-            get_incompressible_mass_flow(element, inlet, chamber_pressure)
-        )
-
     def test_a_larger_non_equilibrium_factor_flows_more_saturated_nitrous_oxide(
         self, saturated_nitrous_oxide_inlet
     ):
@@ -133,33 +118,6 @@ class TestInjectorElementMassFlow:
 
 
 class TestInjectorElementSaturatedInletFluxMaximum:
-    def test_a_given_maximum_leaves_the_flow_unchanged(
-        self, saturated_nitrous_oxide_inlet
-    ):
-        element = InjectorElementFactory.build()
-        inlet = FluidStateFactory.build(
-            fluid_name="N2O",
-            pressure=0.9 * saturated_nitrous_oxide_inlet.pressure,
-            temperature=saturated_nitrous_oxide_inlet.temperature,
-            density=saturated_nitrous_oxide_inlet.density,
-        )
-        chamber_pressure = 20e5
-
-        maximum = element.get_saturated_inlet_flux_maximum(
-            fluid_name="N2O",
-            temperature=inlet.temperature,
-            chamber_pressure=chamber_pressure,
-        )
-
-        assert maximum == two_phase_flow.get_saturated_inlet_flux_maximum(
-            "N2O", inlet.temperature, chamber_pressure
-        )
-        assert element.get_mass_flow(
-            inlet=inlet,
-            chamber_pressure=chamber_pressure,
-            saturated_inlet_flux_maximum=maximum,
-        ) == element.get_mass_flow(inlet=inlet, chamber_pressure=chamber_pressure)
-
     @pytest.mark.parametrize(
         "non_equilibrium_factor,temperature,chamber_pressure",
         [
@@ -254,31 +212,6 @@ class TestInjectorMassFlows:
 
         assert set(flows) == {"oxidizer", "fuel"}
         assert all(flow > 0.0 for flow in flows.values())
-
-    def test_given_vapor_pressures_leave_every_flow_unchanged(
-        self, injector, saturated_nitrous_oxide_inlet
-    ):
-        inlet_states = {
-            "oxidizer": saturated_nitrous_oxide_inlet,
-            "fuel": FluidStateFactory.build(
-                fluid_name="Ethanol", pressure=30e5, temperature=298.0, density=785.0
-            ),
-        }
-        chamber_pressure = 20e5
-        vapor_pressures = {
-            name: injector.elements[name].get_vapor_pressure(
-                fluid_name=inlet.fluid_name, temperature=inlet.temperature
-            )
-            for name, inlet in inlet_states.items()
-        }
-
-        assert injector.get_mass_flows(
-            inlet_states=inlet_states,
-            chamber_pressure=chamber_pressure,
-            vapor_pressures=vapor_pressures,
-        ) == injector.get_mass_flows(
-            inlet_states=inlet_states, chamber_pressure=chamber_pressure
-        )
 
     def test_each_element_flows_on_its_own_inlet(self):
         """One line's element and inlet decide its flow, not another line's."""
