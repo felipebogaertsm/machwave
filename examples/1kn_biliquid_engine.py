@@ -56,8 +56,7 @@ def main():
         oxidizer_tank=oxidizer_tank,
         fuel_tank=fuel_tank,
         piston_loss=1e5,
-        # 2e5 Pa per line at the steady engine flow, through 1/2 in tube (10.9 mm bore)
-        # flows taken at 1 s with the Dyer oxidizer element
+        # 2e5 Pa per line at the flows of 1 s, through 1/2 in tube (10.9 mm bore)
         oxidizer_line_resistance=feed_systems.FeedlineResistance.from_design_point(
             pressure_drop=2e5, mass_flow=0.7976, density=724.7, flow_area=9.37e-5
         ),
