@@ -109,6 +109,7 @@ def get_injector_mass_flows(
 
     Raises:
         ValueError: If any element of the injector has no inlet state.
+        KeyError: If any element of the injector has no propellant line.
     """
     if not is_feeding:
         return {name: 0.0 for name in inlet_states}

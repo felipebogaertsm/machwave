@@ -19,6 +19,9 @@ from tests.factories import (
 HEAD_PRESSURE = 55e5
 CHAMBER_PRESSURE = 30e5
 DENSITY = 790.0
+ETHANOL_HEAD = FluidStateFactory.build(
+    fluid_name="Ethanol", pressure=HEAD_PRESSURE, density=DENSITY
+)
 
 
 def solve(line, element, head_state=None, chamber_pressure=CHAMBER_PRESSURE):
@@ -26,12 +29,7 @@ def solve(line, element, head_state=None, chamber_pressure=CHAMBER_PRESSURE):
         chamber_pressure,
         injector=injector_models.Injector(elements={line.name: element}),
         lines={line.name: line},
-        inlet_states={
-            line.name: head_state
-            or FluidStateFactory.build(
-                fluid_name="Ethanol", pressure=HEAD_PRESSURE, density=DENSITY
-            )
-        },
+        inlet_states={line.name: head_state or ETHANOL_HEAD},
         line_masses={line.name: math.inf},
         is_feeding=True,
         d_t=1.0,
@@ -42,11 +40,6 @@ def get_solve_tolerance(element, head_state, chamber_pressure=CHAMBER_PRESSURE):
     return biliquid_states.LINE_FLOW_RELATIVE_TOLERANCE * element.get_mass_flow(
         inlet=head_state, chamber_pressure=chamber_pressure
     )
-
-
-ETHANOL_HEAD = FluidStateFactory.build(
-    fluid_name="Ethanol", pressure=HEAD_PRESSURE, density=DENSITY
-)
 
 
 class TestIncompressibleSeriesResistances:
