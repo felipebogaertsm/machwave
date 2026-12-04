@@ -141,8 +141,6 @@ where:
 - $\dot{m}_v$ is the injector flow at the saturated vapor density [kg/s]
 - $\Delta t$ is the timestep [s]
 
-So the vapor left in the tank, and the burnout time, do not depend on where the step falls.
-
 ```mermaid
 flowchart LR
     STATE["Engine state"] -->|"line states"| FEED["Feed system"]

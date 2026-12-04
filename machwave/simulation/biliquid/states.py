@@ -35,8 +35,7 @@ def get_injector_mass_flows(
 
     The flow is the mean over the timestep. A line whose tank runs out of
     liquid within the step delivers the liquid left, then saturated vapor for
-    the rest of the step, so the mass left after the step does not depend on
-    where the step falls. No line delivers more than the mass it has left.
+    the rest of the step. No line delivers more than the mass it has left.
 
     Args:
         chamber_pressure: Chamber pressure [Pa].
