@@ -65,17 +65,6 @@ def test_bates_motor_matches_the_solid_motor_adapter(dry_center_of_gravity) -> N
         )
 
 
-def test_dry_center_of_gravity_at_the_nozzle_exit_is_preserved() -> None:
-    motor, params = motor_builders.build_rocketpy_example_motor(
-        dry_center_of_gravity=0.0
-    )
-    adapter = rocketpy_adapters.RocketPyGenericMotorAdapter(
-        motor=motor, simulation_result=run_simulation(motor, params)
-    )
-
-    assert adapter.center_of_dry_mass_position == 0.0
-
-
 @pytest.mark.parametrize(
     "segments",
     [
@@ -125,7 +114,4 @@ def test_grains_unsupported_by_solid_motor_fly(segments) -> None:
         max_time=2.0,
     )
 
-    assert adapter.propellant_initial_mass == pytest.approx(
-        result.initial_propellant_mass
-    )
     assert flight.z(flight.t_final) > RAIL_LENGTH

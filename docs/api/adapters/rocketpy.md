@@ -122,7 +122,7 @@ and its simulation result. The adapter currently provides:
 - burn-time interval
 - dry mass, dry-mass center of gravity, and dry-mass moments of inertia
 - nozzle radius, and the throat radius for `SolidMotor`
-- chamber radius, height, and position for `GenericMotor`, taken from the combustion chamber inner diameter, the grain length, and the initial grain center of mass
+- chamber radius, height, and position for `GenericMotor`, taken from the combustion chamber inner diameter, the grain length, and the initial propellant center of mass
 - propellant initial mass
 - propellant mass over time, and the mass flow rate as its time derivative
 - propellant center of mass over time
@@ -133,12 +133,9 @@ and its simulation result. The adapter currently provides:
 
 - `RocketPySolidMotorAdapter` builds a RocketPy `SolidMotor` and only accepts grains of identical BATES segments.
   It raises `ValueError` for any other grain.
+- RocketPy must be installed, otherwise adapter import or initialization raises `ImportError`.
 - The solid-motor adapter assumes RocketPy's segmented-grain model and uses the first Machwave grain segment as the representative geometry.
 - `RocketPyGenericMotorAdapter` builds a RocketPy `GenericMotor` and accepts any grain geometry.
-  Both adapters pass the same propellant mass, center of mass, and inertia from the Machwave simulation result.
-  For a BATES grain they give the same mass properties.
-- RocketPy must be installed.
-  Without it, importing or initializing an adapter raises `ImportError`.
 - The thrust chamber must define `dry_mass_properties`; the adapter raises `ValueError` otherwise.
 - The coordinate system orientation is `nozzle_to_combustion_chamber`, and `nozzle_position` is zero, so RocketPy measures from the nozzle exit. Machwave's motor frame shares that origin, so the propellant and dry mass positions pass through unchanged.
 
