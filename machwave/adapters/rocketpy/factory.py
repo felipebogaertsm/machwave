@@ -8,6 +8,7 @@ import machwave.models.motors as motors_models
 
 if typing.TYPE_CHECKING:
     import machwave.models.grain as grain_models
+    import machwave.simulation.biliquid.results as biliquid_results
     import machwave.simulation.solid.results as solid_results
 
 
@@ -22,7 +23,9 @@ def _is_supported_by_solid_motor(grain: "grain_models.Grain") -> bool:
 
 def create_rocketpy_motor(
     motor: motors_models.Motor,
-    simulation_result: rocketpy_generic_motor.GenericMotorSimulationResult,
+    simulation_result: (
+        "solid_results.SolidSimulationResult | biliquid_results.BiliquidSimulationResult"
+    ),
 ) -> rocketpy_base.RocketPyMotorAdapter[typing.Any]:
     """
     Adapt a motor to the RocketPy motor class that can model it.
