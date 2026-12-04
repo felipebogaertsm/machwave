@@ -38,11 +38,17 @@ does not enforce.
 
 - Namespace imports (`import machwave.models.propellants as propellants`). Resolve a
   name clash with an alias, not a `from` import.
-- Docstrings are a short usage guide: what the code does, its assumptions, and `Args`,
-  `Returns` and `Raises` sections with SI units in brackets. The theory lives in the
-  cited source and the evidence in the tests.
-- Comments only for a reason the code cannot state. Never mention issue or pull request
-  numbers in source, docstrings or tests.
+- Docstrings are a short usage guide: a one-line summary, at most one paragraph of two
+  or three sentences with the modeling choices, then `Args`, `Returns` and `Raises`
+  sections with SI units in brackets. The theory lives in the cited source and the
+  evidence in the tests. `compute_chamber_pressure_mass_balance` in
+  `machwave/core/mass_balance.py` shows the format. Its prose follows
+  `docs/ai/writing.md`.
+- A named constant or variable carries a reason before a comment does. Where the reason
+  is not obvious and no name can carry it, the comment is a jotted note on the line
+  above: one lowercase fragment, as above the constants of
+  `machwave/core/solvers/rk4.py`. Older comments are full sentences or paragraphs.
+- Never mention issue or pull request numbers in source, docstrings or tests.
 - Raise specific exceptions whose message gives the quantity, its value and the allowed
   range. Warn with `stacklevel` set.
 - Reports return text for the caller to print. `SimulationResult.report()` predates the

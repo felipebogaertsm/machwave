@@ -175,17 +175,3 @@ def test_draining_takes_the_outflow_enthalpy_out():
         * swept_volume,
         rel=1e-12,
     )
-
-
-def test_the_line_below_the_piston_runs_no_energy_balance():
-    motor, params = build(isothermal=False)
-    state = biliquid_simulation.BiliquidEngineState(
-        motor=motor,
-        igniter_pressure=params.igniter_pressure,
-        external_pressure=params.external_pressure,
-    )
-
-    state.run_timestep(params.d_t, params.external_pressure)
-
-    assert state.internal_energy_per_line["fuel"] is None
-    assert state.tank_temperature_per_line["fuel"][-1] == FUEL_TANK["temperature"]

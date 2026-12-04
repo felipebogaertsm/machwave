@@ -12,6 +12,9 @@ import machwave.core.conversions as conversions
 # CEA gives each species its heat of formation at this temperature
 CEA_REFERENCE_TEMPERATURE = 298.15  # [K]
 
+# low enough for the real-gas enthalpy to match the ideal gas
+_IDEAL_GAS_REFERENCE_PRESSURE = 1.0  # [Pa]
+
 
 class ComponentRole(enum.StrEnum):
     """Role of a chemical component in the propellant formulation."""
@@ -42,6 +45,72 @@ class PropellantComponent:
     chemical_formula: dict[str, int]
     enthalpy: float
     initial_temperature: float = CEA_REFERENCE_TEMPERATURE
+
+    @classmethod
+    def from_saturated_liquid(
+        cls,
+        *,
+        name: str,
+        role: ComponentRole,
+        chemical_formula: dict[str, int],
+        fluid_name: str,
+        gas_heat_of_formation: float,
+        initial_temperature: float,
+    ) -> "PropellantComponent":
+        """
+        Build a component as saturated liquid at its tank temperature.
+
+        The enthalpy and density come from CoolProp at `initial_temperature`. They
+        do not follow a tank that cools during the burn.
+
+        Args:
+            name: Component name.
+            role: Component role (oxidizer, fuel, additive).
+            chemical_formula: Element symbols to atom counts.
+            fluid_name: CoolProp fluid name (i.e., "NitrousOxide").
+            gas_heat_of_formation: Heat of formation of the gas in the CEA thermo
+                library [J/mol].
+            initial_temperature: Liquid temperature in the tank at loading [K].
+
+        Returns:
+            Component at the saturated liquid state.
+
+        Raises:
+            ValueError: If `initial_temperature` is not between the triple point
+                and the critical point of the fluid.
+            MissingOptionalDependencyError: If the `liquid` extra is not installed.
+
+        References:
+            Gordon, S., & McBride, B. J. (1994). Computer Program for Calculation
+            of Complex Chemical Equilibrium Compositions and Applications
+            (NASA RP-1311), Eq. 4.2.
+        """
+        import machwave.services.coolprop as coolprop_service
+
+        fluid = coolprop_service.CoolPropService(fluid_name)
+        triple_point_temperature = fluid.get_triple_point_temperature()
+        critical_temperature = fluid.get_critical_temperature()
+        if not (triple_point_temperature <= initial_temperature < critical_temperature):
+            raise ValueError(
+                f"{fluid_name} saturated-liquid temperature must be between "
+                f"{triple_point_temperature:.2f} K and {critical_temperature:.2f} K, "
+                f"got {initial_temperature} K"
+            )
+
+        ideal_gas_reference_enthalpy = fluid.get_enthalpy_at_temperature_pressure(
+            CEA_REFERENCE_TEMPERATURE, _IDEAL_GAS_REFERENCE_PRESSURE
+        )
+        liquid_enthalpy = fluid.get_saturated_liquid_enthalpy(initial_temperature)
+
+        return cls(
+            name=name,
+            role=role,
+            density=fluid.get_saturated_liquid_density(initial_temperature),
+            chemical_formula=chemical_formula,
+            enthalpy=gas_heat_of_formation
+            + fluid.get_molar_mass() * (liquid_enthalpy - ideal_gas_reference_enthalpy),
+            initial_temperature=initial_temperature,
+        )
 
     def to_cea_dict(self, *, weight_percent: float) -> dict:
         """

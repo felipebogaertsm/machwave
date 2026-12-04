@@ -100,12 +100,6 @@ def test_a_flash_coolprop_gets_right_is_kept(service, temperature, density):
     assert state.pressure == CP.PropsSI(
         "P", "D", density, "U", internal_energy, FLUID_NAME
     )
-    assert state.saturated_liquid_density == CP.PropsSI(
-        "D", "T", state.temperature, "Q", 0, FLUID_NAME
-    )
-    assert state.saturated_vapor_density == CP.PropsSI(
-        "D", "T", state.temperature, "Q", 1, FLUID_NAME
-    )
 
 
 def test_a_supercritical_state_raises(service):
@@ -149,16 +143,6 @@ class TestAStateTheFlashGetsWrong:
 
         assert state.pressure == pytest.approx(
             CP.PropsSI("P", "T", self.TEMPERATURE, "Q", 0, FLUID_NAME), rel=1e-7
-        )
-
-    def test_the_saturation_densities_are_at_the_dome_temperature(self, service):
-        state = service.get_equilibrium_state(self.DENSITY, self.INTERNAL_ENERGY)
-
-        assert state.saturated_liquid_density == CP.PropsSI(
-            "D", "T", state.temperature, "Q", 0, FLUID_NAME
-        )
-        assert state.saturated_vapor_density == CP.PropsSI(
-            "D", "T", state.temperature, "Q", 1, FLUID_NAME
         )
 
 

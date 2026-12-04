@@ -7,7 +7,6 @@ import machwave.models.feed_systems.tank as tank
 import machwave.models.motors as motors_models
 import machwave.models.nozzle_losses as nozzle_losses
 import machwave.models.propellants as propellants
-import machwave.models.propellants.formulations.saturated_liquids as saturated_liquids
 import machwave.models.thrust_chamber as thrust_chamber_models
 import machwave.services.plots.internal_ballistics as internal_ballistics_plots
 import machwave.simulation as simulation_module
@@ -15,13 +14,22 @@ import machwave.simulation as simulation_module
 FUEL_NAME = "Ethanol"
 OXIDIZER_NAME = "N2O"
 OXIDIZER_TANK_TEMPERATURE = 300.0  # [K]
+# CEA thermo library value for gaseous nitrous oxide
+OXIDIZER_GAS_HEAT_OF_FORMATION = 81600.0  # [J/mol]
 FUEL_TANK_TEMPERATURE = 298.15  # [K]
 # liquid ethanol at 298.15 K, as in RocketCEA's built-in "Ethanol" card
 FUEL_ENTHALPY = -277692.1  # [J/mol]
 
 
 def main():
-    oxidizer = saturated_liquids.build_nitrous_oxide(OXIDIZER_TANK_TEMPERATURE)
+    oxidizer = propellants.PropellantComponent.from_saturated_liquid(
+        name="N2O(L)",
+        role=propellants.ComponentRole.OXIDIZER,
+        chemical_formula={"N": 2, "O": 1},
+        fluid_name="NitrousOxide",
+        gas_heat_of_formation=OXIDIZER_GAS_HEAT_OF_FORMATION,
+        initial_temperature=OXIDIZER_TANK_TEMPERATURE,
+    )
     fuel = propellants.PropellantComponent(
         name=FUEL_NAME,
         role=propellants.ComponentRole.FUEL,
@@ -37,7 +45,6 @@ def main():
         oxidizer_to_fuel_ratio=1.9495,
     )
 
-    # liquid-full below the piston, so it holds its loading temperature
     fuel_tank = tank.Tank(
         FUEL_NAME.upper(),
         volume=2.0e-3,
