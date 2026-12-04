@@ -167,7 +167,6 @@ where:
 - $u_l$, $u_v$ are the saturated liquid and vapor specific internal energies at the temperature [J/kg]
 
 At a fixed density the mixture internal energy rises with the temperature, so one temperature satisfies both.
-A state no saturated mixture reaches raises an error.
 
 ## Propellant Count
 
