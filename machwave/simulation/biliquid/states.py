@@ -348,7 +348,7 @@ class BiliquidEngineState(simulation_states.MotorState):
             fluid_masses=fluid_masses,
             inlet_states=inlet_states,
             mass_flows=mass_flows,
-            d_t=d_t,
+            time_step=d_t,
         )
         if vapor_inlet_states:
             inlet_states = {**inlet_states, **vapor_inlet_states}
@@ -470,23 +470,21 @@ class BiliquidEngineState(simulation_states.MotorState):
         fluid_masses: Mapping[str, float],
         inlet_states: Mapping[str, fluid_state_models.FluidState],
         mass_flows: Mapping[str, float],
-        d_t: float,
+        time_step: float,
     ) -> dict[str, fluid_state_models.FluidState]:
         """
         Feedline head states of the lines whose liquid runs out within the step.
 
-        A line draws liquid only while its tank holds the liquid for the whole
-        step. Once the draw at the liquid state exceeds the liquid left, while
-        vapor remains to be drawn, the line takes the tank vapor for the step. A
-        tank whose vapor condenses as it expands holds a little liquid again
-        after every step, so this check runs on every step.
+        Such a line takes the tank vapor for the step. The check runs on every
+        step, because a tank whose vapor condenses as it expands holds a little
+        liquid again after each one.
 
         Args:
             fluid_masses: Fluid mass of every line at the start of the step [kg].
             inlet_states: Feedline head states at the liquid outlet, keyed by
                 line name.
             mass_flows: Line flows from those head states [kg/s].
-            d_t: Time increment [s].
+            time_step: Time increment [s].
 
         Returns:
             Head state at the tank vapor density of each line that switches to
@@ -495,7 +493,7 @@ class BiliquidEngineState(simulation_states.MotorState):
         volumes = self.motor.feed_system.get_tank_volumes(fluid_masses)
         vapor_inlet_states = {}
         for name, line in self.lines.items():
-            mass_drawn = mass_flows[name] * d_t
+            mass_drawn = mass_flows[name] * time_step
             if mass_drawn >= fluid_masses[name]:
                 continue
             internal_energy = self.internal_energy_per_line[name]
