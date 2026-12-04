@@ -7,8 +7,8 @@ import math
 import pytest
 
 import machwave.models.feed_systems as feed_systems_models
+import machwave.models.feed_systems.base as feed_system_base
 import machwave.models.thrust_chamber.injector as injector_models
-import machwave.simulation.biliquid.states as biliquid_states
 from tests.factories import (
     FluidStateFactory,
     InjectorElementFactory,
@@ -25,19 +25,16 @@ ETHANOL_HEAD = FluidStateFactory.build(
 
 
 def solve(line, element, head_state=None, chamber_pressure=CHAMBER_PRESSURE):
-    return biliquid_states.get_injector_mass_flows(
+    feed_system = feed_systems_models.SingleLinePressureFedFeedSystem(line)
+    return feed_system.get_line_mass_flows(
         chamber_pressure,
         injector=injector_models.Injector(elements={line.name: element}),
-        lines={line.name: line},
         head_states={line.name: head_state or ETHANOL_HEAD},
-        line_masses={line.name: math.inf},
-        is_feeding=True,
-        time_step=1.0,
     )[line.name]
 
 
 def get_solve_tolerance(element, head_state, chamber_pressure=CHAMBER_PRESSURE):
-    return biliquid_states.LINE_FLOW_RELATIVE_TOLERANCE * element.get_mass_flow(
+    return feed_system_base.LINE_FLOW_RELATIVE_TOLERANCE * element.get_mass_flow(
         inlet=head_state, chamber_pressure=chamber_pressure
     )
 
@@ -152,7 +149,7 @@ class TestHomogeneousEquilibrium:
             element.get_mass_flow(
                 inlet=injector_inlet, chamber_pressure=CHAMBER_PRESSURE
             ),
-            rel=biliquid_states.LINE_FLOW_RELATIVE_TOLERANCE,
+            rel=feed_system_base.LINE_FLOW_RELATIVE_TOLERANCE,
         )
 
     def test_a_saturated_inlet_passes_the_lossless_flow(self):
@@ -178,44 +175,16 @@ class TestHomogeneousEquilibrium:
         )
 
 
-class TestRemainingMassCap:
-    def test_no_line_delivers_more_than_it_holds_over_the_step(self):
-        element = InjectorElementFactory.build()
-        line = PropellantLineFactory.build(
-            name="fuel",
-            resistance=feed_systems_models.QuadraticLoss(
-                loss_coefficient=5.0, flow_area=3.0e-5
+def test_rejects_an_element_with_no_line_in_the_system():
+    feed_system = feed_systems_models.SingleLinePressureFedFeedSystem(
+        PropellantLineFactory.build(name="oxidizer")
+    )
+
+    with pytest.raises(ValueError, match="no line"):
+        feed_system.get_line_mass_flows(
+            CHAMBER_PRESSURE,
+            injector=injector_models.Injector(
+                elements={"fuel": InjectorElementFactory.build()}
             ),
-        )
-        injector = injector_models.Injector(elements={"fuel": element})
-
-        flows = biliquid_states.get_injector_mass_flows(
-            CHAMBER_PRESSURE,
-            injector=injector,
-            lines={"fuel": line},
-            head_states={
-                "fuel": FluidStateFactory.build(
-                    fluid_name="Ethanol", pressure=HEAD_PRESSURE, density=DENSITY
-                )
-            },
-            line_masses={"fuel": 1e-6},
-            is_feeding=True,
-            time_step=1e-4,
-        )
-
-        assert flows["fuel"] == pytest.approx(1e-2)
-
-
-def test_rejects_an_element_with_no_propellant_line():
-    element = InjectorElementFactory.build()
-
-    with pytest.raises(ValueError, match="no propellant line"):
-        biliquid_states.get_injector_mass_flows(
-            CHAMBER_PRESSURE,
-            injector=injector_models.Injector(elements={"fuel": element}),
-            lines={},
             head_states={"fuel": ETHANOL_HEAD},
-            line_masses={"fuel": math.inf},
-            is_feeding=True,
-            time_step=1.0,
         )

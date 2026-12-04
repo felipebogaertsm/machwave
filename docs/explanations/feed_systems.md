@@ -216,7 +216,8 @@ Self-pressurization, blowdown and the energy balance are handled by [`Tank.get_p
 The orifice is an [`InjectorElement`][machwave.models.thrust_chamber.injector.InjectorElement], and an [`Injector`][machwave.models.thrust_chamber.injector.Injector] holds one element per line name.
 [`get_mass_flows`][machwave.models.thrust_chamber.injector.Injector.get_mass_flows] returns the flow of every line at a given chamber pressure.
 
-The coupling with the chamber, including the solve of each line flow with its line loss, happens in [`BiliquidEngineState.run_timestep`][machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep].
+[`get_line_mass_flows`][machwave.models.feed_systems.base.FeedSystem.get_line_mass_flows] solves the flow of each line with its line loss.
+The coupling with the chamber happens in [`BiliquidEngineState.run_timestep`][machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep].
 
 # References
 

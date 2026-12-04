@@ -1,9 +1,75 @@
+import dataclasses
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
+from typing import cast
+
+import scipy.optimize
 
 import machwave.common.fluid_state as fluid_state_models
 import machwave.models.feed_systems.lines as line_models
 import machwave.models.propellants.components as propellant_components
+import machwave.models.thrust_chamber.injector as injector_models
+
+# relative to the lossless flow, far below the accuracy of any orifice model
+LINE_FLOW_RELATIVE_TOLERANCE = 1e-8
+
+
+def _get_line_mass_flow(
+    chamber_pressure: float,
+    *,
+    element: injector_models.InjectorElement,
+    resistance: line_models.LineResistance,
+    head_state: fluid_state_models.FluidState,
+    lossless_flow: float,
+) -> float:
+    """
+    Flow a line delivers through its injector element [kg/s].
+
+    The element sees the head pressure less the line loss at the same flow. An
+    element that passes no less at the lower inlet pressure keeps the lossless flow.
+
+    Args:
+        chamber_pressure: Chamber pressure [Pa].
+        element: Injector element the line flows through.
+        resistance: Hydraulic resistance of the line.
+        head_state: Propellant state at the head of the line, with no
+            line loss taken.
+        lossless_flow: Flow the element passes from the head state [kg/s].
+
+    Returns:
+        Mass flow rate of the line [kg/s]. The lossless flow itself when it is not
+        positive.
+    """
+    if lossless_flow <= 0.0:
+        return lossless_flow
+
+    def get_element_flow(pressure_drop: float) -> float:
+        inlet = dataclasses.replace(
+            head_state, pressure=head_state.pressure - pressure_drop
+        )
+        return element.get_mass_flow(inlet=inlet, chamber_pressure=chamber_pressure)
+
+    if not resistance.depends_on_flow:
+        fixed_drop = resistance.get_pressure_drop(0.0, head_state.density)
+        return lossless_flow if fixed_drop == 0.0 else get_element_flow(fixed_drop)
+
+    def get_flow_residual(mass_flow: float) -> float:
+        return mass_flow - get_element_flow(
+            resistance.get_pressure_drop(mass_flow, head_state.density)
+        )
+
+    if get_flow_residual(lossless_flow) <= 0.0:
+        return lossless_flow
+
+    return cast(
+        float,
+        scipy.optimize.brentq(
+            get_flow_residual,
+            0.0,
+            lossless_flow,
+            xtol=LINE_FLOW_RELATIVE_TOLERANCE * lossless_flow,
+        ),
+    )
 
 
 class FeedSystem(ABC):
@@ -87,6 +153,72 @@ class FeedSystem(ABC):
                 ),
             )
         return head_states
+
+    def get_line_mass_flows(
+        self,
+        chamber_pressure: float,
+        *,
+        injector: injector_models.Injector,
+        head_states: Mapping[str, fluid_state_models.FluidState],
+    ) -> dict[str, float]:
+        """
+        Return the flow every line delivers through its injector element [kg/s].
+
+        Each line is solved with its own line loss. A cycle whose head pressure
+        changes with the flow, such as a pump, overrides this.
+
+        Args:
+            chamber_pressure: Chamber pressure [Pa].
+            injector: Injector, with one element per line.
+            head_states: Propellant state at the head of every line, keyed by
+                line name.
+
+        Returns:
+            Mass flow rate of every line [kg/s], keyed by line name.
+
+        Raises:
+            ValueError: If any element of the injector has no line in the system
+                or no head state.
+        """
+        missing_lines = [name for name in injector.elements if name not in self.lines]
+        if missing_lines:
+            raise ValueError(f"the feed system has no line for {missing_lines}")
+
+        lossless_flows = injector.get_mass_flows(
+            inlet_states=head_states, chamber_pressure=chamber_pressure
+        )
+        return {
+            name: _get_line_mass_flow(
+                chamber_pressure,
+                element=injector.elements[name],
+                resistance=self.lines[name].resistance,
+                head_state=head_states[name],
+                lossless_flow=flow,
+            )
+            for name, flow in lossless_flows.items()
+        }
+
+    def get_zero_flow_inlet_pressures(
+        self, head_states: Mapping[str, fluid_state_models.FluidState]
+    ) -> dict[str, float]:
+        """
+        Return the injector inlet pressure of every line as its flow goes to zero.
+
+        A line whose zero-flow inlet pressure is at or below the chamber pressure
+        cannot feed.
+
+        Args:
+            head_states: Propellant state at the head of every line, keyed by
+                line name.
+
+        Returns:
+            Head pressure less the line loss at zero flow [Pa], keyed by line name.
+        """
+        return {
+            name: head.pressure
+            - self.lines[name].resistance.get_pressure_drop(0.0, head.density)
+            for name, head in head_states.items()
+        }
 
     @abstractmethod
     def get_head_pressures(

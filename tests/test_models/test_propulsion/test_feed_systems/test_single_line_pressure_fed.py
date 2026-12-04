@@ -2,7 +2,6 @@ import pytest
 
 import machwave.models.feed_systems as feed_systems_models
 import machwave.models.propellants as propellants_models
-import machwave.simulation.biliquid.states as biliquid_states
 from machwave.models.feed_systems.lines import LineState
 from tests.factories import (
     InjectorElementFactory,
@@ -100,20 +99,16 @@ class TestSingleLineContract:
         )
 
     def test_one_line_feeds_one_injector_element(self):
-        """The simulation-facing flow helper holds below two lines."""
+        """The line flow solve holds below two lines."""
         feed_system = SingleLinePressureFedFeedSystemFactory.build()
         injector = InjectorFactory.build(
             elements={"oxidizer": InjectorElementFactory.build()}
         )
 
-        flows = biliquid_states.get_injector_mass_flows(
+        flows = feed_system.get_line_mass_flows(
             20e5,
             injector=injector,
-            lines=feed_system.lines,
             head_states=feed_system.get_head_states(line_states(feed_system)),
-            line_masses={"oxidizer": feed_system.line.tank.initial_fluid_mass},
-            is_feeding=True,
-            time_step=1e-4,
         )
 
         assert list(flows) == ["oxidizer"]
@@ -129,14 +124,10 @@ class TestSingleLineContract:
         )
 
         flows = [
-            biliquid_states.get_injector_mass_flows(
+            feed_system.get_line_mass_flows(
                 20e5,
                 injector=injector,
-                lines=feed_system.lines,
                 head_states=feed_system.get_head_states(line_states(feed_system)),
-                line_masses={"oxidizer": feed_system.line.tank.initial_fluid_mass},
-                is_feeding=True,
-                time_step=1e-4,
             )["oxidizer"]
             for feed_system in (with_line, lossless)
         ]

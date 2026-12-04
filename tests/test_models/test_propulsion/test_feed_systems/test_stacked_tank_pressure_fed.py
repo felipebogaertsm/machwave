@@ -3,10 +3,10 @@ import dataclasses
 import pytest
 
 import machwave.models.feed_systems as feed_systems_models
+import machwave.models.feed_systems.base as feed_system_base
 import machwave.models.feed_systems.lines as line_models
 import machwave.models.feed_systems.tank as tank_models
 import machwave.models.propellants as propellants_models
-import machwave.simulation.biliquid.states as biliquid_states
 from tests.factories import (
     InjectorElementFactory,
     InjectorFactory,
@@ -165,14 +165,10 @@ class TestInjectorSeesTheLineLoss:
             }
         )
         head_states = feed_system.get_head_states(line_states(feed_system))
-        flows = biliquid_states.get_injector_mass_flows(
+        flows = feed_system.get_line_mass_flows(
             TestInjectorSeesTheLineLoss.CHAMBER_PRESSURE,
             injector=injector,
-            lines=feed_system.lines,
             head_states=head_states,
-            line_masses={name: 10.0 for name in feed_system.lines},
-            is_feeding=True,
-            time_step=1e-4,
         )
         return injector, head_states, flows
 
@@ -202,7 +198,7 @@ class TestInjectorSeesTheLineLoss:
                 element.get_mass_flow(
                     inlet=injector_inlet, chamber_pressure=self.CHAMBER_PRESSURE
                 ),
-                abs=2.0 * biliquid_states.LINE_FLOW_RELATIVE_TOLERANCE * lossless_flow,
+                abs=2.0 * feed_system_base.LINE_FLOW_RELATIVE_TOLERANCE * lossless_flow,
             )
 
     def test_one_line_resistance_leaves_the_other_line_alone(self):
