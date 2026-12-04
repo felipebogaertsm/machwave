@@ -54,9 +54,8 @@ class FeedSystem(ABC):
         Return the state at the head of every feedline.
 
         Each state is the tank fluid at the tank temperature and density, at the
-        pressure the cycle delivers to the feedline. The feedline loss is not taken
-        here. A cycle that heats or works on a propellant on the way, such as a
-        regenerative jacket or a pump, overrides this.
+        pressure the cycle delivers to the feedline. A cycle that heats or works on a
+        propellant on the way, such as a regenerative jacket or a pump, overrides this.
 
         Args:
             line_states: Fluid mass and internal energy of every line, keyed by

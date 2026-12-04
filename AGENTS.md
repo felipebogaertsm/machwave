@@ -21,6 +21,8 @@ biliquid engines, built on internal ballistics.
 - **`docs/`, `mkdocs.yml`, or a change to public API or behaviour:** read
   `docs/ai/documentation.md`.
 - **An issue or pull request description:** read `docs/ai/issues-and-pull-requests.md`.
+- **Any text a person reads** (docstring, issue, pull request, docs page): read
+  `docs/ai/writing.md`.
 - **This file or anything in `docs/ai/`:** read `docs/ai/README.md`.
 
 ## Key commands
@@ -62,9 +64,8 @@ workflow file.
 - Workflow:
   - Branch per issue: `{issue_number}-short-summary`. Independent bugs get separate
     issues, branches and pull requests.
-  - Commit subjects state the behaviour change. Bodies explain the mechanism and the
-    measured symptom. Stage files by explicit path.
+  - Commit subjects state the behaviour change. Bodies are two lines at most: the cause
+    and the measured result. Stage files by explicit path.
   - Issues and pull requests follow the forms in `.github/ISSUE_TEMPLATE/` and
-    `.github/PULL_REQUEST_TEMPLATE.md`, filled as `docs/ai/issues-and-pull-requests.md`
-    describes.
+    `.github/PULL_REQUEST_TEMPLATE.md`. Each form says what goes in its sections.
   - No tool or assistant attribution in commits, pull requests or issues.
