@@ -70,3 +70,8 @@ class RocketPySolidMotorAdapter(
         }
 
         return solid_motor_attrs
+
+    @property
+    def propellant_initial_mass(self) -> float:
+        """Return the initial propellant mass [kg]."""
+        return self.simulation_result.initial_propellant_mass
