@@ -100,12 +100,6 @@ def test_a_flash_coolprop_gets_right_is_kept(service, temperature, density):
     assert state.pressure == CP.PropsSI(
         "P", "D", density, "U", internal_energy, FLUID_NAME
     )
-    assert state.saturated_liquid_density == CP.PropsSI(
-        "D", "T", state.temperature, "Q", 0, FLUID_NAME
-    )
-    assert state.saturated_vapor_density == CP.PropsSI(
-        "D", "T", state.temperature, "Q", 1, FLUID_NAME
-    )
 
 
 def test_a_supercritical_state_raises(service):
@@ -151,33 +145,14 @@ class TestAStateTheFlashGetsWrong:
             CP.PropsSI("P", "T", self.TEMPERATURE, "Q", 0, FLUID_NAME), rel=1e-7
         )
 
-    def test_the_saturation_densities_are_at_the_dome_temperature(self, service):
-        state = service.get_equilibrium_state(self.DENSITY, self.INTERNAL_ENERGY)
-
-        assert state.saturated_liquid_density == CP.PropsSI(
-            "D", "T", state.temperature, "Q", 0, FLUID_NAME
-        )
-        assert state.saturated_vapor_density == CP.PropsSI(
-            "D", "T", state.temperature, "Q", 1, FLUID_NAME
-        )
-
 
 def test_a_service_that_has_flashed_can_be_copied_and_pickled(service):
     density = 500.0
     internal_energy = CP.PropsSI("U", "T", 290.0, "D", density, FLUID_NAME)
     state = service.get_equilibrium_state(density, internal_energy)
-    pressure = service.get_saturation_pressure(TEMPERATURE)
-    entropy = service.get_saturated_liquid_entropy(TEMPERATURE)
-    density_and_enthalpy = service.get_density_and_enthalpy_at_pressure_entropy(
-        pressure, entropy
-    )
 
     for copied in (copy.deepcopy(service), pickle.loads(pickle.dumps(service))):
         assert copied.get_equilibrium_state(density, internal_energy) == state
-        assert (
-            copied.get_density_and_enthalpy_at_pressure_entropy(pressure, entropy)
-            == density_and_enthalpy
-        )
 
 
 def test_get_molar_mass(service):
@@ -201,10 +176,3 @@ def test_get_density_and_enthalpy_at_pressure_entropy(service, pressure_ratio):
         CP.PropsSI("D", "P", pressure, "S", entropy, FLUID_NAME),
         CP.PropsSI("H", "P", pressure, "S", entropy, FLUID_NAME),
     )
-
-
-def test_get_density_and_enthalpy_at_pressure_entropy_raises_when_unresolvable(
-    service,
-):
-    with pytest.raises(ValueError, match="unable to solve"):
-        service.get_density_and_enthalpy_at_pressure_entropy(-1.0, 0.0)

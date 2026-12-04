@@ -20,10 +20,9 @@ def get_homogeneous_equilibrium_mass_flux(
     """
     Get the mass flux through an orifice via the homogeneous-equilibrium model.
 
-    Takes the maximum isentropic mass flux over a grid of pressures from downstream
-    to upstream. This is the choked mass flux when the orifice is critical, otherwise
-    the value at the downstream pressure. The maximum is found by bisection. Where
-    CoolProp cannot resolve a state, every grid point is evaluated instead.
+    Bisects the pressure grid from downstream to upstream to find the maximum mass
+    flux. Returns the choked mass flux when the orifice is critical, otherwise the
+    value at the downstream pressure.
 
     A saturated inlet expands from the saturated liquid whatever its pressure, so its
     grid runs up to the saturation pressure. An inlet below the pressure of the
