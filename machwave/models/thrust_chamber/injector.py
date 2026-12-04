@@ -15,19 +15,13 @@ class InjectorElement:
 
     An element is a pure function of its own inlet: everything upstream of the
     face is the feed system's to account for. It flows by Dyer's non-homogeneous
-    non-equilibrium model, `machwave.core.two_phase_flow.get_dyer_mass_flux`:
-    the incompressible orifice flow where nothing flashes, blended with the
-    homogeneous equilibrium flow where the liquid is near saturation, as
-    self-pressurized nitrous oxide is.
+    non-equilibrium model, `machwave.core.two_phase_flow.get_dyer_mass_flux`.
 
     Attributes:
         discharge_coefficient: Discharge coefficient (dimensionless).
         area: Effective flow area [m^2].
         non_equilibrium_factor: Multiplier on Dyer's non-equilibrium parameter
-            kappa (dimensionless). A calibration knob next to the discharge
-            coefficient: below 1.0 weights the equilibrium flow, as a long orifice
-            does; above 1.0 the incompressible flow; infinite is the incompressible
-            flow alone.
+            kappa (dimensionless). Infinite gives the incompressible flow alone.
     """
 
     discharge_coefficient: float
