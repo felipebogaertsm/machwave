@@ -24,7 +24,7 @@ import machwave.simulation.states as simulation_states
 LINE_FLOW_RELATIVE_TOLERANCE = 1e-8
 
 
-def get_line_mass_flow(
+def _get_line_mass_flow(
     chamber_pressure: float,
     *,
     element: injector_models.InjectorElement,
@@ -120,7 +120,7 @@ def get_injector_mass_flows(
         name: (
             flow
             if (resistance := lines[name].resistance) is None
-            else get_line_mass_flow(
+            else _get_line_mass_flow(
                 chamber_pressure,
                 element=injector.elements[name],
                 resistance=resistance,

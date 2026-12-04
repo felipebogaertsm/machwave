@@ -199,19 +199,14 @@ def build_finocyl_motor() -> tuple[
     return motor, params
 
 
-def build_1kn_biliquid_engine(
-    *, isothermal_oxidizer_tank: bool = True
-) -> tuple[
+def build_1kn_biliquid_engine() -> tuple[
     motors_models.BiliquidEngine, machwave_simulation.InternalBallisticsSimulationParams
 ]:
     """
     1 kN-class N2O / Ethanol biliquid engine (HalfCat Sphinx-like).
 
-    Args:
-        isothermal_oxidizer_tank: Whether the oxidizer tank holds its loading
-            temperature instead of running an energy balance. The fuel tank
-            below the piston always does. The energy balance makes a full burn
-            about four times slower, so tests opt in to it.
+    Both tanks are isothermal. The energy balance makes a full burn about four times
+    slower.
     """
     oxidizer = OxidizerComponentFactory.build(initial_temperature=300.0)
     fuel = FuelComponentFactory.build()
@@ -226,7 +221,7 @@ def build_1kn_biliquid_engine(
             volume=3.80e-3,
             temperature=oxidizer.initial_temperature,
             initial_fluid_mass=2.78,
-            isothermal=isothermal_oxidizer_tank,
+            isothermal=True,
         ),
         fuel_tank=TankFactory.build(
             fluid_name="ETHANOL",
