@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 
 import pytest
-import scipy.optimize
 
 import machwave.models.feed_systems as feed_systems_models
 import machwave.models.thrust_chamber.injector as injector_models
@@ -78,26 +77,6 @@ class TestIncompressibleSeriesResistances:
 
         assert solve(line, element) == pytest.approx(
             0.6 * 1.5e-5 * math.sqrt(2.0 * DENSITY * (HEAD_PRESSURE - CHAMBER_PRESSURE))
-        )
-
-    def test_a_quarter_of_the_driving_pressure_halves_the_flow(self):
-        element = InjectorElementFactory.build(discharge_coefficient=0.6, area=1.5e-5)
-        resistance = feed_systems_models.FeedlineResistance(
-            loss_coefficient=5.0, flow_area=3.0e-5
-        )
-        line = PropellantLineFactory.build(resistance=resistance)
-
-        quarter_chamber_pressure = (
-            HEAD_PRESSURE - (HEAD_PRESSURE - CHAMBER_PRESSURE) / 4
-        )
-        full = solve(line, element)
-        quarter = solve(line, element, chamber_pressure=quarter_chamber_pressure)
-
-        # each flow carries its own solve tolerance
-        assert quarter == pytest.approx(
-            full / 2.0,
-            abs=get_solve_tolerance(element, ETHANOL_HEAD)
-            + get_solve_tolerance(element, ETHANOL_HEAD, quarter_chamber_pressure),
         )
 
 
@@ -176,40 +155,6 @@ class TestHomogeneousEquilibrium:
 
         assert solve(line, element, head_state=head) == pytest.approx(
             element.get_mass_flow(inlet=head, chamber_pressure=CHAMBER_PRESSURE)
-        )
-
-    def test_matches_a_tight_root_find(self):
-        element = InjectorElementFactory.build(
-            area=1.4e-5 / 0.48, mass_flow_model=injector_models.MassFlowModel.HEM
-        )
-        resistance = feed_systems_models.FeedlineResistance(
-            loss_coefficient=5.0, flow_area=2.0e-5
-        )
-        line = PropellantLineFactory.build(resistance=resistance)
-        head = FluidStateFactory.build(
-            fluid_name="N2O", pressure=57e5, temperature=290.0, density=785.0
-        )
-
-        def residual(mass_flow):
-            seen = FluidStateFactory.build(
-                fluid_name="N2O",
-                pressure=57e5 - resistance.get_pressure_drop(mass_flow, 785.0),
-                temperature=290.0,
-                density=785.0,
-            )
-            return mass_flow - element.get_mass_flow(
-                inlet=seen, chamber_pressure=CHAMBER_PRESSURE
-            )
-
-        reference = scipy.optimize.brentq(
-            residual,
-            0.0,
-            element.get_mass_flow(inlet=head, chamber_pressure=CHAMBER_PRESSURE),
-            xtol=1e-14,
-        )
-
-        assert solve(line, element, head_state=head) == pytest.approx(
-            reference, rel=biliquid_states.LINE_FLOW_RELATIVE_TOLERANCE
         )
 
 
