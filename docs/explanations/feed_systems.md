@@ -11,7 +11,7 @@ A propellant line has four attributes:
 1. **Name**: identifies the line across the whole simulation.
 2. **Role**: the part the propellant plays in the mixture (oxidizer, fuel or additive).
 3. **Tank**: the tank the line drains from.
-4. **Resistance**: the hydraulic resistance of the line from the tank to the injector, or none.
+4. **Resistance**: the hydraulic resistance of the line from the tank to the injector.
 
 The feed system holds its lines keyed by name and works on all of them at once: it receives the state of every line and returns a result for every line.
 A cycle is defined by how it pressurizes its lines, whatever their number.
@@ -208,7 +208,8 @@ A line is a [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine
 The state each line contributes per timestep is a [`LineState`][machwave.models.feed_systems.lines.LineState], and the state at the injector face is a [`FluidState`][machwave.common.fluid_state.FluidState].
 
 Every cycle derives from [`FeedSystem`][machwave.models.feed_systems.base.FeedSystem].
-[`get_head_states`][machwave.models.feed_systems.base.FeedSystem.get_head_states] solves every line in one call; a concrete cycle implements only [`get_head_pressures`][machwave.models.feed_systems.base.FeedSystem.get_head_pressures], and the base class builds the fluid states from the tanks.
+[`get_head_states`][machwave.models.feed_systems.base.FeedSystem.get_head_states] solves every line in one call.
+A concrete cycle implements only [`get_head_pressures`][machwave.models.feed_systems.base.FeedSystem.get_head_pressures], and the base class builds the fluid states from the tanks.
 The two cycles are [`StackedTankPressureFedFeedSystem`][machwave.models.feed_systems.cycles.StackedTankPressureFedFeedSystem] and [`SingleLinePressureFedFeedSystem`][machwave.models.feed_systems.cycles.SingleLinePressureFedFeedSystem].
 Self-pressurization, blowdown and the energy balance are handled by [`Tank.get_pressure`][machwave.models.feed_systems.tank.Tank.get_pressure].
 

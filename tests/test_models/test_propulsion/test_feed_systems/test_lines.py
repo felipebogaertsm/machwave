@@ -142,3 +142,15 @@ def test_a_line_loses_nothing_by_default():
 def test_the_resistance_base_cannot_be_built():
     with pytest.raises(TypeError):
         line_models.LineResistance()  # type: ignore[abstract]
+
+
+def test_only_the_fixed_drop_is_independent_of_the_flow():
+    class LinearLoss(line_models.LineResistance):
+        def get_pressure_drop(self, mass_flow: float, density: float) -> float:
+            return 1e5 * mass_flow
+
+    assert not line_models.FixedPressureDrop(pressure_drop=2e5).depends_on_flow
+    assert line_models.QuadraticLoss(
+        loss_coefficient=4.0, flow_area=1e-4
+    ).depends_on_flow
+    assert LinearLoss().depends_on_flow

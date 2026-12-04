@@ -62,15 +62,9 @@ def _get_line_mass_flow(
         )
         return element.get_mass_flow(inlet=inlet, chamber_pressure=chamber_pressure)
 
-    drop_without_flow = resistance.get_pressure_drop(0.0, head_state.density)
-    if drop_without_flow == resistance.get_pressure_drop(
-        lossless_flow, head_state.density
-    ):
-        return (
-            lossless_flow
-            if drop_without_flow == 0.0
-            else get_element_flow(drop_without_flow)
-        )
+    if not resistance.depends_on_flow:
+        fixed_drop = resistance.get_pressure_drop(0.0, head_state.density)
+        return lossless_flow if fixed_drop == 0.0 else get_element_flow(fixed_drop)
 
     def get_flow_residual(mass_flow: float) -> float:
         return mass_flow - get_element_flow(
@@ -290,12 +284,12 @@ class BiliquidEngineState(simulation_states.MotorState):
             }
         )
 
-        tank_pressures = {name: head.pressure for name, head in head_states.items()}
+        head_pressures = {name: head.pressure for name, head in head_states.items()}
         tank_temperatures = {
             name: head.temperature for name, head in head_states.items()
         }
         for name in self.lines:
-            self.tank_pressure_per_line[name].append(tank_pressures[name])
+            self.tank_pressure_per_line[name].append(head_pressures[name])
             self.tank_temperature_per_line[name].append(tank_temperatures[name])
 
         is_feeding = (
@@ -363,7 +357,7 @@ class BiliquidEngineState(simulation_states.MotorState):
             fluid_mass_per_line=fluid_masses,
             mass_flow_rate_per_line=mass_flows,
             oxidizer_to_fuel_ratio=oxidizer_to_fuel_ratio,
-            tank_pressure_per_line=tank_pressures,
+            tank_pressure_per_line=head_pressures,
             tank_temperature_per_line=tank_temperatures,
         )
         self._apply_nozzle_losses(

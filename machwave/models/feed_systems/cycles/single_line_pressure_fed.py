@@ -31,9 +31,7 @@ class SingleLinePressureFedFeedSystem(feed_system_base.FeedSystem):
         cls,
         *,
         oxidizer_tank: tank.Tank,
-        line_resistance: line_models.LineResistance = line_models.FixedPressureDrop(
-            pressure_drop=0.0
-        ),
+        line_resistance: line_models.LineResistance = line_models.NO_LINE_LOSS,
     ) -> "SingleLinePressureFedFeedSystem":
         """
         Build the oxidizer-only system a hybrid motor runs on.

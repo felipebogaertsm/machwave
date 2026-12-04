@@ -34,6 +34,11 @@ class LineResistance(abc.ABC):
     flow.
     """
 
+    @property
+    def depends_on_flow(self) -> bool:
+        """Whether the pressure drop changes with the flow. True unless overridden."""
+        return True
+
     @abc.abstractmethod
     def get_pressure_drop(self, mass_flow: float, density: float) -> float:
         """
@@ -79,6 +84,14 @@ class FixedPressureDrop(LineResistance):
             The stated pressure drop [Pa], whatever the flow.
         """
         return self.pressure_drop
+
+    @property
+    def depends_on_flow(self) -> bool:
+        """Always False: the drop is the same at every flow."""
+        return False
+
+
+NO_LINE_LOSS = FixedPressureDrop(pressure_drop=0.0)
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
@@ -184,7 +197,7 @@ class PropellantLine:
     name: str
     role: propellant_components.ComponentRole
     tank: tank_models.Tank
-    resistance: LineResistance = FixedPressureDrop(pressure_drop=0.0)
+    resistance: LineResistance = NO_LINE_LOSS
 
     def __post_init__(self) -> None:
         if not self.name:

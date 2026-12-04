@@ -13,7 +13,10 @@ The cycle reads tank state through the [`PropellantLine`][machwave.models.feed_s
 
 ## `StackedTankPressureFedFeedSystem`
 
-A pressure-fed engine whose propellant tanks are arranged as a single vertical stack separated by a piston. The tank at the top of the stack — `pressurizing_line` — pressurises every propellant: directly for its own line, and through the piston for every line below it. Pressure loss across the piston is captured by `piston_loss`, and each line loses what its [`LineResistance`][machwave.models.feed_systems.lines.LineResistance] takes at the line flow.
+A pressure-fed engine whose propellant tanks are arranged as a single vertical stack separated by a piston.
+The tank at the top of the stack, `pressurizing_line`, pressurizes every propellant.
+It pressurizes its own line directly and every line below it through the piston.
+The piston loses `piston_loss`, and each line loses what its [`LineResistance`][machwave.models.feed_systems.lines.LineResistance] takes at the line flow.
 
 **Construction**
 
@@ -75,7 +78,10 @@ A line given no loss model takes a zero fixed pressure drop.
 
 ## `SingleLinePressureFedFeedSystem`
 
-One propellant line, pressurized by its own tank: a self-pressurized propellant rides its vapor pressure while liquid remains, then blows down on the real-gas equation of state. What reaches the injector is that pressure less the line loss at the line flow. An empty tank delivers nothing, which stops the flow at the injector element.
+One propellant line, pressurized by its own tank.
+A self-pressurized propellant rides its vapor pressure while liquid remains, then blows down on the real-gas equation of state.
+What reaches the injector is that pressure less the line loss at the line flow.
+An empty tank delivers nothing, which stops the flow at the injector element.
 
 **Construction**
 
