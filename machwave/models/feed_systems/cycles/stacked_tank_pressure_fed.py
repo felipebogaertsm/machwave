@@ -51,7 +51,7 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
 
         self._validate_pressure_losses()
 
-        for name in self.lower_line_names:
+        for name in self._lower_line_names:
             if not self.lines[name].tank.isothermal:
                 raise ValueError(
                     f"line {name!r} is below the piston, which holds it "
@@ -120,7 +120,7 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
             )
 
     @property
-    def lower_line_names(self) -> tuple[str, ...]:
+    def _lower_line_names(self) -> tuple[str, ...]:
         """Names of the lines below the piston, in the order they were given."""
         return tuple(name for name in self.lines if name != self.pressurizing_line)
 
@@ -139,7 +139,7 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
         """
         volumes: dict[str, float] = {}
         swept_volume = 0.0
-        for name in self.lower_line_names:
+        for name in self._lower_line_names:
             lower_tank = self.lines[name].tank
             liquid_density = lower_tank.saturated_liquid_density
             volumes[name] = fluid_masses[name] / liquid_density
@@ -159,8 +159,7 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
         Return the pressure at the head of every feedline [Pa].
 
         The top line gets its tank pressure at the volume the piston has swept to.
-        Every line below the piston takes the piston pressure loss. The feedline
-        resistance is not taken here.
+        Every line below the piston takes the piston pressure loss.
 
         Args:
             line_states: Fluid mass and internal energy of every line, keyed by

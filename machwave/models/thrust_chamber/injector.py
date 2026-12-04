@@ -116,9 +116,6 @@ class InjectorElement:
         """
         Compute the equilibrium flux maximum shared by saturated inlets.
 
-        Every saturated inlet at the given temperature and chamber pressure reuses it
-        through `get_mass_flow`, whatever its pressure.
-
         Args:
             fluid_name: CoolProp fluid name.
             temperature: Inlet temperature [K].
@@ -127,8 +124,7 @@ class InjectorElement:
                 `None`, it is looked up when needed.
 
         Returns:
-            Mass flux [kg/(m^2-s)] and the pressure it occurs at [Pa], from
-            `machwave.core.two_phase_flow.get_saturated_inlet_flux_maximum`.
+            Result of `machwave.core.two_phase_flow.get_saturated_inlet_flux_maximum`.
             `None` if the non-equilibrium factor is infinite, the temperature is at or
             above the critical temperature, or the chamber is at or above the
             saturation pressure.
