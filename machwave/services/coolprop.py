@@ -40,7 +40,7 @@ class EquilibriumState:
 
 
 class CoolPropService:
-    """Thin wrapper around CoolProp bound to a single fluid."""
+    """Thin wrapper around CoolProp `PropsSI` bound to a single fluid."""
 
     def __init__(self, fluid_name: str) -> None:
         """
