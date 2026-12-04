@@ -61,8 +61,6 @@ class SingleLinePressureFedFeedSystem(feed_system_base.FeedSystem):
         """
         Return the tank pressure [Pa], keyed by line name.
 
-        The feedline resistance is not taken here.
-
         Args:
             line_states: Fluid mass and internal energy of the line, keyed by
                 line name.

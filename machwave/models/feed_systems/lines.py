@@ -68,9 +68,6 @@ class FeedlineResistance:
         """
         Build the resistance that drops a stated pressure at a design flow.
 
-        Away from that flow the drop scales with the square of the flow and
-        inversely with the density.
-
         Args:
             pressure_drop: Line pressure drop at the design point [Pa].
             mass_flow: Design mass flow [kg/s].
@@ -107,20 +104,8 @@ class FeedlineResistance:
             density: Density of the fluid in the line [kg/m^3].
 
         Returns:
-            Pressure drop along the line [Pa]. Zero when the line is not
-            flowing.
-
-        Raises:
-            ValueError: If the mass flow is negative, or if the density is not
-                strictly positive while the line is flowing.
+            Pressure drop along the line [Pa].
         """
-        if mass_flow < 0.0:
-            raise ValueError(f"mass_flow must be non-negative, got {mass_flow}")
-        if mass_flow == 0.0:
-            return 0.0
-        if density <= 0.0:
-            raise ValueError(f"density must be strictly positive, got {density}")
-
         return (
             self.loss_coefficient * mass_flow**2 / (2.0 * density * self.flow_area**2)
         )
