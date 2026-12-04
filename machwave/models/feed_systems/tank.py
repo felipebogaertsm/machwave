@@ -5,7 +5,7 @@ from typing import cast
 import scipy.optimize
 
 # saturation lookups fail at the critical point itself
-CRITICAL_TEMPERATURE_MARGIN = 1e-6
+_CRITICAL_TEMPERATURE_MARGIN = 1e-6
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -265,12 +265,8 @@ class Tank:
         """
         Temperature [K] and pressure [Pa] at a bulk density and internal energy.
 
-        CoolProp's flash first. Where it does not converge, which happens on the
-        dew line at low vapor pressure, the saturated mixture model takes over.
-
-        Raises:
-            ValueError: If neither CoolProp nor the saturated mixture model
-                resolves the state.
+        Falls back to the saturated mixture where CoolProp's flash does not
+        converge, as on the dew line at low vapor pressure.
         """
         try:
             return (
@@ -316,7 +312,7 @@ class Tank:
         """
         triple_point_temperature = self._coolprop.get_triple_point_temperature()
         highest_temperature = self._coolprop.get_critical_temperature() * (
-            1.0 - CRITICAL_TEMPERATURE_MARGIN
+            1.0 - _CRITICAL_TEMPERATURE_MARGIN
         )
         if density < self._coolprop.get_critical_density():
             get_saturated_density = self._coolprop.get_saturated_vapor_density
