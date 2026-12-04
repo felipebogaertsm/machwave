@@ -9,12 +9,12 @@ if typing.TYPE_CHECKING:
     import machwave.simulation.biliquid.results as biliquid_results
     import machwave.simulation.solid.results as solid_results
 
-GenericMotorSimulationResult: typing.TypeAlias = (
+_GenericMotorSimulationResult: typing.TypeAlias = (
     "solid_results.SolidSimulationResult | biliquid_results.BiliquidSimulationResult"
 )
 
 
-def get_tank_envelope(
+def _get_tank_envelope(
     feed_system: "feed_systems_models.FeedSystem",
 ) -> tuple[float, float, float]:
     """
@@ -55,14 +55,14 @@ def get_tank_envelope(
 
 
 class RocketPyGenericMotorAdapter(
-    rocketpy_base.RocketPyMotorAdapter[GenericMotorSimulationResult]
+    rocketpy_base.RocketPyMotorAdapter[_GenericMotorSimulationResult]
 ):
     """
     Adapter to use a simulation result and motor as a RocketPy GenericMotor.
 
     Accepts a solid motor of any grain geometry, or a biliquid engine whose tanks are
-    all placed. The chamber dimensions passed to RocketPy do not affect the
-    propellant mass properties, which come from the simulation result.
+    all placed. The propellant center of mass and inertia come from the simulation
+    result. RocketPy uses the chamber dimensions only in its descriptive outputs.
     """
 
     _rocketpy_motor_class = "GenericMotor"
@@ -70,7 +70,7 @@ class RocketPyGenericMotorAdapter(
     def __init__(
         self,
         motor: "motors_models.Motor",
-        simulation_result: GenericMotorSimulationResult,
+        simulation_result: _GenericMotorSimulationResult,
     ) -> None:
         """
         Initialize the adapter.
@@ -97,7 +97,7 @@ class RocketPyGenericMotorAdapter(
             ValueError: If a biliquid engine has a line without a tank placement.
         """
         if isinstance(self.motor, motors_models.BiliquidEngine):
-            return get_tank_envelope(self.motor.feed_system)
+            return _get_tank_envelope(self.motor.feed_system)
 
         motor = typing.cast("motors_models.SolidMotor", self.motor)
         return (

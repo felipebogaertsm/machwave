@@ -162,9 +162,7 @@ and its simulation result. The adapter currently provides:
 - `RocketPyGenericMotorAdapter` builds a RocketPy `GenericMotor` and accepts any grain geometry.
   Both adapters pass the same propellant mass, center of mass, and inertia from the Machwave simulation result.
   For a BATES grain they give the same mass properties.
-- `RocketPyGenericMotorAdapter` also accepts a biliquid engine.
-  Every propellant line must define `tank_placement`.
-  The adapter raises `ValueError` otherwise.
+- For a biliquid engine, `RocketPyGenericMotorAdapter` raises `ValueError` if a propellant line has no `tank_placement`.
 - RocketPy must be installed.
   Without it, importing or initializing an adapter raises `ImportError`.
 - The thrust chamber must define `dry_mass_properties`; the adapter raises `ValueError` otherwise.
