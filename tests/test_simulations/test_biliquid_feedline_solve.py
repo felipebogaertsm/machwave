@@ -48,7 +48,7 @@ class TestIncompressibleSeriesResistances:
     @pytest.mark.parametrize("loss_coefficient", [0.5, 5.0, 50.0])
     def test_matches_the_closed_form(self, loss_coefficient):
         element = InjectorElementFactory.build(discharge_coefficient=0.6, area=1.5e-5)
-        resistance = feed_systems_models.FeedlineResistance(
+        resistance = feed_systems_models.QuadraticLoss(
             loss_coefficient=loss_coefficient, flow_area=3.0e-5
         )
         line = PropellantLineFactory.build(resistance=resistance)
@@ -77,7 +77,7 @@ class TestNoFlow:
     def test_no_flow_once_the_chamber_reaches_the_head(self):
         element = InjectorElementFactory.build()
         line = PropellantLineFactory.build(
-            resistance=feed_systems_models.FeedlineResistance(
+            resistance=feed_systems_models.QuadraticLoss(
                 loss_coefficient=5.0, flow_area=3.0e-5
             )
         )
@@ -88,12 +88,37 @@ class TestNoFlow:
         """A fixed 2 bar loss would have stopped this 0.1 bar drop from flowing."""
         element = InjectorElementFactory.build()
         line = PropellantLineFactory.build(
-            resistance=feed_systems_models.FeedlineResistance.from_design_point(
+            resistance=feed_systems_models.QuadraticLoss.from_design_point(
                 pressure_drop=2e5, mass_flow=0.5, density=DENSITY, flow_area=9.37e-5
             )
         )
 
         assert solve(line, element, chamber_pressure=HEAD_PRESSURE - 1e4) > 0.0
+
+
+class TestFixedPressureDrop:
+    def test_the_element_sees_the_head_less_the_drop(self):
+        element = InjectorElementFactory.build(discharge_coefficient=0.6, area=1.5e-5)
+        line = PropellantLineFactory.build(
+            resistance=feed_systems_models.FixedPressureDrop(pressure_drop=2e5)
+        )
+        expected = (
+            0.6
+            * 1.5e-5
+            * math.sqrt(2.0 * DENSITY * (HEAD_PRESSURE - 2e5 - CHAMBER_PRESSURE))
+        )
+
+        assert solve(line, element) == pytest.approx(
+            expected, abs=get_solve_tolerance(element, ETHANOL_HEAD)
+        )
+
+    def test_no_flow_on_a_drop_below_the_line_loss(self):
+        element = InjectorElementFactory.build()
+        line = PropellantLineFactory.build(
+            resistance=feed_systems_models.FixedPressureDrop(pressure_drop=2e5)
+        )
+
+        assert solve(line, element, chamber_pressure=HEAD_PRESSURE - 1e4) == 0.0
 
 
 class TestHomogeneousEquilibrium:
@@ -102,7 +127,7 @@ class TestHomogeneousEquilibrium:
             area=1.4e-5 / 0.48, mass_flow_model=injector_models.MassFlowModel.HEM
         )
         line = PropellantLineFactory.build(
-            resistance=feed_systems_models.FeedlineResistance(
+            resistance=feed_systems_models.QuadraticLoss(
                 loss_coefficient=5.0, flow_area=2.0e-5
             )
         )
@@ -134,7 +159,7 @@ class TestHomogeneousEquilibrium:
             area=1.4e-5 / 0.48, mass_flow_model=injector_models.MassFlowModel.HEM
         )
         line = PropellantLineFactory.build(
-            resistance=feed_systems_models.FeedlineResistance(
+            resistance=feed_systems_models.QuadraticLoss(
                 loss_coefficient=5.0, flow_area=2.0e-5
             )
         )
@@ -156,7 +181,7 @@ class TestCap:
         element = InjectorElementFactory.build()
         line = PropellantLineFactory.build(
             name="fuel",
-            resistance=feed_systems_models.FeedlineResistance(
+            resistance=feed_systems_models.QuadraticLoss(
                 loss_coefficient=5.0, flow_area=3.0e-5
             ),
         )

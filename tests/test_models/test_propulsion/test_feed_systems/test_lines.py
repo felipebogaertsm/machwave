@@ -77,11 +77,9 @@ class TestLineState:
             line_models.LineState(fluid_mass=-1.0)
 
 
-class TestFeedlineResistance:
+class TestQuadraticLoss:
     def test_drops_the_loss_coefficient_times_the_dynamic_pressure(self):
-        resistance = line_models.FeedlineResistance(
-            loss_coefficient=4.0, flow_area=1.0e-4
-        )
+        resistance = line_models.QuadraticLoss(loss_coefficient=4.0, flow_area=1.0e-4)
         mass_flow, density = 0.8, 800.0
         velocity = mass_flow / (density * resistance.flow_area)
 
@@ -90,15 +88,12 @@ class TestFeedlineResistance:
         )
 
     def test_the_design_point_drops_what_it_was_built_for(self):
-        resistance = line_models.FeedlineResistance.from_design_point(
+        resistance = line_models.QuadraticLoss.from_design_point(
             pressure_drop=2e5, mass_flow=0.83, density=725.0, flow_area=9.37e-5
         )
 
         assert resistance.get_pressure_drop(0.83, 725.0) == pytest.approx(2e5)
         assert resistance.flow_area == 9.37e-5
-
-    def test_a_line_has_no_resistance_by_default(self):
-        assert PropellantLineFactory.build().resistance is None
 
     @pytest.mark.parametrize(
         "kwargs, match",
@@ -109,7 +104,7 @@ class TestFeedlineResistance:
     )
     def test_rejects_invalid_parameters(self, kwargs, match):
         with pytest.raises(ValueError, match=match):
-            line_models.FeedlineResistance(**kwargs)
+            line_models.QuadraticLoss(**kwargs)
 
     @pytest.mark.parametrize(
         "overrides, match",
@@ -126,4 +121,25 @@ class TestFeedlineResistance:
         kwargs.update(overrides)
 
         with pytest.raises(ValueError, match=match):
-            line_models.FeedlineResistance.from_design_point(**kwargs)
+            line_models.QuadraticLoss.from_design_point(**kwargs)
+
+
+class TestFixedPressureDrop:
+    @pytest.mark.parametrize("mass_flow", [0.0, 0.3, 3.0])
+    def test_drops_the_same_pressure_at_every_flow(self, mass_flow):
+        resistance = line_models.FixedPressureDrop(pressure_drop=2e5)
+
+        assert resistance.get_pressure_drop(mass_flow, 800.0) == 2e5
+
+    def test_rejects_a_negative_pressure_drop(self):
+        with pytest.raises(ValueError, match="pressure_drop"):
+            line_models.FixedPressureDrop(pressure_drop=-1.0)
+
+
+def test_a_line_has_no_resistance_by_default():
+    assert PropellantLineFactory.build().resistance is None
+
+
+def test_the_resistance_base_cannot_be_built():
+    with pytest.raises(TypeError):
+        line_models.FeedlineResistance()  # type: ignore[abstract]

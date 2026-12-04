@@ -12,9 +12,7 @@ from tests.factories import (
     TankFactory,
 )
 
-RESISTANCE = feed_systems_models.FeedlineResistance(
-    loss_coefficient=5.0, flow_area=2.0e-5
-)
+RESISTANCE = feed_systems_models.QuadraticLoss(loss_coefficient=5.0, flow_area=2.0e-5)
 
 
 def line_states(feed_system):

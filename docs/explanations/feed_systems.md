@@ -87,28 +87,34 @@ This is the arrangement of an oxidizer-only hybrid feed and of a monoliquid engi
 
 ## Feedline Loss
 
-The feedline loses pressure with the square of its flow (Idelchik, Ch. 1):
+The injector element sees the feedline head pressure less the feedline loss:
 
 $$
-\Delta P_\text{line} = \frac{K\, \dot{m}^2}{2 \rho A^2}, \qquad
 P_\text{inlet} = P_\text{head} - \Delta P_\text{line}
 $$
 
 where:
 
+- $P_\text{inlet}$ is the pressure at the injector inlet [Pa]
 - $\Delta P_\text{line}$ is the pressure loss along the feedline [Pa]
+
+Each line takes one of two loss models, or none:
+
+| Model | $\Delta P_\text{line}$ | Inputs | Holds |
+| --- | --- | --- | --- |
+| Fixed pressure drop | Constant | $\Delta P_\text{line}$ | At the design flow only |
+| Loss coefficient method (Idelchik, Ch. 1) | $K\, \dot{m}^2 / (2 \rho A^2)$ | $K$, $A$ | At any flow, for incompressible, fully turbulent flow |
+
+where:
+
 - $K$ is the loss coefficient, which lumps the friction and fitting losses [-]
 - $\dot{m}$ is the line mass flow [kg/s]
 - $\rho$ is the fluid density at the feedline head [kg/m³]
 - $A$ is the flow area $K$ is referred to [m²]
-- $P_\text{inlet}$ is the pressure at the injector inlet [Pa]
 
-The form comes with these assumptions:
-
-- The flow is incompressible.
-- The loss coefficient does not depend on the Reynolds number, as in fully turbulent flow.
-
-The loss depends on the flow the injector element passes, so the two are solved together, as the coupling below describes.
+A fixed drop stops the flow once the head is less than $\Delta P_\text{line}$ above the chamber pressure.
+The loss coefficient method keeps the line flowing down to any positive difference, because its loss vanishes with the flow.
+Its loss depends on the flow the injector element passes, so the two are solved together, as the coupling below describes.
 A line with no resistance loses nothing.
 
 ## The Orifice
@@ -197,7 +203,7 @@ The thermochemistry of a three-propellant mixture is a separate problem: the equ
 
 ## Implementation
 
-A line is a [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine], with its role given by [`ComponentRole`][machwave.models.propellants.components.ComponentRole], its tank by [`Tank`][machwave.models.feed_systems.tank.Tank] and its feedline loss by [`FeedlineResistance`][machwave.models.feed_systems.lines.FeedlineResistance].
+A line is a [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine], with its role given by [`ComponentRole`][machwave.models.propellants.components.ComponentRole], its tank by [`Tank`][machwave.models.feed_systems.tank.Tank] and its feedline loss by a [`FeedlineResistance`][machwave.models.feed_systems.lines.FeedlineResistance]: [`FixedPressureDrop`][machwave.models.feed_systems.lines.FixedPressureDrop] or [`QuadraticLoss`][machwave.models.feed_systems.lines.QuadraticLoss].
 The state each line contributes per timestep is a [`LineState`][machwave.models.feed_systems.lines.LineState], and the state at the injector face is a [`FluidState`][machwave.common.fluid_state.FluidState].
 
 Every cycle derives from [`FeedSystem`][machwave.models.feed_systems.base.FeedSystem].

@@ -15,9 +15,7 @@ from tests.factories import (
     TankFactory,
 )
 
-RESISTANCE = feed_systems_models.FeedlineResistance(
-    loss_coefficient=5.0, flow_area=2.0e-5
-)
+RESISTANCE = feed_systems_models.QuadraticLoss(loss_coefficient=5.0, flow_area=2.0e-5)
 
 
 def line_states(feed_system):
@@ -184,7 +182,7 @@ class TestInjectorSeesTheLineLoss:
         feed_system = StackedTankPressureFedFeedSystemFactory.build(
             piston_loss=1e5,
             oxidizer_line_resistance=RESISTANCE,
-            fuel_line_resistance=feed_systems_models.FeedlineResistance(
+            fuel_line_resistance=feed_systems_models.QuadraticLoss(
                 loss_coefficient=20.0, flow_area=2.0e-5
             ),
         )
