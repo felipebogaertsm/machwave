@@ -58,12 +58,13 @@ def test_thrust_time_is_finite_and_positive(
     assert simulation_result.thrust_time > 0.0
 
 
+@pytest.mark.parametrize("coarse_time_step", [4e-4, 4.5e-4, 5e-4])
 def test_time_step_longer_than_the_time_constant_matches_the_default_step(
     simulation_result: biliquid_simulation.BiliquidSimulationResult,
+    coarse_time_step: float,
 ) -> None:
     motor, params = motor_builders.build_1kn_biliquid_engine()
 
-    coarse_time_step = 4e-4
     coarse_result = run_simulation(
         motor, dataclasses.replace(params, d_t=coarse_time_step)
     )
@@ -76,9 +77,9 @@ def test_time_step_longer_than_the_time_constant_matches_the_default_step(
         rel=1e-9,
     )
     # the lines drain with first-order accuracy in time, so burnout shifts with the
-    # step. Measured relative difference: 2.1e-5
+    # step. Measured relative difference: 7.4e-5, 9.6e-5 and 8.6e-5
     assert coarse_result.total_impulse == pytest.approx(
-        simulation_result.total_impulse, rel=1e-3
+        simulation_result.total_impulse, rel=2e-4
     )
 
 

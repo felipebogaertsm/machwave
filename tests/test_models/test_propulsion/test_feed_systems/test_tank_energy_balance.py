@@ -126,6 +126,21 @@ class TestEnergyBalanceTank:
             CP.PropsSI("P", "T", temperature, "Q", 0, FLUID), rel=1e-6
         )
 
+    def test_the_saturated_vapor_mass_follows_the_temperature_down(self):
+        tank = build(isothermal=False)
+
+        fluid_mass, internal_energy = drain(tank, 1.0)
+
+        temperature = tank.get_temperature(fluid_mass, internal_energy)
+        assert tank.get_saturated_vapor_mass(
+            fluid_mass, internal_energy
+        ) == pytest.approx(
+            CP.PropsSI("D", "T", temperature, "Q", 1, FLUID) * VOLUME, rel=1e-6
+        )
+        assert tank.get_saturated_vapor_mass(
+            fluid_mass, internal_energy
+        ) < tank.get_saturated_vapor_mass(FLUID_MASS, tank.initial_internal_energy)
+
     def test_the_density_follows_the_temperature(self):
         tank = build(isothermal=False)
 

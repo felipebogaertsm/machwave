@@ -416,6 +416,27 @@ class Tank:
         Returns:
             True if liquid remains in the tank.
         """
+        return fluid_mass > self.get_saturated_vapor_mass(fluid_mass, internal_energy)
+
+    def get_saturated_vapor_mass(
+        self, fluid_mass: float, internal_energy: float | None = None
+    ) -> float:
+        """
+        Return the mass of saturated vapor that fills the tank [kg].
+
+        The fluid mass at which the last liquid boils off. It is fixed for an
+        isothermal tank and falls with the temperature of a tank running an
+        energy balance.
+
+        Args:
+            fluid_mass: Current total mass of fluid in the tank [kg].
+            internal_energy: Current internal energy of that fluid [J].
+                Required for a tank running an energy balance, unused
+                otherwise.
+
+        Returns:
+            Saturated vapor mass [kg].
+        """
         if self.isothermal:
             saturated_vapor_density = self.saturated_vapor_density
         else:
@@ -423,7 +444,7 @@ class Tank:
                 fluid_mass, internal_energy
             ).saturated_vapor_density
 
-        return fluid_mass > saturated_vapor_density * self.volume
+        return saturated_vapor_density * self.volume
 
     def get_pressure(
         self, fluid_mass: float, internal_energy: float | None = None

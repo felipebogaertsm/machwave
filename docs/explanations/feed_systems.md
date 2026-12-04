@@ -123,6 +123,24 @@ Each timestep, the inlet state of every line is read once.
 The injector is then evaluated at each chamber pressure the Runge–Kutta solver tries.
 No line can deliver more than the mass it has left over the timestep.
 
+A tank holds liquid while its fluid mass exceeds the saturated vapor mass $\rho_{v} V$.
+A line whose tank runs out of liquid within a timestep delivers the liquid left, then saturated vapor for the rest of the step:
+
+$$
+\bar{\dot{m}} = \frac{m_\ell + \dot{m}_v \left(\Delta t - m_\ell / \dot{m}_\ell\right)}{\Delta t}, \qquad m_\ell = m - \rho_{v} V
+$$
+
+where:
+
+- $\bar{\dot{m}}$ is the line's mean flow over the timestep [kg/s]
+- $m$ is the fluid mass in the tank [kg]
+- $m_\ell$ is the mass the tank delivers before it holds vapor alone [kg]
+- $\rho_{v}$ is the saturated vapor density at the tank temperature [kg/m³]
+- $V$ is the tank volume [m³]
+- $\dot{m}_\ell$ is the injector flow at the liquid inlet state [kg/s]
+- $\dot{m}_v$ is the injector flow at the saturated vapor density [kg/s]
+- $\Delta t$ is the timestep [s]
+
 ```mermaid
 flowchart LR
     STATE["Engine state"] -->|"line states"| FEED["Feed system"]

@@ -128,6 +128,26 @@ def test_empty_tank_pressure_and_density(fluid_name, temperature):
 
 
 @pytest.mark.parametrize("fluid_name, temperature", TEST_FLUIDS)
+def test_the_liquid_runs_out_at_the_saturated_vapor_mass(fluid_name, temperature):
+    volume = 0.01
+    saturated_vapor_mass = (
+        CP.PropsSI("D", "T", temperature, "Q", 1, fluid_name) * volume
+    )
+    tank = tank_models.Tank(
+        fluid_name=fluid_name,
+        volume=volume,
+        temperature=temperature,
+        initial_fluid_mass=2.0 * saturated_vapor_mass,
+    )
+
+    assert tank.get_saturated_vapor_mass(tank.initial_fluid_mass) == pytest.approx(
+        saturated_vapor_mass, rel=1e-9
+    )
+    assert tank.is_delivering_liquid(1.001 * tank.get_saturated_vapor_mass(0.0))
+    assert not tank.is_delivering_liquid(tank.get_saturated_vapor_mass(0.0))
+
+
+@pytest.mark.parametrize("fluid_name, temperature", TEST_FLUIDS)
 def test_two_phase_density_returns_saturated_liquid(fluid_name, temperature):
     """
     In the two-phase regime, ``get_density()`` must return the saturated
