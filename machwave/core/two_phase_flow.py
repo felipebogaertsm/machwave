@@ -25,12 +25,9 @@ def get_homogeneous_equilibrium_mass_flux(
     the value at the downstream pressure. The maximum is found by bisection. Where
     CoolProp cannot resolve a state, every grid point is evaluated instead.
 
-    A saturated inlet, at or below the saturation pressure, expands from the
-    saturated liquid whatever its pressure, so its grid runs up to the saturation
-    pressure, and its maximum can be computed once with
-    `get_saturated_inlet_flux_maximum` and passed in for every inlet pressure. An
-    inlet below the pressure of the maximum passes the isentropic flux at its own
-    pressure.
+    A saturated inlet expands from the saturated liquid whatever its pressure, so its
+    grid runs up to the saturation pressure. An inlet below the pressure of the
+    maximum passes the isentropic flux at its own pressure.
 
     Args:
         fluid_name: CoolProp fluid name.

@@ -171,34 +171,6 @@ class TestInjectorElementMassFlow:
 
 
 class TestInjectorElementSaturatedInletFluxMaximum:
-    @pytest.mark.parametrize("mass_flow_model", [MassFlowModel.HEM, MassFlowModel.DYER])
-    def test_a_given_maximum_leaves_the_flow_unchanged(
-        self, saturated_nitrous_oxide_inlet, mass_flow_model
-    ):
-        element = InjectorElementFactory.build(mass_flow_model=mass_flow_model)
-        inlet = FluidStateFactory.build(
-            fluid_name="N2O",
-            pressure=0.9 * saturated_nitrous_oxide_inlet.pressure,
-            temperature=saturated_nitrous_oxide_inlet.temperature,
-            density=saturated_nitrous_oxide_inlet.density,
-        )
-        chamber_pressure = 20e5
-
-        maximum = element.get_saturated_inlet_flux_maximum(
-            fluid_name="N2O",
-            temperature=inlet.temperature,
-            chamber_pressure=chamber_pressure,
-        )
-
-        assert maximum == two_phase_flow.get_saturated_inlet_flux_maximum(
-            "N2O", inlet.temperature, chamber_pressure
-        )
-        assert element.get_mass_flow(
-            inlet=inlet,
-            chamber_pressure=chamber_pressure,
-            saturated_inlet_flux_maximum=maximum,
-        ) == element.get_mass_flow(inlet=inlet, chamber_pressure=chamber_pressure)
-
     @pytest.mark.parametrize(
         "mass_flow_model,temperature,chamber_pressure",
         [

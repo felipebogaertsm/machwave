@@ -21,8 +21,8 @@ DOME_TEMPERATURE_TOLERANCE = 1e-10  # [K]
 
 
 @functools.cache
-def _get_fluid_constant(key: str, fluid_name: str) -> float:
-    return CP.PropsSI(key, fluid_name)
+def _get_critical_temperature(fluid_name: str) -> float:
+    return float(CP.PropsSI("Tcrit", fluid_name))
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -81,7 +81,7 @@ class CoolPropService:
         Returns:
             Triple point temperature [K].
         """
-        return _get_fluid_constant("Ttriple", self.fluid_name)
+        return CP.PropsSI("Ttriple", self.fluid_name)
 
     def get_molar_mass(self) -> float:
         """
@@ -90,7 +90,7 @@ class CoolPropService:
         Returns:
             Molar mass [kg/mol].
         """
-        return _get_fluid_constant("M", self.fluid_name)
+        return CP.PropsSI("M", self.fluid_name)
 
     def get_critical_temperature(self) -> float:
         """
@@ -99,7 +99,7 @@ class CoolPropService:
         Returns:
             Critical temperature [K].
         """
-        return _get_fluid_constant("Tcrit", self.fluid_name)
+        return _get_critical_temperature(self.fluid_name)
 
     def get_saturation_pressure(self, temperature: float) -> float:
         """
