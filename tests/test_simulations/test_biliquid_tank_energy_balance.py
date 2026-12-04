@@ -33,13 +33,14 @@ FUEL_TANK = dict(
 )
 
 
-def build(isothermal):
+def build(isothermal, fuel_mass=FUEL_TANK["initial_fluid_mass"]):
     motor, params = motor_builders.build_1kn_biliquid_engine()
     feed_system = motor.feed_system
+    fuel_tank = FUEL_TANK | {"initial_fluid_mass": fuel_mass}
     motor.feed_system = (
         feed_systems_models.StackedTankPressureFedFeedSystem.from_oxidizer_and_fuel(
             oxidizer_tank=tank_models.Tank(**OXIDIZER_TANK, isothermal=isothermal),
-            fuel_tank=tank_models.Tank(**FUEL_TANK, isothermal=isothermal),
+            fuel_tank=tank_models.Tank(**fuel_tank, isothermal=isothermal),
             piston_loss=feed_system.piston_loss,
             oxidizer_line_loss=feed_system.line_losses["oxidizer"],
             fuel_line_loss=feed_system.line_losses["fuel"],
@@ -91,6 +92,18 @@ def test_the_burn_reaches_thrust_termination(results):
 
     assert result.thrust_time > 0.0
     assert result.burn_time <= result.thrust_time
+    assert np.all(np.isfinite(result.tank_temperature_per_line["fuel"]))
+
+
+def test_the_burn_goes_on_after_the_fuel_runs_out_of_liquid():
+    motor, params = build(isothermal=False, fuel_mass=1.2)
+    fuel_tank = motor.feed_system.lines["fuel"].tank
+
+    result = run_simulation(motor, params)
+
+    fuel_mass = result.fluid_mass_per_line["fuel"]
+    assert fuel_mass.min() < fuel_tank.saturated_vapor_density * fuel_tank.volume
+    assert result.end_thrust
     assert np.all(np.isfinite(result.tank_temperature_per_line["fuel"]))
 
 

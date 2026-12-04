@@ -151,6 +151,23 @@ $$
 The remaining liquid boils to refill the ullage and cools as it does, so the saturation pressure drops over the burn.
 An isothermal tank holds it constant while liquid remains.
 
+The bulk density and the specific internal energy fix the state, and CoolProp's flash resolves it.
+On the dew line at low vapor pressure that flash does not converge, so the tank solves the saturated liquid-vapor mixture for the temperature instead [3]:
+
+$$
+\frac{1}{\rho} = \frac{1}{\rho_l} + x \left(\frac{1}{\rho_v} - \frac{1}{\rho_l}\right), \qquad u = u_l + x \left(u_v - u_l\right)
+$$
+
+where:
+
+- $\rho$ is the bulk density [kg/m³]
+- $u$ is the specific internal energy [J/kg]
+- $x$ is the vapor quality [-]
+- $\rho_l$, $\rho_v$ are the saturated liquid and vapor densities at the temperature [kg/m³]
+- $u_l$, $u_v$ are the saturated liquid and vapor specific internal energies at the temperature [J/kg]
+
+At a fixed density the mixture internal energy rises with the temperature, so one temperature satisfies both.
+
 ## Propellant Count
 
 | Lines | Engine | Cycle |
@@ -171,6 +188,7 @@ Every cycle derives from [`FeedSystem`][machwave.models.feed_systems.base.FeedSy
 [`get_inlet_states`][machwave.models.feed_systems.base.FeedSystem.get_inlet_states] solves every line in one call; a concrete cycle implements only [`get_inlet_pressures`][machwave.models.feed_systems.base.FeedSystem.get_inlet_pressures], and the base class builds the fluid states from the tanks.
 The two cycles are [`StackedTankPressureFedFeedSystem`][machwave.models.feed_systems.cycles.StackedTankPressureFedFeedSystem] and [`SingleLinePressureFedFeedSystem`][machwave.models.feed_systems.cycles.SingleLinePressureFedFeedSystem].
 Self-pressurization, blowdown and the energy balance are handled by [`Tank.get_pressure`][machwave.models.feed_systems.tank.Tank.get_pressure].
+The saturated mixture solve is [`Tank.get_saturated_mixture_temperature`][machwave.models.feed_systems.tank.Tank.get_saturated_mixture_temperature].
 
 The orifice is an [`InjectorElement`][machwave.models.thrust_chamber.injector.InjectorElement], and an [`Injector`][machwave.models.thrust_chamber.injector.Injector] holds one element per line name.
 [`get_mass_flows`][machwave.models.thrust_chamber.injector.Injector.get_mass_flows] returns the flow of every line at a given chamber pressure.
@@ -181,3 +199,4 @@ The coupling with the chamber happens in [`BiliquidEngineState.run_timestep`][ma
 
 1. Sutton, G. P., & Biblarz, O. (2017). *Rocket Propulsion Elements* (9th ed.). Wiley. Sections 6.3 and 10.2.
 2. Whitmore, S. A., & Chandler, S. N. (2010). Engineering model for self-pressurizing saturated-N2O-propellant feed systems. *Journal of Propulsion and Power*, 26(4), 706-714.
+3. Cengel, Y. A., & Boles, M. A. (2015). *Thermodynamics: An Engineering Approach* (8th ed.). McGraw-Hill. Section 3-5.

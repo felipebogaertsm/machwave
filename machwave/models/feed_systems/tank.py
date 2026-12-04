@@ -1,5 +1,11 @@
 import dataclasses
 import functools
+from typing import cast
+
+import scipy.optimize
+
+# saturation lookups fail at the critical point itself
+_CRITICAL_TEMPERATURE_MARGIN = 1e-6
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -229,14 +235,12 @@ class Tank:
         density = fluid_mass / self.volume
         specific_internal_energy = internal_energy / fluid_mass
         try:
-            temperature = self._coolprop.get_temperature_at_density_internal_energy(
+            temperature, pressure = self._resolve_temperature_and_pressure(
                 density, specific_internal_energy
             )
             fluid_state = TankFluidState(
                 temperature=temperature,
-                pressure=self._coolprop.get_pressure_at_density_internal_energy(
-                    density, specific_internal_energy
-                ),
+                pressure=pressure,
                 saturated_liquid_density=(
                     self._coolprop.get_saturated_liquid_density(temperature)
                 ),
@@ -254,6 +258,122 @@ class Tank:
 
         self._fluid_state_by_state[memo_key] = fluid_state
         return fluid_state
+
+    def _resolve_temperature_and_pressure(
+        self, density: float, specific_internal_energy: float
+    ) -> tuple[float, float]:
+        """
+        Temperature [K] and pressure [Pa] at a bulk density and internal energy.
+
+        Falls back to the saturated mixture where CoolProp's flash does not
+        converge, as on the dew line at low vapor pressure.
+        """
+        try:
+            return (
+                self._coolprop.get_temperature_at_density_internal_energy(
+                    density, specific_internal_energy
+                ),
+                self._coolprop.get_pressure_at_density_internal_energy(
+                    density, specific_internal_energy
+                ),
+            )
+        except ValueError:
+            temperature = self.get_saturated_mixture_temperature(
+                density, specific_internal_energy
+            )
+            return temperature, self._coolprop.get_saturation_pressure(temperature)
+
+    def get_saturated_mixture_temperature(
+        self, density: float, specific_internal_energy: float
+    ) -> float:
+        """
+        Return the temperature of a saturated liquid-vapor mixture [K].
+
+        The vapor quality ties the bulk density and the specific internal energy
+        to the saturation properties at one temperature. At a fixed density the
+        mixture internal energy rises with the temperature, so that temperature
+        is unique.
+
+        Args:
+            density: Bulk density [kg/m^3].
+            specific_internal_energy: Specific internal energy [J/kg].
+
+        Returns:
+            Temperature [K], between the triple point and the critical point.
+
+        Raises:
+            ValueError: If no saturated mixture between the triple point and the
+                critical point has this density and internal energy.
+
+        References:
+            Cengel, Y. A., & Boles, M. A. (2015). Thermodynamics: An Engineering
+            Approach (8th ed.). McGraw-Hill. Section 3-5, saturated liquid-vapor
+            mixture.
+        """
+        triple_point_temperature = self._coolprop.get_triple_point_temperature()
+        highest_temperature = self._coolprop.get_critical_temperature() * (
+            1.0 - _CRITICAL_TEMPERATURE_MARGIN
+        )
+        if density < self._coolprop.get_critical_density():
+            get_saturated_density = self._coolprop.get_saturated_vapor_density
+        else:
+            get_saturated_density = self._coolprop.get_saturated_liquid_density
+
+        def get_internal_energy_excess(temperature: float) -> float:
+            liquid_volume = 1.0 / self._coolprop.get_saturated_liquid_density(
+                temperature
+            )
+            vapor_volume = 1.0 / self._coolprop.get_saturated_vapor_density(temperature)
+            quality = (1.0 / density - liquid_volume) / (vapor_volume - liquid_volume)
+            liquid_internal_energy = (
+                self._coolprop.get_saturated_liquid_internal_energy(temperature)
+            )
+            vapor_internal_energy = self._coolprop.get_saturated_vapor_internal_energy(
+                temperature
+            )
+            return (
+                liquid_internal_energy
+                + quality * (vapor_internal_energy - liquid_internal_energy)
+                - specific_internal_energy
+            )
+
+        out_of_range = ValueError(
+            f"No saturated mixture of {self.fluid_name} between "
+            f"{triple_point_temperature} K and {highest_temperature} K has "
+            f"{density} kg/m^3 and {specific_internal_energy} J/kg."
+        )
+
+        def get_density_excess(temperature: float) -> float:
+            return get_saturated_density(temperature) - density
+
+        # the dome holds the density up to where its boundary crosses it
+        if (
+            get_density_excess(triple_point_temperature)
+            * get_density_excess(highest_temperature)
+            > 0.0
+        ):
+            raise out_of_range
+        boundary_temperature = cast(
+            float,
+            scipy.optimize.brentq(
+                get_density_excess, triple_point_temperature, highest_temperature
+            ),
+        )
+
+        if (
+            get_internal_energy_excess(triple_point_temperature)
+            * get_internal_energy_excess(boundary_temperature)
+            > 0.0
+        ):
+            raise out_of_range
+        return cast(
+            float,
+            scipy.optimize.brentq(
+                get_internal_energy_excess,
+                triple_point_temperature,
+                boundary_temperature,
+            ),
+        )
 
     def get_temperature(
         self, fluid_mass: float, internal_energy: float | None = None
