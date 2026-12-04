@@ -19,19 +19,19 @@ def line_states(feed_system):
     return {name: line.initial_state for name, line in feed_system.lines.items()}
 
 
-class TestInletState:
+class TestHeadState:
     def test_the_inlet_reads_the_tank(self):
         tank = TankFactory.build(fluid_name="N2O", initial_fluid_mass=5.0)
         feed_system = SingleLinePressureFedFeedSystemFactory.build(
             line=PropellantLineFactory.build(tank=tank)
         )
 
-        inlet = feed_system.get_head_states(line_states(feed_system))["oxidizer"]
+        head = feed_system.get_head_states(line_states(feed_system))["oxidizer"]
 
-        assert inlet.fluid_name == "N2O"
-        assert inlet.pressure == pytest.approx(tank.get_pressure(5.0))
-        assert inlet.temperature == pytest.approx(tank.get_temperature(5.0))
-        assert inlet.density == pytest.approx(tank.get_density(5.0))
+        assert head.fluid_name == "N2O"
+        assert head.pressure == pytest.approx(tank.get_pressure(5.0))
+        assert head.temperature == pytest.approx(tank.get_temperature(5.0))
+        assert head.density == pytest.approx(tank.get_density(5.0))
 
     def test_the_line_head_is_the_tank_pressure_whatever_the_resistance(self):
         """The line loss depends on the flow, so the cycle leaves it out."""

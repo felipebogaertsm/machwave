@@ -35,11 +35,8 @@ def _get_line_mass_flow(
     """
     Flow a line delivers through its injector element [kg/s].
 
-    The element sees the head pressure less the line loss at the same flow. A loss
-    that does not change with the flow is taken directly. Any other is solved
-    between zero and the lossless flow, unless the element passes no less at the
-    lower inlet pressure, as the homogeneous equilibrium model does from a saturated
-    inlet, in which case the lossless flow is returned.
+    The element sees the head pressure less the line loss at the same flow. An
+    element that passes no less at the lower inlet pressure keeps the lossless flow.
 
     Args:
         chamber_pressure: Chamber pressure [Pa].
@@ -110,6 +107,10 @@ def get_injector_mass_flows(
         line_masses: Fluid mass left on every line [kg], keyed by line name.
         is_feeding: Whether the feed system is still delivering.
         time_step: Time increment [s].
+
+    Returns:
+        Mass flow rate of every line [kg/s], keyed by line name. Zero on every
+        line once the feed system stops delivering.
 
     Raises:
         ValueError: If any element of the injector has no head state or no

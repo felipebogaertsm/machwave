@@ -84,6 +84,33 @@ class TestQuadraticLoss:
 
         assert resistance.get_pressure_drop(0.8, 800.0) == pytest.approx(1.6e5)
 
+    @pytest.mark.parametrize("flow_ratio", [0.5, 2.0, 3.0])
+    def test_the_drop_scales_with_the_square_of_the_flow(self, flow_ratio):
+        resistance = line_models.QuadraticLoss(loss_coefficient=4.0, flow_area=1.0e-4)
+
+        assert resistance.get_pressure_drop(0.8 * flow_ratio, 800.0) == pytest.approx(
+            flow_ratio**2 * resistance.get_pressure_drop(0.8, 800.0)
+        )
+
+    @pytest.mark.parametrize("density_ratio", [0.5, 1.25, 4.0])
+    def test_the_drop_scales_inversely_with_the_density(self, density_ratio):
+        resistance = line_models.QuadraticLoss(loss_coefficient=4.0, flow_area=1.0e-4)
+
+        assert resistance.get_pressure_drop(
+            0.8, 800.0 * density_ratio
+        ) == pytest.approx(resistance.get_pressure_drop(0.8, 800.0) / density_ratio)
+
+    def test_an_empty_line_loses_nothing_at_zero_flow(self):
+        resistance = line_models.QuadraticLoss(loss_coefficient=4.0, flow_area=1.0e-4)
+
+        assert resistance.get_pressure_drop(0.0, 0.0) == 0.0
+
+    def test_rejects_a_flow_with_no_density(self):
+        resistance = line_models.QuadraticLoss(loss_coefficient=4.0, flow_area=1.0e-4)
+
+        with pytest.raises(ValueError, match="density"):
+            resistance.get_pressure_drop(0.8, 0.0)
+
     def test_the_design_point_drops_what_it_was_built_for(self):
         resistance = line_models.QuadraticLoss.from_design_point(
             pressure_drop=2e5, mass_flow=0.83, density=725.0, flow_area=9.37e-5

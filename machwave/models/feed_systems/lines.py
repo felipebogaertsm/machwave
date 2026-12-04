@@ -87,7 +87,7 @@ class FixedPressureDrop(LineResistance):
 
     @property
     def depends_on_flow(self) -> bool:
-        """Always False: the drop is the same at every flow."""
+        """Always False. The drop is the same at every flow."""
         return False
 
 
@@ -142,6 +142,9 @@ class QuadraticLoss(LineResistance):
             density: Fluid density at the design point [kg/m^3].
             flow_area: Flow area the loss coefficient is referred to [m^2].
 
+        Returns:
+            The loss that drops `pressure_drop` at `mass_flow`.
+
         Raises:
             ValueError: If the pressure drop is negative, or if the design
                 mass flow, the density or the flow area is not strictly
@@ -172,8 +175,18 @@ class QuadraticLoss(LineResistance):
             density: Density of the fluid in the line [kg/m^3].
 
         Returns:
-            Pressure drop along the line [Pa].
+            Pressure drop along the line [Pa]. Zero at zero flow, whatever the
+            density.
+
+        Raises:
+            ValueError: If the density is not strictly positive while the line
+                flows.
         """
+        if mass_flow == 0.0:
+            return 0.0
+        if density <= 0.0:
+            raise ValueError(f"density must be strictly positive, got {density}")
+
         return (
             self.loss_coefficient * mass_flow**2 / (2.0 * density * self.flow_area**2)
         )

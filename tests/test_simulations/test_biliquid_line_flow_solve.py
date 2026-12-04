@@ -136,7 +136,7 @@ class TestHomogeneousEquilibrium:
         )
 
         flow = solve(line, element, head_state=head)
-        seen = FluidStateFactory.build(
+        injector_inlet = FluidStateFactory.build(
             fluid_name="N2O",
             pressure=57e5 - line.resistance.get_pressure_drop(flow, 725.0),
             temperature=300.0,
@@ -149,12 +149,14 @@ class TestHomogeneousEquilibrium:
             < element.get_mass_flow(inlet=head, chamber_pressure=CHAMBER_PRESSURE)
         )
         assert flow == pytest.approx(
-            element.get_mass_flow(inlet=seen, chamber_pressure=CHAMBER_PRESSURE),
+            element.get_mass_flow(
+                inlet=injector_inlet, chamber_pressure=CHAMBER_PRESSURE
+            ),
             rel=biliquid_states.LINE_FLOW_RELATIVE_TOLERANCE,
         )
 
     def test_a_saturated_inlet_passes_the_lossless_flow(self):
-        """Here the line loss has no effect, so the residual never changes sign."""
+        """The homogeneous equilibrium flux does not fall with inlet pressure here."""
         element = InjectorElementFactory.build(
             area=1.4e-5 / 0.48, mass_flow_model=injector_models.MassFlowModel.HEM
         )
@@ -176,7 +178,7 @@ class TestHomogeneousEquilibrium:
         )
 
 
-class TestCap:
+class TestRemainingMassCap:
     def test_no_line_delivers_more_than_it_holds_over_the_step(self):
         element = InjectorElementFactory.build()
         line = PropellantLineFactory.build(
