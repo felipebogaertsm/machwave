@@ -79,13 +79,10 @@ class TestLineState:
 
 class TestQuadraticLoss:
     def test_drops_the_loss_coefficient_times_the_dynamic_pressure(self):
+        """0.8 kg/s at 800 kg/m^3 through 1 cm^2 is a 40 kPa dynamic pressure."""
         resistance = line_models.QuadraticLoss(loss_coefficient=4.0, flow_area=1.0e-4)
-        mass_flow, density = 0.8, 800.0
-        velocity = mass_flow / (density * resistance.flow_area)
 
-        assert resistance.get_pressure_drop(mass_flow, density) == pytest.approx(
-            resistance.loss_coefficient * 0.5 * density * velocity**2
-        )
+        assert resistance.get_pressure_drop(0.8, 800.0) == pytest.approx(1.6e5)
 
     def test_the_design_point_drops_what_it_was_built_for(self):
         resistance = line_models.QuadraticLoss.from_design_point(
@@ -136,10 +133,12 @@ class TestFixedPressureDrop:
             line_models.FixedPressureDrop(pressure_drop=-1.0)
 
 
-def test_a_line_has_no_resistance_by_default():
-    assert PropellantLineFactory.build().resistance is None
+def test_a_line_loses_nothing_by_default():
+    resistance = PropellantLineFactory.build().resistance
+
+    assert resistance.get_pressure_drop(0.8, 800.0) == 0.0
 
 
 def test_the_resistance_base_cannot_be_built():
     with pytest.raises(TypeError):
-        line_models.FeedlineResistance()  # type: ignore[abstract]
+        line_models.LineResistance()  # type: ignore[abstract]

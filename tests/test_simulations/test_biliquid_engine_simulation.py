@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 import scipy.constants
 
+import machwave.models.feed_systems as feed_systems_models
 import machwave.models.motors as motors_models
 import machwave.simulation.biliquid as biliquid_simulation
 import machwave.simulation.states as simulation_states
@@ -244,6 +245,33 @@ def test_run_timestep_sets_end_burn_when_oxidizer_exhausts() -> None:
 
     assert state.end_burn is True
     assert state.burn_time == pytest.approx(state.time[-1])
+
+
+def test_run_timestep_sets_end_burn_when_a_fixed_line_drop_reaches_the_chamber() -> (
+    None
+):
+    state = _build_state_for_burnout_test()
+    fuel_line = state.lines["fuel"]
+    oxidizer_tank = state.lines["oxidizer"].tank
+    head_pressure = oxidizer_tank.get_pressure(oxidizer_tank.initial_fluid_mass)
+    state.lines["fuel"] = dataclasses.replace(
+        fuel_line,
+        resistance=feed_systems_models.FixedPressureDrop(pressure_drop=head_pressure),
+    )
+
+    state.run_timestep(d_t=1e-4, external_pressure=1e5)
+
+    assert state.mass_flow_rate_per_line["fuel"][-1] == 0.0
+    assert state.end_burn is True
+    assert state.burn_time == pytest.approx(state.time[-1])
+
+
+def test_a_quadratic_line_loss_does_not_end_the_burn() -> None:
+    state = _build_state_for_burnout_test()
+
+    state.run_timestep(d_t=1e-4, external_pressure=1e5)
+
+    assert state.end_burn is False
 
 
 def test_a_line_capped_at_its_remaining_mass_drains_to_zero() -> None:

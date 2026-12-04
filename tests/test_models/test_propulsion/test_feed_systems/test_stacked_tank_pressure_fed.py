@@ -49,9 +49,9 @@ class TestInletStates:
     def test_every_line_gets_a_state_in_one_call(self):
         feed_system = build_triliquid()
 
-        inlet_states = feed_system.get_inlet_states(line_states(feed_system))
+        head_states = feed_system.get_head_states(line_states(feed_system))
 
-        assert set(inlet_states) == {"oxidizer", "fuel", "diluent"}
+        assert set(head_states) == {"oxidizer", "fuel", "diluent"}
 
     def test_the_oxidizer_inlet_reads_the_oxidizer_tank(self):
         oxidizer_mass = 5.0
@@ -66,7 +66,7 @@ class TestInletStates:
             oxidizer_line_resistance=RESISTANCE,
         )
 
-        inlet = feed_system.get_inlet_states(line_states(feed_system))["oxidizer"]
+        inlet = feed_system.get_head_states(line_states(feed_system))["oxidizer"]
 
         assert inlet.fluid_name == "N2O"
         assert inlet.pressure == pytest.approx(
@@ -84,7 +84,7 @@ class TestInletStates:
         oxidizer_mass = oxidizer_tank.initial_fluid_mass
         fuel_mass = fuel_tank.initial_fluid_mass
 
-        inlet = feed_system.get_inlet_states(line_states(feed_system))["fuel"]
+        inlet = feed_system.get_head_states(line_states(feed_system))["fuel"]
 
         assert inlet.fluid_name == fuel_tank.fluid_name
         assert inlet.pressure == pytest.approx(
@@ -97,7 +97,7 @@ class TestInletStates:
         feed_system = build_triliquid(piston_loss=2e5)
         oxidizer_tank = feed_system.lines["oxidizer"].tank
 
-        inlet = feed_system.get_inlet_states(line_states(feed_system))["diluent"]
+        inlet = feed_system.get_head_states(line_states(feed_system))["diluent"]
 
         assert inlet.fluid_name == "Water"
         assert inlet.pressure == pytest.approx(
@@ -110,11 +110,11 @@ class TestInletStates:
         del states["diluent"]
 
         with pytest.raises(ValueError, match="diluent"):
-            feed_system.get_inlet_states(states)
+            feed_system.get_head_states(states)
 
 
-class TestFeedlineHeadPressure:
-    """The cycle sets the feedline head pressure. The line loss depends on the flow."""
+class TestLineHeadPressure:
+    """The cycle sets the line head pressure. The line loss depends on the flow."""
 
     def test_the_oxidizer_head_is_the_stack_pressure(self):
         feed_system = StackedTankPressureFedFeedSystemFactory.build(
@@ -122,7 +122,7 @@ class TestFeedlineHeadPressure:
         )
         oxidizer_tank = feed_system.lines["oxidizer"].tank
 
-        pressures = feed_system.get_inlet_pressures(line_states(feed_system))
+        pressures = feed_system.get_head_pressures(line_states(feed_system))
 
         assert pressures["oxidizer"] == pytest.approx(
             oxidizer_tank.get_pressure(oxidizer_tank.initial_fluid_mass)
@@ -137,7 +137,7 @@ class TestFeedlineHeadPressure:
         )
         oxidizer_tank = feed_system.lines["oxidizer"].tank
 
-        pressures = feed_system.get_inlet_pressures(line_states(feed_system))
+        pressures = feed_system.get_head_pressures(line_states(feed_system))
 
         assert pressures["fuel"] == pytest.approx(
             oxidizer_tank.get_pressure(oxidizer_tank.initial_fluid_mass) - piston_loss
@@ -149,7 +149,7 @@ class TestFeedlineHeadPressure:
         oxidizer_tank = feed_system.lines["oxidizer"].tank
         stack_pressure = oxidizer_tank.get_pressure(oxidizer_tank.initial_fluid_mass)
 
-        pressures = feed_system.get_inlet_pressures(line_states(feed_system))
+        pressures = feed_system.get_head_pressures(line_states(feed_system))
 
         assert pressures["oxidizer"] - pressures["fuel"] == pytest.approx(2e5)
         assert pressures["oxidizer"] == pytest.approx(stack_pressure)
@@ -166,17 +166,17 @@ class TestInjectorSeesTheLineLoss:
                 "fuel": InjectorElementFactory.build(area=8.2e-6 / 0.48),
             }
         )
-        inlet_states = feed_system.get_inlet_states(line_states(feed_system))
+        head_states = feed_system.get_head_states(line_states(feed_system))
         flows = biliquid_states.get_injector_mass_flows(
             TestInjectorSeesTheLineLoss.CHAMBER_PRESSURE,
             injector=injector,
             lines=feed_system.lines,
-            inlet_states=inlet_states,
+            head_states=head_states,
             line_masses={name: 10.0 for name in feed_system.lines},
             is_feeding=True,
-            d_t=1e-4,
+            time_step=1e-4,
         )
-        return injector, inlet_states, flows
+        return injector, head_states, flows
 
     def test_each_element_sees_the_head_less_its_own_line_loss(self):
         feed_system = StackedTankPressureFedFeedSystemFactory.build(
@@ -186,10 +186,10 @@ class TestInjectorSeesTheLineLoss:
                 loss_coefficient=20.0, flow_area=2.0e-5
             ),
         )
-        injector, inlet_states, flows = self.solve(feed_system)
+        injector, head_states, flows = self.solve(feed_system)
 
         for name, line in feed_system.lines.items():
-            head = inlet_states[name]
+            head = head_states[name]
             seen = dataclasses.replace(
                 head,
                 pressure=head.pressure

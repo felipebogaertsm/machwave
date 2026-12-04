@@ -26,7 +26,7 @@ class LineState:
             raise ValueError(f"fluid_mass must be non-negative, got {self.fluid_mass}")
 
 
-class FeedlineResistance(abc.ABC):
+class LineResistance(abc.ABC):
     """
     Hydraulic resistance of the plumbing between a tank and the injector.
 
@@ -49,9 +49,9 @@ class FeedlineResistance(abc.ABC):
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
-class FixedPressureDrop(FeedlineResistance):
+class FixedPressureDrop(LineResistance):
     """
-    Feedline that loses the same pressure at every flow.
+    Line that loses the same pressure at every flow.
 
     The drop is stated for the design flow and holds away from it.
 
@@ -82,9 +82,9 @@ class FixedPressureDrop(FeedlineResistance):
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
-class QuadraticLoss(FeedlineResistance):
+class QuadraticLoss(LineResistance):
     """
-    Feedline that loses pressure with the square of its flow.
+    Line that loses pressure with the square of its flow.
 
     Follows the loss coefficient method. The loss coefficient lumps the friction and
     fitting losses, referred to one flow area. Assumes incompressible flow and a loss
@@ -177,14 +177,14 @@ class PropellantLine:
         role: Whether the line carries an oxidizer, a fuel, or an additive such
             as a triliquid diluent or a coolant.
         tank: Tank the line draws from.
-        resistance: Hydraulic resistance of the feedline from the tank to the
-            injector. None for a line that loses nothing on the way.
+        resistance: Hydraulic resistance of the line from the tank to the
+            injector. Defaults to a zero fixed pressure drop.
     """
 
     name: str
     role: propellant_components.ComponentRole
     tank: tank_models.Tank
-    resistance: FeedlineResistance | None = None
+    resistance: LineResistance = FixedPressureDrop(pressure_drop=0.0)
 
     def __post_init__(self) -> None:
         if not self.name:

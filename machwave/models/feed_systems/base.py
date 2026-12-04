@@ -47,14 +47,14 @@ class FeedSystem(ABC):
         """Return every line carrying the given role, in the order they were given."""
         return tuple(line for line in self.lines.values() if line.role == role)
 
-    def get_inlet_states(
+    def get_head_states(
         self, line_states: Mapping[str, line_models.LineState]
     ) -> dict[str, fluid_state_models.FluidState]:
         """
-        Return the state at the head of every feedline.
+        Return the state at the head of every line.
 
         Each state is the tank fluid at the tank temperature and density, at the
-        pressure the cycle delivers to the feedline. A cycle that heats or works on a
+        pressure the cycle delivers to the line. A cycle that heats or works on a
         propellant on the way, such as a regenerative jacket or a pump, overrides this.
 
         Args:
@@ -62,7 +62,7 @@ class FeedSystem(ABC):
                 line name.
 
         Returns:
-            Feedline head state of every line, keyed by line name.
+            Line head state of every line, keyed by line name.
 
         Raises:
             ValueError: If any line of the system has no state.
@@ -71,14 +71,14 @@ class FeedSystem(ABC):
         if missing:
             raise ValueError(f"no line state was given for {missing}")
 
-        inlet_pressures = self.get_inlet_pressures(line_states)
+        head_pressures = self.get_head_pressures(line_states)
 
-        inlet_states = {}
+        head_states = {}
         for name, line in self.lines.items():
             line_state = line_states[name]
-            inlet_states[name] = fluid_state_models.FluidState(
+            head_states[name] = fluid_state_models.FluidState(
                 fluid_name=line.tank.fluid_name,
-                pressure=inlet_pressures[name],
+                pressure=head_pressures[name],
                 temperature=line.tank.get_temperature(
                     line_state.fluid_mass, line_state.internal_energy
                 ),
@@ -86,22 +86,22 @@ class FeedSystem(ABC):
                     line_state.fluid_mass, line_state.internal_energy
                 ),
             )
-        return inlet_states
+        return head_states
 
     @abstractmethod
-    def get_inlet_pressures(
+    def get_head_pressures(
         self, line_states: Mapping[str, line_models.LineState]
     ) -> dict[str, float]:
         """
-        Compute the pressure delivered to the head of every feedline [Pa].
+        Compute the pressure delivered to the head of every line [Pa].
 
-        The feedline resistance is not taken here.
+        The line resistance is not taken here.
 
         Args:
             line_states: Fluid mass and internal energy of every line, keyed by
                 line name.
 
         Returns:
-            Feedline head pressure of every line [Pa], keyed by line name.
+            Line head pressure of every line [Pa], keyed by line name.
         """
         pass

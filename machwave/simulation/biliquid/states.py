@@ -28,23 +28,24 @@ def _get_line_mass_flow(
     chamber_pressure: float,
     *,
     element: injector_models.InjectorElement,
-    resistance: line_models.FeedlineResistance,
+    resistance: line_models.LineResistance,
     head_state: fluid_state_models.FluidState,
     lossless_flow: float,
 ) -> float:
     """
     Flow a line delivers through its injector element [kg/s].
 
-    The element sees the head pressure less the feedline loss at the same flow, and
-    the flow is solved between zero and the lossless flow. If the element passes no
-    less at the lower inlet pressure, as the homogeneous equilibrium model does from
-    a saturated inlet, the lossless flow is returned.
+    The element sees the head pressure less the line loss at the same flow. A loss
+    that does not change with the flow is taken directly. Any other is solved
+    between zero and the lossless flow, unless the element passes no less at the
+    lower inlet pressure, as the homogeneous equilibrium model does from a saturated
+    inlet, in which case the lossless flow is returned.
 
     Args:
         chamber_pressure: Chamber pressure [Pa].
         element: Injector element the line flows through.
-        resistance: Hydraulic resistance of the feedline.
-        head_state: Propellant state at the head of the feedline, with no
+        resistance: Hydraulic resistance of the line.
+        head_state: Propellant state at the head of the line, with no
             line loss taken.
         lossless_flow: Flow the element passes from the head state [kg/s].
 
@@ -55,16 +56,25 @@ def _get_line_mass_flow(
     if lossless_flow <= 0.0:
         return lossless_flow
 
-    def get_flow_residual(mass_flow: float) -> float:
-        inlet = fluid_state_models.FluidState(
-            fluid_name=head_state.fluid_name,
-            pressure=head_state.pressure
-            - resistance.get_pressure_drop(mass_flow, head_state.density),
-            temperature=head_state.temperature,
-            density=head_state.density,
+    def get_element_flow(pressure_drop: float) -> float:
+        inlet = dataclasses.replace(
+            head_state, pressure=head_state.pressure - pressure_drop
         )
-        return mass_flow - element.get_mass_flow(
-            inlet=inlet, chamber_pressure=chamber_pressure
+        return element.get_mass_flow(inlet=inlet, chamber_pressure=chamber_pressure)
+
+    drop_without_flow = resistance.get_pressure_drop(0.0, head_state.density)
+    if drop_without_flow == resistance.get_pressure_drop(
+        lossless_flow, head_state.density
+    ):
+        return (
+            lossless_flow
+            if drop_without_flow == 0.0
+            else get_element_flow(drop_without_flow)
+        )
+
+    def get_flow_residual(mass_flow: float) -> float:
+        return mass_flow - get_element_flow(
+            resistance.get_pressure_drop(mass_flow, head_state.density)
         )
 
     if get_flow_residual(lossless_flow) <= 0.0:
@@ -86,52 +96,54 @@ def get_injector_mass_flows(
     *,
     injector: injector_models.Injector,
     lines: Mapping[str, line_models.PropellantLine],
-    inlet_states: Mapping[str, fluid_state_models.FluidState],
+    head_states: Mapping[str, fluid_state_models.FluidState],
     line_masses: Mapping[str, float],
     is_feeding: bool,
-    d_t: float,
+    time_step: float,
 ) -> dict[str, float]:
     """
     Injector flow on every line at the given chamber pressure [kg/s].
 
-    A line with a feedline resistance has its flow solved with its own loss. No line
-    delivers more than the mass it has left over the timestep.
+    Every line has its flow solved with its own line loss. No line delivers more than
+    the mass it has left over the timestep.
 
     Args:
         chamber_pressure: Chamber pressure [Pa].
         injector: Injector, with one element per line.
         lines: Propellant line of every element, keyed by line name.
-        inlet_states: Propellant state at the head of every feedline, keyed by
+        head_states: Propellant state at the head of every line, keyed by
             line name.
         line_masses: Fluid mass left on every line [kg], keyed by line name.
         is_feeding: Whether the feed system is still delivering.
-        d_t: Time increment [s].
+        time_step: Time increment [s].
 
     Raises:
-        ValueError: If any element of the injector has no inlet state.
-        KeyError: If any element of the injector has no propellant line.
+        ValueError: If any element of the injector has no head state or no
+            propellant line.
     """
+    missing_lines = [name for name in injector.elements if name not in lines]
+    if missing_lines:
+        raise ValueError(f"no propellant line was given for {missing_lines}")
+
     if not is_feeding:
-        return {name: 0.0 for name in inlet_states}
+        return {name: 0.0 for name in head_states}
 
     lossless_flows = injector.get_mass_flows(
-        inlet_states=inlet_states, chamber_pressure=chamber_pressure
+        inlet_states=head_states, chamber_pressure=chamber_pressure
     )
     flows = {
-        name: (
-            flow
-            if (resistance := lines[name].resistance) is None
-            else _get_line_mass_flow(
-                chamber_pressure,
-                element=injector.elements[name],
-                resistance=resistance,
-                head_state=inlet_states[name],
-                lossless_flow=flow,
-            )
+        name: _get_line_mass_flow(
+            chamber_pressure,
+            element=injector.elements[name],
+            resistance=lines[name].resistance,
+            head_state=head_states[name],
+            lossless_flow=flow,
         )
         for name, flow in lossless_flows.items()
     }
-    return {name: min(flow, line_masses[name] / d_t) for name, flow in flows.items()}
+    return {
+        name: min(flow, line_masses[name] / time_step) for name, flow in flows.items()
+    }
 
 
 def get_total_injector_mass_flow(
@@ -268,7 +280,7 @@ class BiliquidEngineState(simulation_states.MotorState):
         propellant_mass = sum(fluid_masses.values())
         self.propellant_mass.append(propellant_mass)
 
-        inlet_states = feed_system.get_inlet_states(
+        head_states = feed_system.get_head_states(
             {
                 name: line_models.LineState(
                     fluid_mass=fluid_masses[name],
@@ -278,9 +290,9 @@ class BiliquidEngineState(simulation_states.MotorState):
             }
         )
 
-        tank_pressures = {name: inlet.pressure for name, inlet in inlet_states.items()}
+        tank_pressures = {name: head.pressure for name, head in head_states.items()}
         tank_temperatures = {
-            name: inlet.temperature for name, inlet in inlet_states.items()
+            name: head.temperature for name, head in head_states.items()
         }
         for name in self.lines:
             self.tank_pressure_per_line[name].append(tank_pressures[name])
@@ -289,16 +301,21 @@ class BiliquidEngineState(simulation_states.MotorState):
         is_feeding = (
             not self.end_burn
             and all(fluid_mass > 0 for fluid_mass in fluid_masses.values())
-            and all(pressure > chamber_pressure for pressure in tank_pressures.values())
+            and all(
+                pressure > chamber_pressure
+                for pressure in self._get_zero_flow_inlet_pressures(
+                    head_states
+                ).values()
+            )
         )
         injector_flows = functools.partial(
             get_injector_mass_flows,
             injector=self.motor.thrust_chamber.injector,
             lines=self.lines,
-            inlet_states=inlet_states,
+            head_states=head_states,
             line_masses=fluid_masses,
             is_feeding=is_feeding,
-            d_t=d_t,
+            time_step=d_t,
         )
         mass_flows = injector_flows(chamber_pressure)
         for name, mass_flow in mass_flows.items():
@@ -403,6 +420,28 @@ class BiliquidEngineState(simulation_states.MotorState):
                 fluid_mass=fluid_masses[name],
                 mass_drained=mass_consumed[name],
             )
+
+    def _get_zero_flow_inlet_pressures(
+        self, head_states: Mapping[str, fluid_state_models.FluidState]
+    ) -> dict[str, float]:
+        """
+        Injector inlet pressure of every line as its flow goes to zero [Pa].
+
+        A line whose head is no more than its zero-flow loss above the chamber
+        pressure cannot feed.
+
+        Args:
+            head_states: Propellant state at the head of every line, keyed by line
+                name.
+
+        Returns:
+            Head pressure less the line loss at zero flow [Pa], keyed by line name.
+        """
+        return {
+            name: head.pressure
+            - self.lines[name].resistance.get_pressure_drop(0.0, head.density)
+            for name, head in head_states.items()
+        }
 
     @staticmethod
     def _drain_internal_energy(

@@ -1,4 +1,4 @@
-"""The injector flow of a line solved together with its own feedline loss."""
+"""The injector flow of a line solved together with its own loss."""
 
 from __future__ import annotations
 
@@ -29,10 +29,10 @@ def solve(line, element, head_state=None, chamber_pressure=CHAMBER_PRESSURE):
         chamber_pressure,
         injector=injector_models.Injector(elements={line.name: element}),
         lines={line.name: line},
-        inlet_states={line.name: head_state or ETHANOL_HEAD},
+        head_states={line.name: head_state or ETHANOL_HEAD},
         line_masses={line.name: math.inf},
         is_feeding=True,
-        d_t=1.0,
+        time_step=1.0,
     )[line.name]
 
 
@@ -191,14 +191,29 @@ class TestCap:
             CHAMBER_PRESSURE,
             injector=injector,
             lines={"fuel": line},
-            inlet_states={
+            head_states={
                 "fuel": FluidStateFactory.build(
                     fluid_name="Ethanol", pressure=HEAD_PRESSURE, density=DENSITY
                 )
             },
             line_masses={"fuel": 1e-6},
             is_feeding=True,
-            d_t=1e-4,
+            time_step=1e-4,
         )
 
         assert flows["fuel"] == pytest.approx(1e-2)
+
+
+def test_rejects_an_element_with_no_propellant_line():
+    element = InjectorElementFactory.build()
+
+    with pytest.raises(ValueError, match="no propellant line"):
+        biliquid_states.get_injector_mass_flows(
+            CHAMBER_PRESSURE,
+            injector=injector_models.Injector(elements={"fuel": element}),
+            lines={},
+            head_states={"fuel": ETHANOL_HEAD},
+            line_masses={"fuel": math.inf},
+            is_feeding=True,
+            time_step=1.0,
+        )

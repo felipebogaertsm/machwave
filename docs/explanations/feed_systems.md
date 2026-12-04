@@ -11,7 +11,7 @@ A propellant line has four attributes:
 1. **Name**: identifies the line across the whole simulation.
 2. **Role**: the part the propellant plays in the mixture (oxidizer, fuel or additive).
 3. **Tank**: the tank the line drains from.
-4. **Resistance**: the hydraulic resistance of the feedline from the tank to the injector, or none.
+4. **Resistance**: the hydraulic resistance of the line from the tank to the injector, or none.
 
 The feed system holds its lines keyed by name and works on all of them at once: it receives the state of every line and returns a result for every line.
 A cycle is defined by how it pressurizes its lines, whatever their number.
@@ -25,7 +25,7 @@ Flows are summed by role, so the mixture ratio keeps its meaning at any propella
 
 ## The Injector Face
 
-The feed system owns everything upstream of the injector face: tank state, feedline pressure drop and the piston in a stacked-tank cycle.
+The feed system owns everything upstream of the injector face: tank state, line pressure drop and the piston in a stacked-tank cycle.
 The injector owns the orifice.
 
 What passes between them is the fluid state at the face: fluid name, pressure, temperature and density.
@@ -34,14 +34,14 @@ That is the whole interface, so the injector never sees a tank.
 ```mermaid
 flowchart LR
     TANK["Tank"] -->|"pressure, temperature, density"| PISTON["piston loss"]
-    PISTON -->|"fluid state at the feedline head"| LINE["feedline loss"]
+    PISTON -->|"fluid state at the line head"| LINE["line loss"]
     LINE -->|"fluid state at the face"| EL["Injector element"]
     EL -->|"mass flow, kg/s"| CH["Combustion chamber"]
 ```
 
 ## Solving Every Line Together
 
-The feed system takes the state of every line and returns the state at the head of every feedline in a single call.
+The feed system takes the state of every line and returns the state at the head of every line in a single call.
 
 The lines are solved together because they can be coupled.
 In a stacked-tank cycle the fuel is pressurized by the oxidizer ullage through a piston, so the fuel inlet pressure depends on the oxidizer state.
@@ -65,7 +65,7 @@ $$
 
 where:
 
-- $P_{\text{head},i}$ is the pressure at the head of the line's feedline [Pa]
+- $P_{\text{head},i}$ is the pressure at the head of the line [Pa]
 - $P_{\text{tank},p}$ is the pressure of the pressurizing line's tank [Pa]
 - $\Delta P_{\text{piston}}$ is the pressure loss across the piston [Pa], taken by every line below the top of the stack
 
@@ -85,9 +85,9 @@ An empty tank has zero pressure, which stops the flow at the injector element.
 
 This is the arrangement of an oxidizer-only hybrid feed and of a monoliquid engine.
 
-## Feedline Loss
+## Line Loss
 
-The injector element sees the feedline head pressure less the feedline loss:
+The injector element sees the line head pressure less the line loss:
 
 $$
 P_\text{inlet} = P_\text{head} - \Delta P_\text{line}
@@ -96,26 +96,26 @@ $$
 where:
 
 - $P_\text{inlet}$ is the pressure at the injector inlet [Pa]
-- $\Delta P_\text{line}$ is the pressure loss along the feedline [Pa]
+- $\Delta P_\text{line}$ is the pressure loss along the line [Pa]
 
-Each line takes one of two loss models, or none:
+Each line takes one of two loss models:
 
-| Model | $\Delta P_\text{line}$ | Inputs | Holds |
-| --- | --- | --- | --- |
-| Fixed pressure drop | Constant | $\Delta P_\text{line}$ | At the design flow only |
-| Loss coefficient method (Idelchik, Ch. 1) | $K\, \dot{m}^2 / (2 \rho A^2)$ | $K$, $A$ | At any flow, for incompressible, fully turbulent flow |
+| Model | $\Delta P_\text{line}$ | Inputs |
+| --- | --- | --- |
+| Fixed pressure drop | Constant | $\Delta P_\text{line}$ |
+| Loss coefficient method (Idelchik, Ch. 1) | $K\, \dot{m}^2 / (2 \rho A^2)$ | $K$, $A$ |
 
 where:
 
 - $K$ is the loss coefficient, which lumps the friction and fitting losses [-]
 - $\dot{m}$ is the line mass flow [kg/s]
-- $\rho$ is the fluid density at the feedline head [kg/m³]
+- $\rho$ is the fluid density at the line head [kg/m³]
 - $A$ is the flow area $K$ is referred to [m²]
 
 A fixed drop stops the flow once the head is less than $\Delta P_\text{line}$ above the chamber pressure.
 The loss coefficient method keeps the line flowing down to any positive difference, because its loss vanishes with the flow.
 Its loss depends on the flow the injector element passes, so the two are solved together, as the coupling below describes.
-A line with no resistance loses nothing.
+A line given no loss model takes a zero fixed pressure drop.
 
 ## The Orifice
 
@@ -152,20 +152,21 @@ The orifice is choked when the maximum lies above the chamber pressure, and then
 
 ## Coupling with the Chamber
 
-Each timestep, the feedline head state of every line is read once.
-At each chamber pressure the Runge–Kutta solver tries, the flow of every line with a resistance is solved together with its injector element:
+Each timestep, the line head state of every line is read once.
+At each chamber pressure the Runge–Kutta solver tries, the flow of every line is the flow at which its injector element, fed the head pressure less the line loss at that same flow, passes that flow.
 
-- The element sees the head pressure less the feedline loss at the same flow.
-- A bracketed root find takes the flow between zero and the flow with no feedline loss.
-- An element that passes no less flow at the lower inlet pressure keeps the flow with no feedline loss.
-  The homogeneous equilibrium model does this from a saturated inlet.
+The model has these consequences:
+
+- A line stops feeding once its head is no more than its loss at zero flow above the chamber pressure.
+- An element that passes no less flow at a lower inlet pressure keeps the flow with no line loss.
+  The homogeneous equilibrium model does this from a saturated inlet, so a saturated line takes no line loss.
 
 No line can deliver more than the mass it has left over the timestep.
 
 ```mermaid
 flowchart LR
     STATE["Engine state"] -->|"line states"| FEED["Feed system"]
-    FEED -->|"feedline head states"| INJ["Injector and feedline losses"]
+    FEED -->|"line head states"| INJ["Injector and line losses"]
     INJ -->|"mass flow per line, kg/s"| STATE
     STATE -->|"chamber pressure, O/F"| PROP["Propellant"]
     PROP -->|"thermochemical properties"| STATE
@@ -203,18 +204,18 @@ The thermochemistry of a three-propellant mixture is a separate problem: the equ
 
 ## Implementation
 
-A line is a [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine], with its role given by [`ComponentRole`][machwave.models.propellants.components.ComponentRole], its tank by [`Tank`][machwave.models.feed_systems.tank.Tank] and its feedline loss by a [`FeedlineResistance`][machwave.models.feed_systems.lines.FeedlineResistance]: [`FixedPressureDrop`][machwave.models.feed_systems.lines.FixedPressureDrop] or [`QuadraticLoss`][machwave.models.feed_systems.lines.QuadraticLoss].
+A line is a [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine], with its role given by [`ComponentRole`][machwave.models.propellants.components.ComponentRole], its tank by [`Tank`][machwave.models.feed_systems.tank.Tank] and its line loss by a [`LineResistance`][machwave.models.feed_systems.lines.LineResistance]: [`FixedPressureDrop`][machwave.models.feed_systems.lines.FixedPressureDrop] or [`QuadraticLoss`][machwave.models.feed_systems.lines.QuadraticLoss].
 The state each line contributes per timestep is a [`LineState`][machwave.models.feed_systems.lines.LineState], and the state at the injector face is a [`FluidState`][machwave.common.fluid_state.FluidState].
 
 Every cycle derives from [`FeedSystem`][machwave.models.feed_systems.base.FeedSystem].
-[`get_inlet_states`][machwave.models.feed_systems.base.FeedSystem.get_inlet_states] solves every line in one call; a concrete cycle implements only [`get_inlet_pressures`][machwave.models.feed_systems.base.FeedSystem.get_inlet_pressures], and the base class builds the fluid states from the tanks.
+[`get_head_states`][machwave.models.feed_systems.base.FeedSystem.get_head_states] solves every line in one call; a concrete cycle implements only [`get_head_pressures`][machwave.models.feed_systems.base.FeedSystem.get_head_pressures], and the base class builds the fluid states from the tanks.
 The two cycles are [`StackedTankPressureFedFeedSystem`][machwave.models.feed_systems.cycles.StackedTankPressureFedFeedSystem] and [`SingleLinePressureFedFeedSystem`][machwave.models.feed_systems.cycles.SingleLinePressureFedFeedSystem].
 Self-pressurization, blowdown and the energy balance are handled by [`Tank.get_pressure`][machwave.models.feed_systems.tank.Tank.get_pressure].
 
 The orifice is an [`InjectorElement`][machwave.models.thrust_chamber.injector.InjectorElement], and an [`Injector`][machwave.models.thrust_chamber.injector.Injector] holds one element per line name.
 [`get_mass_flows`][machwave.models.thrust_chamber.injector.Injector.get_mass_flows] returns the flow of every line at a given chamber pressure.
 
-The coupling with the chamber, including the solve of each line flow with its feedline loss, happens in [`BiliquidEngineState.run_timestep`][machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep].
+The coupling with the chamber, including the solve of each line flow with its line loss, happens in [`BiliquidEngineState.run_timestep`][machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep].
 
 # References
 

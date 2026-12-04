@@ -7,13 +7,13 @@ Concrete feed-system cycle implementations. A *cycle* is the topology that deter
 - [`StackedTankPressureFedFeedSystem`](#stackedtankpressurefedfeedsystem) — Pressure-fed engine with the oxidizer tank stacked directly above a piston-separated fuel tank. Tank pressure provides both propellants' driving head.
 - [`SingleLinePressureFedFeedSystem`](#singlelinepressurefedfeedsystem) — Pressure-fed engine feeding one line, which the tank pressurizes itself. The one-line case of the contract: an oxidizer-only hybrid feed or a monoliquid.
 
-The cycle reads tank state through the [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine] instances it was constructed with, and combines that state with any [component specs](components.md) it owns to say what reaches the injector face. The simulation step lives in [`BiliquidEngineState.run_timestep`][machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep], which calls `get_inlet_states` once per integration step and hands the results to the [`Injector`][machwave.models.thrust_chamber.injector.Injector] at each chamber pressure the solver tries.
+The cycle reads tank state through the [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine] instances it was constructed with, and combines that state with any [component specs](components.md) it owns to say what reaches the injector face. The simulation step lives in [`BiliquidEngineState.run_timestep`][machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep], which calls `get_head_states` once per integration step and hands the results to the [`Injector`][machwave.models.thrust_chamber.injector.Injector] at each chamber pressure the solver tries.
 
 ---
 
 ## `StackedTankPressureFedFeedSystem`
 
-A pressure-fed engine whose propellant tanks are arranged as a single vertical stack separated by a piston. The tank at the top of the stack — `pressurizing_line` — pressurises every propellant: directly for its own line, and through the piston for every line below it. Pressure loss across the piston is captured by `piston_loss`, and each feedline loses what its [`FeedlineResistance`][machwave.models.feed_systems.lines.FeedlineResistance] takes at the line flow.
+A pressure-fed engine whose propellant tanks are arranged as a single vertical stack separated by a piston. The tank at the top of the stack — `pressurizing_line` — pressurises every propellant: directly for its own line, and through the piston for every line below it. Pressure loss across the piston is captured by `piston_loss`, and each line loses what its [`LineResistance`][machwave.models.feed_systems.lines.LineResistance] takes at the line flow.
 
 **Construction**
 
@@ -61,15 +61,21 @@ feed_system = StackedTankPressureFedFeedSystem(
 )
 ```
 
-**Mass-flow model.** The feed system supplies the inlet state of every line and the injector does the orifice dispatch. Inlet pressure is the pressurizing tank pressure for its own line and that pressure less `piston_loss` for every line below the piston, each less its feedline loss at the line flow; downstream pressure is `chamber_pressure`. Inlet density comes from [`Tank.get_density`][machwave.models.feed_systems.tank.Tank.get_density]. The injector picks the orifice model per line from its [`MassFlowModel`][machwave.models.thrust_chamber.injector.MassFlowModel].
+**Mass-flow model.** The feed system supplies the head state of every line and the injector does the orifice dispatch.
+Head pressure is the pressurizing tank pressure for its own line and that pressure less `piston_loss` for every line below the piston.
+The injector inlet pressure is the head pressure less the line loss at the line flow.
+Downstream pressure is `chamber_pressure`.
+Head density comes from [`Tank.get_density`][machwave.models.feed_systems.tank.Tank.get_density].
+The injector picks the orifice model per line from its [`MassFlowModel`][machwave.models.thrust_chamber.injector.MassFlowModel].
 
-The feedline loss is a [`FixedPressureDrop`][machwave.models.feed_systems.lines.FixedPressureDrop], the same at every flow, or a [`QuadraticLoss`][machwave.models.feed_systems.lines.QuadraticLoss], which grows with the square of the line flow. A line with no resistance loses nothing.
+The line loss is a [`FixedPressureDrop`][machwave.models.feed_systems.lines.FixedPressureDrop], the same at every flow, or a [`QuadraticLoss`][machwave.models.feed_systems.lines.QuadraticLoss], which grows with the square of the line flow.
+A line given no loss model takes a zero fixed pressure drop.
 
 ---
 
 ## `SingleLinePressureFedFeedSystem`
 
-One propellant line, pressurized by its own tank: a self-pressurized propellant rides its vapor pressure while liquid remains, then blows down on the real-gas equation of state. What reaches the injector is that pressure less the feedline loss at the line flow. An empty tank delivers nothing, which stops the flow at the injector element.
+One propellant line, pressurized by its own tank: a self-pressurized propellant rides its vapor pressure while liquid remains, then blows down on the real-gas equation of state. What reaches the injector is that pressure less the line loss at the line flow. An empty tank delivers nothing, which stops the flow at the injector element.
 
 **Construction**
 
