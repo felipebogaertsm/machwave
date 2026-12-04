@@ -3,10 +3,21 @@ import typing
 import machwave.adapters.rocketpy.base as rocketpy_base
 import machwave.adapters.rocketpy.generic_motor as rocketpy_generic_motor
 import machwave.adapters.rocketpy.solid_motor as rocketpy_solid_motor
+import machwave.models.grain.geometries as grain_geometries
 import machwave.models.motors as motors_models
 
 if typing.TYPE_CHECKING:
+    import machwave.models.grain as grain_models
     import machwave.simulation.solid.results as solid_results
+
+
+def _is_supported_by_solid_motor(grain: "grain_models.Grain") -> bool:
+    if not grain.segments:
+        raise ValueError("Grain must have at least one segment, got 0")
+    return (
+        isinstance(grain.segments[0], grain_geometries.BatesSegment)
+        and not grain.get_segment_mismatches()
+    )
 
 
 def create_rocketpy_motor(
@@ -27,9 +38,9 @@ def create_rocketpy_motor(
     Raises:
         ValueError: If a solid motor's grain has no segments.
     """
-    if isinstance(
-        motor, motors_models.SolidMotor
-    ) and rocketpy_solid_motor.is_supported_by_solid_motor(motor.grain):
+    if isinstance(motor, motors_models.SolidMotor) and _is_supported_by_solid_motor(
+        motor.grain
+    ):
         return rocketpy_solid_motor.RocketPySolidMotorAdapter(
             motor=motor,
             simulation_result=typing.cast(
