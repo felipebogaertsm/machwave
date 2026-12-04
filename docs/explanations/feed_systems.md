@@ -86,7 +86,7 @@ This is the arrangement of an oxidizer-only hybrid feed and of a monoliquid engi
 
 ## The Orifice
 
-An injector element is a discharge coefficient, a flow area and a mass flow model.
+An injector element is a discharge coefficient, a flow area and a non-equilibrium factor.
 It depends only on its own inlet state and the chamber pressure, and delivers no flow once the chamber pressure reaches the inlet pressure (backflow is not modeled).
 
 The **single-phase incompressible** (SPI) orifice equation applies to a subcooled liquid:
@@ -116,6 +116,22 @@ G(P) = \rho(P)\, \sqrt{2 \left(h_\text{inlet} - h(P)\right)}, \qquad G_\text{HEM
 $$
 
 The orifice is choked when the maximum lies above the chamber pressure, and then the flow no longer responds to $P_0$.
+
+Every element blends the two by Dyer's non-homogeneous non-equilibrium model (Dyer et al. 2007, Eqs. 35 to 37):
+
+$$
+\dot{m} = \frac{\kappa}{1 + \kappa}\, \dot{m}_\text{SPI} + \frac{1}{1 + \kappa}\, \dot{m}_\text{HEM}, \qquad \kappa = f \sqrt{\frac{P_\text{inlet} - P_0}{P_v - P_0}}
+$$
+
+where:
+
+- $\dot{m}_\text{SPI}$ and $\dot{m}_\text{HEM}$ are the two flows above [kg/s]
+- $P_v$ is the vapor pressure at the inlet temperature [Pa]
+- $f$ is the non-equilibrium factor of the element [-]
+
+A liquid whose vapor pressure is at or below the chamber pressure takes the SPI flow.
+The factor calibrates the element against cold-flow data, next to the discharge coefficient.
+An infinite factor gives the SPI flow without any CoolProp call.
 
 ## Coupling with the Chamber
 
@@ -181,3 +197,4 @@ The coupling with the chamber happens in [`BiliquidEngineState.run_timestep`][ma
 
 1. Sutton, G. P., & Biblarz, O. (2017). *Rocket Propulsion Elements* (9th ed.). Wiley. Sections 6.3 and 10.2.
 2. Whitmore, S. A., & Chandler, S. N. (2010). Engineering model for self-pressurizing saturated-N2O-propellant feed systems. *Journal of Propulsion and Power*, 26(4), 706-714.
+3. Dyer, J., Doran, E., Dunn, Z., Lohner, K., Zilliac, G., & Cantwell, B. (2007). Modeling Feed System Flow Physics for Self-Pressurizing Propellants. *AIAA 2007-5702*.
