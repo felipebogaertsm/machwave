@@ -69,22 +69,9 @@ feed_system = StackedTankPressureFedFeedSystem(
 )
 ```
 
-**Piston travel.** The lines below the piston stay liquid-full at their loading temperature.
-Their tanks must be built with `isothermal=True`.
-As they drain, the fluid at the top of the stack fills its own tank volume plus the liquid volume pushed out below:
-
-$$
-V_{top}(t) = V_{top,0} + \sum_j \frac{m_{j,0} - m_j(t)}{\rho_{l,j}}
-$$
-
-[`get_tank_volumes`][machwave.models.feed_systems.base.FeedSystem.get_tank_volumes] returns this volume for any set of line masses.
-The top tank state is evaluated at that volume.
-Its energy balance also subtracts the boundary work done on the piston.
-
 **Mass-flow model.** The feed system supplies the state at the head of every feedline.
 The line at the top of the stack gets the pressurizing tank pressure, and every line below the piston gets that pressure less `piston_loss`, whatever the flow.
 Density comes from [`Tank.get_density`][machwave.models.feed_systems.tank.Tank.get_density].
-For the top tank it is evaluated at the volume the piston has swept to.
 Each line's [`FeedlineResistance`][machwave.models.feed_systems.lines.FeedlineResistance] then takes a loss that grows with the square of the line flow.
 [`get_line_mass_flow`][machwave.simulation.biliquid.states.get_line_mass_flow] solves the injector element flow together with that loss at every chamber pressure the integrator tries.
 The injector picks the orifice model per line from its [`MassFlowModel`][machwave.models.thrust_chamber.injector.MassFlowModel].

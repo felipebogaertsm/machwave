@@ -439,17 +439,11 @@ class BiliquidEngineState(simulation_states.MotorState):
         if internal_energy is None or (mass_drained <= 0.0 and swept_volume == 0.0):
             return internal_energy
 
-        outflow_specific_enthalpy = (
-            tank.get_outflow_specific_enthalpy(
-                fluid_mass, internal_energy, mass_drained=mass_drained, volume=volume
-            )
-            if mass_drained > 0.0
-            else 0.0
+        outflow_specific_enthalpy = tank.get_outflow_specific_enthalpy(
+            fluid_mass, internal_energy, mass_drained=mass_drained, volume=volume
         )
         boundary_work = (
             tank.get_pressure(fluid_mass, internal_energy, volume=volume) * swept_volume
-            if swept_volume != 0.0
-            else 0.0
         )
         return (
             internal_energy - mass_drained * outflow_specific_enthalpy - boundary_work
