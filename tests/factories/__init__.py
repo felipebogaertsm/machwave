@@ -31,6 +31,7 @@ __all__ = [
     "StackedTankPressureFedFeedSystemFactory",
     "StarGrainSegmentFactory",
     "TankFactory",
+    "TankPlacementFactory",
     "WagonWheelGrainSegmentFactory",
 ]
 
@@ -40,6 +41,7 @@ from tests.factories.feed_systems import (
     SingleLinePressureFedFeedSystemFactory,
     StackedTankPressureFedFeedSystemFactory,
     TankFactory,
+    TankPlacementFactory,
 )
 from tests.factories.grain import (
     BatesSegmentFactory,
