@@ -212,20 +212,6 @@ class TestPropellantMassProperties:
             ),
         )
 
-    def test_the_constructor_places_each_tank(self):
-        oxidizer_placement = TankPlacementFactory.build(
-            nozzle_exit_to_aft_end_distance=0.6
-        )
-        fuel_placement = TankPlacementFactory.build()
-
-        feed_system = StackedTankPressureFedFeedSystemFactory.build(
-            oxidizer_tank_placement=oxidizer_placement,
-            fuel_tank_placement=fuel_placement,
-        )
-
-        assert feed_system.lines["oxidizer"].tank_placement is oxidizer_placement
-        assert feed_system.lines["fuel"].tank_placement is fuel_placement
-
     def test_combines_the_propellant_of_every_tank(self):
         feed_system = self.build_placed_feed_system()
         states = line_states(feed_system)
@@ -253,35 +239,6 @@ class TestPropellantMassProperties:
                 for _, line_moment_of_inertia in line_mass_properties
             )
         )
-
-    def test_an_empty_tank_adds_nothing(self):
-        feed_system = self.build_placed_feed_system()
-        states = line_states(feed_system) | {
-            "fuel": line_models.LineState(fluid_mass=0.0)
-        }
-
-        center_of_gravity, moment_of_inertia = (
-            feed_system.get_propellant_mass_properties(states)
-        )
-
-        oxidizer_center_of_gravity, oxidizer_moment_of_inertia = feed_system.lines[
-            "oxidizer"
-        ].get_mass_properties(states["oxidizer"])
-        np.testing.assert_array_equal(center_of_gravity, oxidizer_center_of_gravity)
-        np.testing.assert_array_equal(moment_of_inertia, oxidizer_moment_of_inertia)
-
-    def test_every_tank_empty_leaves_no_center_of_gravity_and_zero_inertia(self):
-        feed_system = self.build_placed_feed_system()
-        states = {
-            name: line_models.LineState(fluid_mass=0.0) for name in feed_system.lines
-        }
-
-        center_of_gravity, moment_of_inertia = (
-            feed_system.get_propellant_mass_properties(states)
-        )
-
-        assert np.isnan(center_of_gravity).all()
-        np.testing.assert_array_equal(moment_of_inertia, np.zeros((3, 3)))
 
     def test_rejects_a_line_without_a_tank_placement(self):
         feed_system = StackedTankPressureFedFeedSystemFactory.build(

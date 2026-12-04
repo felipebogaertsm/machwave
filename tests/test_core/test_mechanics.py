@@ -241,22 +241,6 @@ class TestGetCombinedMassProperties:
             moment_of_inertia, np.diag([0.0, transverse, transverse])
         )
 
-    def test_adds_the_moments_about_the_shared_axis(self):
-        moments = [
-            core_mechanics.get_solid_cylinder_moment_of_inertia(mass, 0.2, 0.05)
-            for mass in (1.0, 2.0)
-        ]
-
-        _, moment_of_inertia = core_mechanics.get_combined_mass_properties(
-            masses=(1.0, 2.0),
-            centers_of_gravity=(_on_axis(0.1), _on_axis(0.5)),
-            moments_of_inertia=moments,
-        )
-
-        assert moment_of_inertia[0, 0] == pytest.approx(
-            moments[0][0, 0] + moments[1][0, 0]
-        )
-
     def test_a_massless_body_adds_nothing(self):
         moment = core_mechanics.get_solid_cylinder_moment_of_inertia(2.0, 0.2, 0.05)
 

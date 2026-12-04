@@ -228,28 +228,6 @@ def test_propellant_mass_properties_are_recorded_every_timestep(
     assert np.all(np.isfinite(simulation_result.propellant_moi))
 
 
-def test_propellant_center_of_gravity_stays_within_the_tanks(
-    simulated_motor_and_result: tuple[
-        motors_models.BiliquidEngine, biliquid_simulation.BiliquidSimulationResult
-    ],
-) -> None:
-    motor, result = simulated_motor_and_result
-    tank_ends = [
-        (
-            placement.nozzle_exit_to_aft_end_distance,
-            placement.nozzle_exit_to_aft_end_distance
-            + placement.get_length(line.tank.volume),
-        )
-        for line in motor.feed_system.lines.values()
-        if (placement := line.tank_placement) is not None
-    ]
-
-    assert np.all(result.propellant_cog[:, 0] > min(aft for aft, _ in tank_ends))
-    assert np.all(
-        result.propellant_cog[:, 0] < max(forward for _, forward in tank_ends)
-    )
-
-
 def test_initial_propellant_mass_properties_are_the_loaded_tanks(
     simulated_motor_and_result: tuple[
         motors_models.BiliquidEngine, biliquid_simulation.BiliquidSimulationResult

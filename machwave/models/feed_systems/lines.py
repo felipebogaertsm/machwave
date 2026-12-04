@@ -46,13 +46,6 @@ class TankPlacement:
     nozzle_exit_to_aft_end_distance: float
 
     def __post_init__(self) -> None:
-        """
-        Validate the tank geometry and placement.
-
-        Raises:
-            ValueError: If the inner diameter is not strictly positive, or if the
-                nozzle exit to aft end distance is negative.
-        """
         if self.inner_diameter <= 0.0:
             raise ValueError(
                 f"inner_diameter must be strictly positive, got {self.inner_diameter}"
@@ -62,18 +55,6 @@ class TankPlacement:
                 "nozzle_exit_to_aft_end_distance must be non-negative, got "
                 f"{self.nozzle_exit_to_aft_end_distance}"
             )
-
-    def get_length(self, volume: float) -> float:
-        """
-        Return the length of the tank that holds the given volume.
-
-        Args:
-            volume: Tank volume [m^3].
-
-        Returns:
-            Tank length [m].
-        """
-        return volume / geometric.get_circle_area(self.inner_diameter)
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
@@ -143,7 +124,9 @@ class PropellantLine:
 
         fluid_mass = line_state.fluid_mass
         internal_energy = line_state.internal_energy
-        tank_length = tank_placement.get_length(self.tank.volume)
+        tank_length = self.tank.volume / geometric.get_circle_area(
+            tank_placement.inner_diameter
+        )
 
         liquid_mass = min(
             self.tank.get_liquid_mass(fluid_mass, internal_energy), fluid_mass
