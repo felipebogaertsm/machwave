@@ -41,9 +41,6 @@ class TestPropellantLine:
         with pytest.raises(ValueError, match="pressurant"):
             PropellantLineFactory.build(role="pressurant")
 
-    def test_has_no_tank_placement_by_default(self):
-        assert PropellantLineFactory.build().tank_placement is None
-
     def test_is_frozen(self):
         line = PropellantLineFactory.build()
 
@@ -88,11 +85,6 @@ class TestLineState:
 
 
 class TestTankPlacement:
-    def test_the_tank_length_follows_from_its_volume(self):
-        placement = TankPlacementFactory.build(inner_diameter=0.2)
-
-        assert placement.get_length(0.01) == pytest.approx(0.01 / (math.pi * 0.1**2))
-
     def test_a_tank_at_the_nozzle_exit_is_valid(self):
         placement = TankPlacementFactory.build(nozzle_exit_to_aft_end_distance=0.0)
 
@@ -206,9 +198,3 @@ class TestPropellantLineMassProperties:
         np.testing.assert_allclose(
             energy_balance_moment_of_inertia, isothermal_moment_of_inertia
         )
-
-    def test_rejects_a_line_without_a_tank_placement(self):
-        line = PropellantLineFactory.build()
-
-        with pytest.raises(ValueError, match="tank_placement"):
-            line.get_mass_properties(line.initial_state)

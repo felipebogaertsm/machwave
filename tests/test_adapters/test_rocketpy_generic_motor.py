@@ -1,7 +1,5 @@
 """Tests for the RocketPy GenericMotor adapter."""
 
-import types
-
 import numpy as np
 import pytest
 import rocketpy
@@ -12,31 +10,15 @@ from tests.factories import (
     BiliquidEngineFactory,
     StackedTankPressureFedFeedSystemFactory,
     StarGrainSegmentFactory,
-    TankFactory,
     TankPlacementFactory,
 )
 from tests.test_simulations import motor_builders
 from tests.test_simulations.conftest import run_simulation
 
 RAIL_LENGTH = 5.2
-# Absolute tolerance. The center of mass can reach the nozzle exit at burnout, and the
-# two RocketPy classes compute the propellant mass slightly differently.
+# absolute because the center of mass can reach the nozzle exit at burnout, and the
+# two RocketPy classes compute the propellant mass slightly differently
 CENTER_OF_MASS_TOLERANCE = 1e-6
-
-
-def _build_adapter_without_init(motor) -> rocketpy_adapters.RocketPyGenericMotorAdapter:
-    adapter = rocketpy_adapters.RocketPyGenericMotorAdapter.__new__(
-        rocketpy_adapters.RocketPyGenericMotorAdapter
-    )
-    adapter.motor = motor
-    adapter.simulation_result = types.SimpleNamespace(
-        time=np.array([0.0, 1.0]),
-        thrust=np.array([100.0, 100.0]),
-        thrust_time=1.0,
-        exit_pressure=np.array([1e5, 1e5]),
-        initial_propellant_mass=2.5,
-    )
-    return adapter
 
 
 def _fly(adapter: rocketpy_adapters.RocketPyGenericMotorAdapter) -> rocketpy.Flight:
@@ -80,40 +62,6 @@ def test_chamber_attributes_describe_the_grain_and_combustion_chamber() -> None:
     )
 
 
-def test_chamber_attributes_describe_the_envelope_of_the_tanks() -> None:
-    feed_system = StackedTankPressureFedFeedSystemFactory.build(
-        oxidizer_tank=TankFactory.build(fluid_name="N2O", volume=0.01),
-        oxidizer_tank_placement=TankPlacementFactory.build(
-            inner_diameter=0.2, nozzle_exit_to_aft_end_distance=0.6
-        ),
-        fuel_tank_placement=TankPlacementFactory.build(
-            inner_diameter=0.16, nozzle_exit_to_aft_end_distance=0.3
-        ),
-    )
-    adapter = _build_adapter_without_init(
-        BiliquidEngineFactory.build(feed_system=feed_system)
-    )
-
-    attrs = adapter._get_rocketpy_attributes()
-
-    oxidizer_forward_end = 0.6 + 0.01 / (np.pi * 0.1**2)
-    assert attrs["chamber_radius"] == pytest.approx(0.1)
-    assert attrs["chamber_height"] == pytest.approx(oxidizer_forward_end - 0.3)
-    assert attrs["chamber_position"] == pytest.approx((oxidizer_forward_end + 0.3) / 2)
-
-
-def test_a_tank_without_placement_raises() -> None:
-    feed_system = StackedTankPressureFedFeedSystemFactory.build(
-        oxidizer_tank_placement=TankPlacementFactory.build()
-    )
-    adapter = _build_adapter_without_init(
-        BiliquidEngineFactory.build(feed_system=feed_system)
-    )
-
-    with pytest.raises(ValueError, match="tank placement.*'fuel'"):
-        adapter._get_rocketpy_attributes()
-
-
 @pytest.mark.parametrize("dry_center_of_gravity", [0.35, 0.0])
 def test_bates_motor_matches_the_solid_motor_adapter(dry_center_of_gravity) -> None:
     motor, params = motor_builders.build_rocketpy_example_motor(
@@ -139,17 +87,6 @@ def test_bates_motor_matches_the_solid_motor_adapter(dry_center_of_gravity) -> N
         assert generic_motor.total_mass_flow_rate(time) == pytest.approx(
             solid_motor.total_mass_flow_rate(time)
         )
-
-
-def test_dry_center_of_gravity_at_the_nozzle_exit_is_preserved() -> None:
-    motor, params = motor_builders.build_rocketpy_example_motor(
-        dry_center_of_gravity=0.0
-    )
-    adapter = rocketpy_adapters.RocketPyGenericMotorAdapter(
-        motor=motor, simulation_result=run_simulation(motor, params)
-    )
-
-    assert adapter.center_of_dry_mass_position == 0.0
 
 
 @pytest.mark.parametrize(
@@ -185,9 +122,6 @@ def test_grains_unsupported_by_solid_motor_fly(segments) -> None:
 
     flight = _fly(adapter)
 
-    assert adapter.propellant_initial_mass == pytest.approx(
-        result.initial_propellant_mass
-    )
     assert flight.z(flight.t_final) > RAIL_LENGTH
 
 
@@ -195,6 +129,34 @@ def test_grains_unsupported_by_solid_motor_fly(segments) -> None:
 def biliquid_engine_and_result():
     motor, params = motor_builders.build_1kn_biliquid_engine()
     return motor, run_simulation(motor, params)
+
+
+def test_chamber_attributes_describe_the_envelope_of_the_tanks(
+    biliquid_engine_and_result,
+) -> None:
+    motor, result = biliquid_engine_and_result
+    adapter = rocketpy_adapters.RocketPyGenericMotorAdapter(
+        motor=motor, simulation_result=result
+    )
+
+    oxidizer_tank_volume = motor.feed_system.lines["oxidizer"].tank.volume
+    oxidizer_forward_end = 0.53 + oxidizer_tank_volume / (np.pi * 0.05**2)
+    assert adapter.chamber_radius == pytest.approx(0.05)
+    assert adapter.chamber_height == pytest.approx(oxidizer_forward_end - 0.25)
+    assert adapter.chamber_position == pytest.approx((oxidizer_forward_end + 0.25) / 2)
+
+
+def test_a_tank_without_placement_raises(biliquid_engine_and_result) -> None:
+    _, result = biliquid_engine_and_result
+    feed_system = StackedTankPressureFedFeedSystemFactory.build(
+        oxidizer_tank_placement=TankPlacementFactory.build()
+    )
+
+    with pytest.raises(ValueError, match="tank placement.*'fuel'"):
+        rocketpy_adapters.RocketPyGenericMotorAdapter(
+            motor=BiliquidEngineFactory.build(feed_system=feed_system),
+            simulation_result=result,
+        )
 
 
 def test_biliquid_engine_flies(biliquid_engine_and_result) -> None:

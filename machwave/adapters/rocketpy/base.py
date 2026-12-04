@@ -13,7 +13,6 @@ except ImportError as e:  # pragma: no cover - exercised only without rocketpy
     raise extras.MissingOptionalDependencyError("rocketpy", extras.ROCKETPY) from e
 
 if typing.TYPE_CHECKING:
-    import machwave.common.mass_properties as mass_properties
     import machwave.simulation as ib_simulation
     from machwave.models.motors import Motor
 
@@ -69,28 +68,19 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
         attrs = self._get_rocketpy_attributes()
         super().__init__(**attrs)
 
-    def _get_dry_mass_properties(self) -> "mass_properties.DryMassProperties":
-        """
-        Return the dry mass properties of the thrust chamber.
-
-        Raises:
-            ValueError: If the thrust chamber does not define dry mass properties.
-        """
-        dry_mass_properties = self.motor.thrust_chamber.dry_mass_properties
-        if dry_mass_properties is None:
-            raise ValueError("RocketPy's 6DOF simulation requires dry mass properties")
-        return dry_mass_properties
-
     def _get_rocketpy_attributes(self) -> dict[str, typing.Any]:
         """Extract motor attributes and time series compatible with RocketPy."""
         time = self.simulation_result.time
         thrust = self.simulation_result.thrust
 
-        nozzle = self.motor.thrust_chamber.nozzle
+        thrust_chamber = self.motor.thrust_chamber
+        nozzle = thrust_chamber.nozzle
 
         thrust_source = np.column_stack((time, thrust))
 
-        dry_mass_properties = self._get_dry_mass_properties()
+        dry_mass_properties = thrust_chamber.dry_mass_properties
+        if dry_mass_properties is None:
+            raise ValueError("RocketPy's 6DOF simulation requires dry mass properties")
 
         # Both machwave and RocketPy use nozzle exit as origin, positive toward the
         # bulkhead ("nozzle_to_combustion_chamber" orientation).
