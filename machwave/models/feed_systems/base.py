@@ -1,9 +1,89 @@
+import dataclasses
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
+from typing import cast
+
+import scipy.optimize
 
 import machwave.common.fluid_state as fluid_state_models
 import machwave.models.feed_systems.lines as line_models
 import machwave.models.propellants.components as propellant_components
+import machwave.models.thrust_chamber.injector as injector_models
+
+# stops the line flow root find, scaled by the lossless flow so it suits any line size
+_LINE_FLOW_RELATIVE_TOLERANCE = 1e-8
+
+
+def _get_line_mass_flow(
+    chamber_pressure: float,
+    *,
+    element: injector_models.InjectorElement,
+    resistance: line_models.LineResistance,
+    head_state: fluid_state_models.FluidState,
+    lossless_flow: float,
+    saturated_inlet_flux_maximum: tuple[float, float] | None = None,
+    vapor_pressure: float | None = None,
+) -> float:
+    """
+    Flow a line delivers through its injector element [kg/s].
+
+    The element sees the head pressure less the line loss at the same flow. An
+    element that passes no less at the lower inlet pressure keeps the lossless flow.
+
+    Args:
+        chamber_pressure: Chamber pressure [Pa].
+        element: Injector element the line flows through.
+        resistance: Hydraulic resistance of the line.
+        head_state: Propellant state at the head of the line, with no
+            line loss taken.
+        lossless_flow: Flow the element passes from the head state [kg/s].
+        saturated_inlet_flux_maximum: Result of
+            `InjectorElement.get_saturated_inlet_flux_maximum` at the head
+            temperature and chamber pressure, shared by every inlet of the solve.
+        vapor_pressure: Result of `InjectorElement.get_vapor_pressure` at the head
+            temperature, shared by every inlet of the solve.
+
+    Returns:
+        Mass flow rate of the line [kg/s]. The lossless flow itself when it is not
+        positive.
+    """
+    if lossless_flow <= 0.0:
+        return lossless_flow
+
+    def get_element_flow(pressure_drop: float) -> float:
+        inlet = dataclasses.replace(
+            head_state, pressure=head_state.pressure - pressure_drop
+        )
+        return element.get_mass_flow(
+            inlet=inlet,
+            chamber_pressure=chamber_pressure,
+            saturated_inlet_flux_maximum=saturated_inlet_flux_maximum,
+            vapor_pressure=vapor_pressure,
+        )
+
+    # the root find costs several element evaluations, each a CoolProp call for a
+    # two-phase element, and gives only an approximation of this exact answer
+    if not resistance.depends_on_flow:
+        fixed_drop = resistance.get_pressure_drop(lossless_flow, head_state.density)
+        return lossless_flow if fixed_drop == 0.0 else get_element_flow(fixed_drop)
+
+    def get_flow_residual(mass_flow: float) -> float:
+        return mass_flow - get_element_flow(
+            resistance.get_pressure_drop(mass_flow, head_state.density)
+        )
+
+    if get_flow_residual(lossless_flow) <= 0.0:
+        return lossless_flow
+
+    return cast(
+        float,
+        scipy.optimize.brentq(
+            get_flow_residual,
+            0.0,
+            lossless_flow,
+            xtol=_LINE_FLOW_RELATIVE_TOLERANCE * lossless_flow,
+        ),
+    )
 
 
 class FeedSystem(ABC):
@@ -62,14 +142,14 @@ class FeedSystem(ABC):
         """Return every line carrying the given role, in the order they were given."""
         return tuple(line for line in self.lines.values() if line.role == role)
 
-    def get_inlet_states(
+    def get_head_states(
         self, line_states: Mapping[str, line_models.LineState]
     ) -> dict[str, fluid_state_models.FluidState]:
         """
-        Return the state at the head of every feedline.
+        Return the state at the head of every line.
 
         Each state is the tank fluid in the volume `get_tank_volumes` gives, at the
-        pressure the cycle delivers to the feedline. A cycle that heats or works on a
+        pressure the cycle delivers to the line. A cycle that heats or works on a
         propellant on the way, such as a regenerative jacket or a pump, overrides this.
 
         Args:
@@ -77,7 +157,7 @@ class FeedSystem(ABC):
                 line name.
 
         Returns:
-            Feedline head state of every line, keyed by line name.
+            Line head state of every line, keyed by line name.
 
         Raises:
             ValueError: If any line of the system has no state.
@@ -86,17 +166,17 @@ class FeedSystem(ABC):
         if missing:
             raise ValueError(f"no line state was given for {missing}")
 
-        inlet_pressures = self.get_inlet_pressures(line_states)
+        head_pressures = self.get_head_pressures(line_states)
         volumes = self.get_tank_volumes(
             {name: state.fluid_mass for name, state in line_states.items()}
         )
 
-        inlet_states = {}
+        head_states = {}
         for name, line in self.lines.items():
             line_state = line_states[name]
-            inlet_states[name] = fluid_state_models.FluidState(
+            head_states[name] = fluid_state_models.FluidState(
                 fluid_name=line.tank.fluid_name,
-                pressure=inlet_pressures[name],
+                pressure=head_pressures[name],
                 temperature=line.tank.get_temperature(
                     line_state.fluid_mass,
                     line_state.internal_energy,
@@ -108,22 +188,121 @@ class FeedSystem(ABC):
                     volume=volumes[name],
                 ),
             )
-        return inlet_states
+        return head_states
+
+    def get_line_mass_flows(
+        self,
+        chamber_pressure: float,
+        *,
+        injector: injector_models.Injector,
+        head_states: Mapping[str, fluid_state_models.FluidState],
+        vapor_pressures: Mapping[str, float | None] | None = None,
+    ) -> dict[str, float]:
+        """
+        Return the flow every line delivers through its injector element [kg/s].
+
+        Each line is solved with its own line loss. A cycle whose head pressure
+        changes with the flow, such as a pump, overrides this.
+
+        Args:
+            chamber_pressure: Chamber pressure [Pa].
+            injector: Injector, with one element per line.
+            head_states: Propellant state at the head of every line, keyed by
+                line name.
+            vapor_pressures: Result of `InjectorElement.get_vapor_pressure` of every
+                line at its head temperature, keyed by line name. A line left out
+                looks it up when needed.
+
+        Returns:
+            Mass flow rate of every line [kg/s], keyed by line name.
+
+        Raises:
+            ValueError: If any element of the injector has no line in the system
+                or no head state.
+        """
+        missing_lines = [name for name in injector.elements if name not in self.lines]
+        if missing_lines:
+            raise ValueError(f"the feed system has no line for {missing_lines}")
+        missing_heads = [name for name in injector.elements if name not in head_states]
+        if missing_heads:
+            raise ValueError(f"no head state was given for {missing_heads}")
+        vapor_pressures = vapor_pressures or {}
+
+        # every inlet of a line shares the head temperature, so one sweep serves it
+        saturated_inlet_flux_maxima = {
+            name: element.get_saturated_inlet_flux_maximum(
+                fluid_name=head_states[name].fluid_name,
+                temperature=head_states[name].temperature,
+                chamber_pressure=chamber_pressure,
+                vapor_pressure=vapor_pressures.get(name),
+            )
+            for name, element in injector.elements.items()
+        }
+        lossless_flows = injector.get_mass_flows(
+            inlet_states=head_states,
+            chamber_pressure=chamber_pressure,
+            saturated_inlet_flux_maxima=saturated_inlet_flux_maxima,
+            vapor_pressures=vapor_pressures,
+        )
+        return {
+            name: _get_line_mass_flow(
+                chamber_pressure,
+                element=injector.elements[name],
+                resistance=self.lines[name].resistance,
+                head_state=head_states[name],
+                lossless_flow=flow,
+                saturated_inlet_flux_maximum=saturated_inlet_flux_maxima[name],
+                vapor_pressure=vapor_pressures.get(name),
+            )
+            for name, flow in lossless_flows.items()
+        }
+
+    def get_zero_flow_inlet_pressures(
+        self, head_states: Mapping[str, fluid_state_models.FluidState]
+    ) -> dict[str, float]:
+        """
+        Return the injector inlet pressure of every line as its flow goes to zero.
+
+        A line whose zero-flow inlet pressure is at or below the chamber pressure
+        cannot feed.
+
+        Args:
+            head_states: Propellant state at the head of every line, keyed by
+                line name.
+
+        Returns:
+            Head pressure less the line loss at zero flow [Pa], keyed by line name.
+
+        Raises:
+            ValueError: If the head states do not name exactly the lines of the
+                system.
+        """
+        if set(head_states) != set(self.lines):
+            raise ValueError(
+                f"head states must name the lines {sorted(self.lines)}, "
+                f"got {sorted(head_states)}"
+            )
+
+        return {
+            name: head.pressure
+            - self.lines[name].resistance.get_pressure_drop(0.0, head.density)
+            for name, head in head_states.items()
+        }
 
     @abstractmethod
-    def get_inlet_pressures(
+    def get_head_pressures(
         self, line_states: Mapping[str, line_models.LineState]
     ) -> dict[str, float]:
         """
-        Compute the pressure delivered to the head of every feedline [Pa].
+        Compute the pressure delivered to the head of every line [Pa].
 
-        The feedline resistance is not taken here.
+        The line resistance is not taken here.
 
         Args:
             line_states: Fluid mass and internal energy of every line, keyed by
                 line name.
 
         Returns:
-            Feedline head pressure of every line [Pa], keyed by line name.
+            Line head pressure of every line [Pa], keyed by line name.
         """
         pass

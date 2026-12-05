@@ -1,5 +1,6 @@
 """Propellant lines and the state the integrator carries for each of them."""
 
+import abc
 import dataclasses
 
 import machwave.models.feed_systems.tank as tank_models
@@ -25,22 +26,89 @@ class LineState:
             raise ValueError(f"fluid_mass must be non-negative, got {self.fluid_mass}")
 
 
-@dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
-class FeedlineResistance:
+class LineResistance(abc.ABC):
     """
     Hydraulic resistance of the plumbing between a tank and the injector.
 
-    The pressure drop grows with the square of the flow. The loss coefficient lumps
-    the friction and fitting losses, referred to one flow area. Assumes incompressible
-    flow and a loss coefficient independent of the Reynolds number, as in fully
-    turbulent flow.
+    Every subclass defines `get_pressure_drop`, the pressure the line loses at a given
+    flow.
+    """
+
+    @property
+    def depends_on_flow(self) -> bool:
+        """Whether the pressure drop changes with the flow. True unless overridden."""
+        return True
+
+    @abc.abstractmethod
+    def get_pressure_drop(self, mass_flow: float, density: float) -> float:
+        """
+        Pressure the line loses at the given flow [Pa].
+
+        Args:
+            mass_flow: Mass flow through the line [kg/s].
+            density: Density of the fluid in the line [kg/m^3].
+
+        Returns:
+            Pressure drop along the line [Pa].
+        """
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
+class FixedPressureDrop(LineResistance):
+    """
+    Line that loses the same pressure at every flow.
+
+    The drop is stated for the design flow and holds away from it.
+
+    Attributes:
+        pressure_drop: Line pressure drop [Pa].
+    """
+
+    pressure_drop: float
+
+    def __post_init__(self) -> None:
+        if self.pressure_drop < 0.0:
+            raise ValueError(
+                f"pressure_drop must be non-negative, got {self.pressure_drop}"
+            )
+
+    def get_pressure_drop(self, mass_flow: float, density: float) -> float:
+        """
+        Pressure the line loses at the given flow [Pa].
+
+        Args:
+            mass_flow: Mass flow through the line [kg/s].
+            density: Density of the fluid in the line [kg/m^3].
+
+        Returns:
+            The stated pressure drop [Pa], whatever the flow.
+        """
+        return self.pressure_drop
+
+    @property
+    def depends_on_flow(self) -> bool:  # noqa: D102
+        return False  # the drop is the same at every flow
+
+
+LOSSLESS_LINE = FixedPressureDrop(pressure_drop=0.0)
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
+class QuadraticLoss(LineResistance):
+    """
+    Line that loses pressure with the square of its flow.
+
+    Follows the loss coefficient method. The loss coefficient lumps the friction and
+    fitting losses, referred to one flow area. Assumes incompressible flow and a loss
+    coefficient independent of the Reynolds number, as in fully turbulent flow.
 
     Attributes:
         loss_coefficient: Total loss coefficient, referred to the flow area [-].
         flow_area: Flow area the loss coefficient is referred to [m^2].
 
     References:
-        Idelchik, I. E. (1996). Handbook of Hydraulic Resistance, 3rd ed., Ch. 1.
+        Idelchik, I. E. (1996). Handbook of Hydraulic Resistance, 3rd edition,
+            Chapter 1.
     """
 
     loss_coefficient: float
@@ -64,15 +132,18 @@ class FeedlineResistance:
         mass_flow: float,
         density: float,
         flow_area: float,
-    ) -> "FeedlineResistance":
+    ) -> "QuadraticLoss":
         """
-        Build the resistance that drops a stated pressure at a design flow.
+        Build the loss that drops a stated pressure at a design flow.
 
         Args:
             pressure_drop: Line pressure drop at the design point [Pa].
             mass_flow: Design mass flow [kg/s].
             density: Fluid density at the design point [kg/m^3].
             flow_area: Flow area the loss coefficient is referred to [m^2].
+
+        Returns:
+            The loss that drops `pressure_drop` at `mass_flow`.
 
         Raises:
             ValueError: If the pressure drop is negative, or if the design
@@ -104,8 +175,18 @@ class FeedlineResistance:
             density: Density of the fluid in the line [kg/m^3].
 
         Returns:
-            Pressure drop along the line [Pa].
+            Pressure drop along the line [Pa]. Zero at zero flow, whatever the
+            density.
+
+        Raises:
+            ValueError: If the density is not strictly positive while the line
+                flows.
         """
+        if mass_flow == 0.0:
+            return 0.0
+        if density <= 0.0:
+            raise ValueError(f"density must be strictly positive, got {density}")
+
         return (
             self.loss_coefficient * mass_flow**2 / (2.0 * density * self.flow_area**2)
         )
@@ -122,14 +203,14 @@ class PropellantLine:
         role: Whether the line carries an oxidizer, a fuel, or an additive such
             as a triliquid diluent or a coolant.
         tank: Tank the line draws from.
-        resistance: Hydraulic resistance of the feedline from the tank to the
-            injector. None for a line that loses nothing on the way.
+        resistance: Hydraulic resistance of the line from the tank to the
+            injector. Defaults to a zero fixed pressure drop.
     """
 
     name: str
     role: propellant_components.ComponentRole
     tank: tank_models.Tank
-    resistance: FeedlineResistance | None = None
+    resistance: LineResistance = LOSSLESS_LINE
 
     def __post_init__(self) -> None:
         if not self.name:

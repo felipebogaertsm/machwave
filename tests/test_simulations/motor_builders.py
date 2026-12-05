@@ -255,16 +255,15 @@ def build_1kn_biliquid_engine(
             isothermal=True,
         ),
         piston_loss=1e5,
-        # 2e5 Pa per line at the steady engine flow, through 1/2 in tube (10.9 mm bore)
         oxidizer_line_resistance=(
-            feed_systems_models.FeedlineResistance.from_design_point(
+            feed_systems_models.QuadraticLoss.from_design_point(
                 pressure_drop=2e5,
                 mass_flow=oxidizer_line_flow,
                 density=724.7,
                 flow_area=9.37e-5,
             )
         ),
-        fuel_line_resistance=feed_systems_models.FeedlineResistance.from_design_point(
+        fuel_line_resistance=feed_systems_models.QuadraticLoss.from_design_point(
             pressure_drop=2e5,
             mass_flow=fuel_line_flow,
             density=783.45,
