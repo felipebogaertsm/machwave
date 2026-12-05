@@ -129,9 +129,6 @@ class BiliquidEngineState(simulation_states.MotorState):
         ] = {name: [] for name in self.lines}
         self.oxidizer_to_fuel_ratio: simulation_states.SimulationStateArray = []
 
-        self.has_tank_placements = all(
-            line.tank_placement is not None for line in self.lines.values()
-        )
         self.propellant_cog: list[npt.NDArray[np.float64]] = []
         self.propellant_moi: list[npt.NDArray[np.float64]] = []
 
@@ -194,13 +191,9 @@ class BiliquidEngineState(simulation_states.MotorState):
         propellant_mass = sum(fluid_masses.values())
         self.propellant_mass.append(propellant_mass)
 
-        if self.has_tank_placements:
-            propellant_cog, propellant_moi = feed_system.get_propellant_mass_properties(
-                line_states
-            )
-        else:
-            propellant_cog = np.full(3, np.nan)
-            propellant_moi = np.zeros((3, 3))
+        propellant_cog, propellant_moi = feed_system.get_propellant_mass_properties(
+            line_states
+        )
         self.propellant_cog.append(propellant_cog)
         self.propellant_moi.append(propellant_moi)
 
