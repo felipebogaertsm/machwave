@@ -15,6 +15,7 @@ import machwave.models.motors as motors_models
 import machwave.models.nozzle_losses as nozzle_losses
 import machwave.models.propellants as propellants
 import machwave.models.propellants.formulations.solid as solid_propellants
+import machwave.models.thrust_chamber as thrust_chamber_models
 import machwave.simulation as machwave_simulation
 from tests.factories import (
     BatesSegmentFactory,
@@ -24,6 +25,7 @@ from tests.factories import (
     CombustionChamberFactory,
     FinocylGrainSegmentFactory,
     FuelComponentFactory,
+    InjectorElementFactory,
     InjectorFactory,
     NozzleFactory,
     OxidizerComponentFactory,
@@ -199,7 +201,9 @@ def build_finocyl_motor() -> tuple[
     return motor, params
 
 
-def build_1kn_biliquid_engine() -> tuple[
+def build_1kn_biliquid_engine(
+    *, dyer_oxidizer: bool = False
+) -> tuple[
     motors_models.BiliquidEngine, machwave_simulation.InternalBallisticsSimulationParams
 ]:
     """
@@ -207,7 +211,23 @@ def build_1kn_biliquid_engine() -> tuple[
 
     Both tanks are isothermal. The energy balance makes a full burn about four times
     slower.
+
+    Args:
+        dyer_oxidizer: Whether the oxidizer element uses the Dyer model, as the
+            example does. Off by default because the Dyer model is much slower.
     """
+    if dyer_oxidizer:
+        oxidizer_element = InjectorElementFactory.build(
+            # sized for an oxidizer-to-fuel ratio of 1.95 at 0.1 s
+            area=2.097e-5 / 0.48,
+            mass_flow_model=thrust_chamber_models.MassFlowModel.DYER,
+        )
+        # flows at 1 s
+        oxidizer_line_flow, fuel_line_flow = 0.7976, 0.3849
+    else:
+        oxidizer_element = InjectorElementFactory.build(area=1.4e-5 / 0.48)
+        oxidizer_line_flow, fuel_line_flow = 0.8406, 0.5015
+
     oxidizer = OxidizerComponentFactory.build(initial_temperature=300.0)
     fuel = FuelComponentFactory.build()
     propellant = BiliquidPropellantFactory.build(
@@ -234,14 +254,14 @@ def build_1kn_biliquid_engine() -> tuple[
         oxidizer_line_resistance=(
             feed_systems_models.QuadraticLoss.from_design_point(
                 pressure_drop=2e5,
-                mass_flow=0.8406,
+                mass_flow=oxidizer_line_flow,
                 density=724.7,
                 flow_area=9.37e-5,
             )
         ),
         fuel_line_resistance=feed_systems_models.QuadraticLoss.from_design_point(
             pressure_drop=2e5,
-            mass_flow=0.5015,
+            mass_flow=fuel_line_flow,
             density=783.45,
             flow_area=9.37e-5,
         ),
@@ -253,7 +273,12 @@ def build_1kn_biliquid_engine() -> tuple[
             divergent_angle=12,
             expansion_ratio=4,
         ),
-        injector=InjectorFactory.build(),
+        injector=InjectorFactory.build(
+            elements={
+                "oxidizer": oxidizer_element,
+                "fuel": InjectorElementFactory.build(area=8.2e-6 / 0.48),
+            }
+        ),
         combustion_chamber=CombustionChamberFactory.build(
             inner_diameter=66e-3,
             internal_length=13e-3,
