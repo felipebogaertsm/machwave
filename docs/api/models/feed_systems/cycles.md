@@ -78,7 +78,6 @@ Head pressure is the pressurizing tank pressure for its own line and that pressu
 The injector inlet pressure is the head pressure less the line loss at the line flow.
 Downstream pressure is `chamber_pressure`.
 Head density comes from [`Tank.get_density`][machwave.models.feed_systems.tank.Tank.get_density].
-The injector picks the orifice model per line from its [`MassFlowModel`][machwave.models.thrust_chamber.injector.MassFlowModel].
 
 The line loss is a [`FixedPressureDrop`][machwave.models.feed_systems.lines.FixedPressureDrop], the same at every flow, or a [`QuadraticLoss`][machwave.models.feed_systems.lines.QuadraticLoss], which grows with the square of the line flow.
 A line given no loss model takes a zero fixed pressure drop.
