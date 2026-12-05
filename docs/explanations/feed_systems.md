@@ -186,6 +186,8 @@ The model has these consequences:
 - An element whose flow does not fall with its inlet pressure keeps its lossless flow.
 
 No line can deliver more than the mass it has left over the timestep.
+A line draws liquid only while its tank holds the liquid for the whole timestep.
+Once the liquid left is less than one timestep's liquid flow, the line draws the tank's vapor, at the saturated vapor density.
 
 ```mermaid
 flowchart LR

@@ -251,6 +251,16 @@ class BiliquidEngineState(simulation_states.MotorState):
             vapor_pressures=vapor_pressures,
         )
         mass_flows = injector_flows(chamber_pressure)
+        vapor_head_states = self._get_vapor_head_states(
+            fluid_masses=fluid_masses,
+            head_states=head_states,
+            mass_flows=mass_flows,
+            time_step=d_t,
+        )
+        if vapor_head_states:
+            head_states = {**head_states, **vapor_head_states}
+            injector_flows = functools.partial(injector_flows, head_states=head_states)
+            mass_flows = injector_flows(chamber_pressure)
         for name, mass_flow in mass_flows.items():
             self.mass_flow_rate_per_line[name].append(mass_flow)
 
@@ -358,6 +368,52 @@ class BiliquidEngineState(simulation_states.MotorState):
                 volume=volumes[name],
                 swept_volume=new_volumes[name] - volumes[name],
             )
+
+    def _get_vapor_head_states(
+        self,
+        *,
+        fluid_masses: Mapping[str, float],
+        head_states: Mapping[str, fluid_state_models.FluidState],
+        mass_flows: Mapping[str, float],
+        time_step: float,
+    ) -> dict[str, fluid_state_models.FluidState]:
+        """
+        Head states of the lines whose liquid runs out within the step.
+
+        Such a line takes the tank vapor for the step. The check runs on every
+        step, because a tank whose vapor condenses as it expands holds a little
+        liquid again after each one.
+
+        Args:
+            fluid_masses: Fluid mass of every line at the start of the step [kg].
+            head_states: Line head states at the liquid outlet, keyed by line
+                name.
+            mass_flows: Line flows from those head states [kg/s].
+            time_step: Time increment [s].
+
+        Returns:
+            Head state at the tank vapor density of each line that switches to
+            vapor, keyed by line name.
+        """
+        volumes = self.motor.feed_system.get_tank_volumes(fluid_masses)
+        vapor_head_states = {}
+        for name, line in self.lines.items():
+            mass_drawn = mass_flows[name] * time_step
+            if mass_drawn >= fluid_masses[name]:
+                continue
+            internal_energy = self.internal_energy_per_line[name]
+            liquid_mass = line.tank.get_liquid_mass(
+                fluid_masses[name], internal_energy, volume=volumes[name]
+            )
+            if liquid_mass <= 0.0 or liquid_mass >= mass_drawn:
+                continue
+            vapor_head_states[name] = dataclasses.replace(
+                head_states[name],
+                density=line.tank.get_vapor_density(
+                    fluid_masses[name], internal_energy, volume=volumes[name]
+                ),
+            )
+        return vapor_head_states
 
     @staticmethod
     def _drain_internal_energy(
