@@ -6,6 +6,8 @@ import machwave.models.feed_systems.lines as line_models
 import machwave.models.propellants as propellants_models
 from tests.factories import PropellantLineFactory, TankFactory
 
+RESISTANCE = line_models.QuadraticLoss(loss_coefficient=4.0, flow_area=1.0e-4)
+
 
 class TestPropellantLine:
     def test_carries_a_name_a_role_and_a_tank(self):
@@ -75,3 +77,92 @@ class TestLineState:
     def test_rejects_a_negative_fluid_mass(self):
         with pytest.raises(ValueError, match="fluid_mass"):
             line_models.LineState(fluid_mass=-1.0)
+
+
+class TestQuadraticLoss:
+    def test_drops_the_loss_coefficient_times_the_dynamic_pressure(self):
+        """K times the dynamic pressure, 40 kPa for 0.8 kg/s of 800 kg/m^3 in 1 cm^2."""
+        assert RESISTANCE.get_pressure_drop(0.8, 800.0) == pytest.approx(1.6e5)
+
+    @pytest.mark.parametrize("flow_ratio", [0.5, 2.0, 3.0])
+    def test_the_drop_scales_with_the_square_of_the_flow(self, flow_ratio):
+        assert RESISTANCE.get_pressure_drop(0.8 * flow_ratio, 800.0) == pytest.approx(
+            flow_ratio**2 * RESISTANCE.get_pressure_drop(0.8, 800.0)
+        )
+
+    @pytest.mark.parametrize("density_ratio", [0.5, 1.25, 4.0])
+    def test_the_drop_scales_inversely_with_the_density(self, density_ratio):
+        assert RESISTANCE.get_pressure_drop(
+            0.8, 800.0 * density_ratio
+        ) == pytest.approx(RESISTANCE.get_pressure_drop(0.8, 800.0) / density_ratio)
+
+    def test_an_empty_line_loses_nothing_at_zero_flow(self):
+        assert RESISTANCE.get_pressure_drop(0.0, 0.0) == 0.0
+
+    def test_rejects_a_flow_with_no_density(self):
+        with pytest.raises(ValueError, match="density"):
+            RESISTANCE.get_pressure_drop(0.8, 0.0)
+
+    def test_the_design_point_drops_what_it_was_built_for(self):
+        resistance = line_models.QuadraticLoss.from_design_point(
+            pressure_drop=2e5, mass_flow=0.83, density=725.0, flow_area=9.37e-5
+        )
+
+        assert resistance.get_pressure_drop(0.83, 725.0) == pytest.approx(2e5)
+        assert resistance.flow_area == 9.37e-5
+
+    @pytest.mark.parametrize(
+        "kwargs, match",
+        [
+            (dict(loss_coefficient=-1.0, flow_area=1.0e-4), "loss_coefficient"),
+            (dict(loss_coefficient=1.0, flow_area=0.0), "flow_area"),
+        ],
+    )
+    def test_rejects_invalid_parameters(self, kwargs, match):
+        with pytest.raises(ValueError, match=match):
+            line_models.QuadraticLoss(**kwargs)
+
+    @pytest.mark.parametrize(
+        "overrides, match",
+        [
+            (dict(pressure_drop=-1.0), "pressure_drop"),
+            (dict(mass_flow=0.0), "mass_flow"),
+            (dict(density=0.0), "density"),
+        ],
+    )
+    def test_rejects_an_invalid_design_point(self, overrides, match):
+        kwargs = dict(
+            pressure_drop=2e5, mass_flow=0.83, density=725.0, flow_area=9.37e-5
+        )
+        kwargs.update(overrides)
+
+        with pytest.raises(ValueError, match=match):
+            line_models.QuadraticLoss.from_design_point(**kwargs)
+
+
+class TestFixedPressureDrop:
+    @pytest.mark.parametrize("mass_flow", [0.0, 0.3, 3.0])
+    def test_drops_the_same_pressure_at_every_flow(self, mass_flow):
+        resistance = line_models.FixedPressureDrop(pressure_drop=2e5)
+
+        assert resistance.get_pressure_drop(mass_flow, 800.0) == 2e5
+
+    def test_rejects_a_negative_pressure_drop(self):
+        with pytest.raises(ValueError, match="pressure_drop"):
+            line_models.FixedPressureDrop(pressure_drop=-1.0)
+
+
+def test_a_line_loses_nothing_by_default():
+    resistance = PropellantLineFactory.build().resistance
+
+    assert resistance.get_pressure_drop(0.8, 800.0) == 0.0
+
+
+def test_only_the_fixed_drop_is_independent_of_the_flow():
+    class LinearLoss(line_models.LineResistance):
+        def get_pressure_drop(self, mass_flow: float, density: float) -> float:
+            return 1e5 * mass_flow
+
+    assert not line_models.FixedPressureDrop(pressure_drop=2e5).depends_on_flow
+    assert RESISTANCE.depends_on_flow
+    assert LinearLoss().depends_on_flow
