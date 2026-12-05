@@ -35,30 +35,32 @@ def _end_face_area(segment):
     return np.pi / 4 * (segment.outer_diameter**2 - _port_diameter(segment) ** 2)
 
 
-def _short_area_and_area_per_length(length, inhibited_surfaces, **overrides):
-    """Burn area of a segment and the area per length from one twice as long."""
-    short = ConicalGrainSegmentFactory.build(
+def _build_short_segment_with_area_per_length(length, inhibited_surfaces, **overrides):
+    """A segment, its burn area and the area per length from one twice as long."""
+    short_segment = ConicalGrainSegmentFactory.build(
         length=length, inhibited_surfaces=inhibited_surfaces, **overrides
     )
-    long = ConicalGrainSegmentFactory.build(
+    long_segment = ConicalGrainSegmentFactory.build(
         length=2 * length, inhibited_surfaces=inhibited_surfaces, **overrides
     )
-    short_area = short.get_burn_area(WEB_DISTANCE)
-    area_per_length = (long.get_burn_area(WEB_DISTANCE) - short_area) / length
-    return short, short_area, area_per_length
+    short_area = short_segment.get_burn_area(WEB_DISTANCE)
+    area_per_length = (long_segment.get_burn_area(WEB_DISTANCE) - short_area) / length
+    return short_segment, short_area, area_per_length
 
 
 @pytest.mark.parametrize("grid_resolution", [100, 151, 200])
 def test_bore_burns_over_the_whole_length_between_inhibited_ends(grid_resolution):
-    short, short_area, area_per_length = _short_area_and_area_per_length(
-        SHORT_LENGTH, BOTH_ENDS_INHIBITED, grid_resolution=grid_resolution
+    short_segment, short_area, area_per_length = (
+        _build_short_segment_with_area_per_length(
+            SHORT_LENGTH, BOTH_ENDS_INHIBITED, grid_resolution=grid_resolution
+        )
     )
 
     burning_length = short_area / area_per_length
 
     assert burning_length == pytest.approx(
         SHORT_LENGTH,
-        abs=BURNING_LENGTH_TOLERANCE_SLICES * short.get_axial_grid_spacing(),
+        abs=BURNING_LENGTH_TOLERANCE_SLICES * short_segment.get_axial_grid_spacing(),
     )
 
 
@@ -97,12 +99,12 @@ def test_exposing_one_end_adds_its_face_and_burns_back_the_bore():
 
 def test_bore_reaches_the_inhibited_end_when_the_other_end_burns():
     """The bore area per length comes from two lengths, so its faceting cancels."""
-    short, short_area, area_per_length = _short_area_and_area_per_length(
-        LENGTH, AFT_END_EXPOSED
+    short_segment, short_area, area_per_length = (
+        _build_short_segment_with_area_per_length(LENGTH, AFT_END_EXPOSED)
     )
 
     bore_area = area_per_length * (LENGTH - WEB_DISTANCE)
 
     assert short_area - bore_area == pytest.approx(
-        _end_face_area(short), rel=END_FACE_AREA_TOLERANCE
+        _end_face_area(short_segment), rel=END_FACE_AREA_TOLERANCE
     )

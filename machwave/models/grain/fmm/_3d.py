@@ -38,7 +38,8 @@ END_EXTENSION_WIDTH = (
     (0, 0),
 )
 # each end face sits half a slice past the centre of its end slice
-END_FACE_OFFSET_SLICES = END_EXTENSION_SLICE_COUNT - 0.5
+HALF_SLICE = 0.5
+END_FACE_INDEX_IN_EXTENDED_FIELD = END_EXTENSION_SLICE_COUNT - HALF_SLICE
 
 _worker_distance_field: NDArray[np.float64] | None = None
 _worker_inhibited_mask: NDArray[np.bool_] | None = None
@@ -64,8 +65,8 @@ def _compute_iso_surface_area(
         return 0.0
     vertices[:, 0] = np.clip(
         vertices[:, 0],
-        END_FACE_OFFSET_SLICES,
-        distance_field.shape[0] - 1 - END_FACE_OFFSET_SLICES,
+        END_FACE_INDEX_IN_EXTENDED_FIELD,
+        distance_field.shape[0] - 1 - END_FACE_INDEX_IN_EXTENDED_FIELD,
     )
     centroids = vertices[faces].mean(axis=1)
     axis_index = (distance_field.shape[1] - 1) / 2
