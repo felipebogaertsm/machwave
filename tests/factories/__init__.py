@@ -23,6 +23,7 @@ __all__ = [
     "NozzleFactory",
     "OxidizerComponentFactory",
     "PropellantLineFactory",
+    "QuadraticLossFactory",
     "RodAndTubeGrainSegmentFactory",
     "SingleLinePressureFedFeedSystemFactory",
     "SolidMotorFactory",
@@ -37,6 +38,7 @@ __all__ = [
 from tests.factories.common import FluidStateFactory
 from tests.factories.feed_systems import (
     PropellantLineFactory,
+    QuadraticLossFactory,
     SingleLinePressureFedFeedSystemFactory,
     StackedTankPressureFedFeedSystemFactory,
     TankFactory,
