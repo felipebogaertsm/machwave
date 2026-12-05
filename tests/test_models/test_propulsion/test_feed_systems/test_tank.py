@@ -6,6 +6,7 @@ import scipy.constants
 import machwave.models.feed_systems.tank as tank_models
 from tests.factories import TankFactory
 
+FLUID_NAME = "N2O"
 LOADED_TEMPERATURE = 293.15  # [K]
 SAMPLED_TEMPERATURE = 298.56  # [K]
 TANK_VOLUME = 0.01  # [m^3]
@@ -439,6 +440,7 @@ def test_init_accepts_temperature_inside_two_phase_range(fluid_name):
 
 def test_saturation_properties_follow_a_temperature_set_after_construction():
     tank = TankFactory.build(
+        fluid_name=FLUID_NAME,
         volume=TANK_VOLUME,
         temperature=LOADED_TEMPERATURE,
         initial_fluid_mass=LOADED_FLUID_MASS,
@@ -447,70 +449,67 @@ def test_saturation_properties_follow_a_temperature_set_after_construction():
 
     tank.temperature = SAMPLED_TEMPERATURE
 
-    assert tank.saturation_pressure == pytest.approx(
-        CP.PropsSI("P", "T", SAMPLED_TEMPERATURE, "Q", 0, "N2O")
+    assert tank.saturation_pressure == CP.PropsSI(
+        "P", "T", SAMPLED_TEMPERATURE, "Q", 0, FLUID_NAME
     )
-    assert tank.saturated_liquid_density == pytest.approx(
-        CP.PropsSI("D", "T", SAMPLED_TEMPERATURE, "Q", 0, "N2O")
+    assert tank.saturated_liquid_density == CP.PropsSI(
+        "D", "T", SAMPLED_TEMPERATURE, "Q", 0, FLUID_NAME
     )
-    assert tank.saturated_vapor_density == pytest.approx(
-        CP.PropsSI("D", "T", SAMPLED_TEMPERATURE, "Q", 1, "N2O")
+    assert tank.saturated_vapor_density == CP.PropsSI(
+        "D", "T", SAMPLED_TEMPERATURE, "Q", 1, FLUID_NAME
     )
 
 
 @pytest.mark.parametrize(
-    "fluid_mass, expected_pressure",
+    "fluid_mass, state_input",
     [
+        pytest.param(LOADED_FLUID_MASS, ("Q", 0), id="two-phase"),
         pytest.param(
-            LOADED_FLUID_MASS,
-            CP.PropsSI("P", "T", SAMPLED_TEMPERATURE, "Q", 0, "N2O"),
-            id="two-phase",
-        ),
-        pytest.param(
-            VAPOR_FLUID_MASS,
-            CP.PropsSI(
-                "P",
-                "T",
-                SAMPLED_TEMPERATURE,
-                "D",
-                VAPOR_FLUID_MASS / TANK_VOLUME,
-                "N2O",
-            ),
-            id="vapor",
+            VAPOR_FLUID_MASS, ("D", VAPOR_FLUID_MASS / TANK_VOLUME), id="vapor"
         ),
     ],
 )
 def test_isothermal_pressure_follows_a_temperature_set_after_construction(
-    fluid_mass, expected_pressure
+    fluid_mass, state_input
 ):
     tank = TankFactory.build(
+        fluid_name=FLUID_NAME,
         volume=TANK_VOLUME,
         temperature=LOADED_TEMPERATURE,
         initial_fluid_mass=LOADED_FLUID_MASS,
         isothermal=True,
     )
-    tank.get_pressure(fluid_mass)
+    pressure_at_loaded_temperature = tank.get_pressure(fluid_mass)
 
     tank.temperature = SAMPLED_TEMPERATURE
 
-    assert tank.get_pressure(fluid_mass) == pytest.approx(expected_pressure)
+    assert pressure_at_loaded_temperature == CP.PropsSI(
+        "P", "T", LOADED_TEMPERATURE, *state_input, FLUID_NAME
+    )
+    assert tank.get_pressure(fluid_mass) == CP.PropsSI(
+        "P", "T", SAMPLED_TEMPERATURE, *state_input, FLUID_NAME
+    )
 
 
 def test_initial_internal_energy_follows_a_temperature_set_after_construction():
     tank = TankFactory.build(
+        fluid_name=FLUID_NAME,
         volume=TANK_VOLUME,
         temperature=LOADED_TEMPERATURE,
         initial_fluid_mass=LOADED_FLUID_MASS,
         isothermal=False,
     )
-    tank.initial_internal_energy
+    energy_at_loaded_temperature = tank.initial_internal_energy
+    loaded_density = LOADED_FLUID_MASS / TANK_VOLUME
 
     tank.temperature = SAMPLED_TEMPERATURE
 
-    assert tank.initial_internal_energy == pytest.approx(
-        CP.PropsSI(
-            "U", "T", SAMPLED_TEMPERATURE, "D", LOADED_FLUID_MASS / TANK_VOLUME, "N2O"
-        )
+    assert energy_at_loaded_temperature == (
+        CP.PropsSI("U", "T", LOADED_TEMPERATURE, "D", loaded_density, FLUID_NAME)
+        * LOADED_FLUID_MASS
+    )
+    assert tank.initial_internal_energy == (
+        CP.PropsSI("U", "T", SAMPLED_TEMPERATURE, "D", loaded_density, FLUID_NAME)
         * LOADED_FLUID_MASS
     )
 

@@ -167,7 +167,7 @@ class Tank:
 
     @property
     def _temperature_key(self) -> float:
-        """Tank temperature as a memo key. A float subclass may be unhashable."""
+        """Tank temperature as a memo key. A Monte Carlo parameter is unhashable."""
         return float(self.temperature)
 
     def _get_saturation_state(self) -> "coolprop_service.EquilibriumState":
