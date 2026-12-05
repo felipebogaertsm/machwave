@@ -79,7 +79,7 @@ class FeedSystem(ABC):
             tensor about it [kg-m^2]. With no tank placed or every tank empty, the
             center of gravity is NaN and the inertia zero.
         """
-        if all(line.tank_placement is None for line in self.lines.values()):
+        if not self.has_tank_placements:
             return np.full(3, np.nan), np.zeros((3, 3), dtype=np.float64)
 
         names = list(self.lines)
