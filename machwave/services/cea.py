@@ -2,6 +2,7 @@
 
 import enum
 import re
+import warnings
 from uuid import uuid4
 
 import machwave.common.extras as extras
@@ -327,11 +328,20 @@ class RocketCEAService:
             )
         else:
             isp_frozen = self.cea_obj.get_Isp(
-                Pc=chamber_pressure_psi, eps=expansion_ratio, frozenAtThroat=1
+                Pc=chamber_pressure_psi, eps=expansion_ratio, frozen=1
             )
             isp_shifting = self.cea_obj.get_Isp(
                 Pc=chamber_pressure_psi, eps=expansion_ratio, frozen=0
             )
+
+        if isp_frozen <= 0.0:
+            warnings.warn(
+                "CEA returned no frozen specific impulse, which happens with "
+                "condensed products in the chamber. The shifting value is used "
+                "instead, so the kinetics loss is zero.",
+                stacklevel=2,
+            )
+            isp_frozen = isp_shifting
         return isp_frozen, isp_shifting
 
     def get_condensed_phase_fractions(

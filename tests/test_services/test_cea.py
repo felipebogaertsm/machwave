@@ -9,6 +9,8 @@ Tests all three ways of creating/using the service:
 Also validates that returned parameter values are physically reasonable.
 """
 
+import warnings
+
 import pytest
 from rocketcea.cea_obj import CEA_Obj
 
@@ -337,6 +339,48 @@ class TestServiceParameterValidation:
 
         # All calls should return identical values
         assert all(abs(t - temps[0]) < 0.01 for t in temps), "Results not consistent"
+
+
+class FakeSpecificImpulseCEA:
+    def __init__(
+        self, frozen_specific_impulse: float, shifting_specific_impulse: float
+    ):
+        self.frozen_specific_impulse = frozen_specific_impulse
+        self.shifting_specific_impulse = shifting_specific_impulse
+        self.requests: list[dict] = []
+
+    def get_Isp(self, **kwargs) -> float:
+        self.requests.append(kwargs)
+        if kwargs.get("frozen") == 1:
+            return self.frozen_specific_impulse
+        return self.shifting_specific_impulse
+
+
+class TestFrozenSpecificImpulse:
+    def test_solid_requests_frozen_composition_expansion(self):
+        fake_cea = FakeSpecificImpulseCEA(240.0, 250.0)
+        service = cea_service.RocketCEAService(fake_cea)  # type: ignore[arg-type]
+
+        service.get_specific_impulse(5e6, 8.0)
+
+        assert {request.get("frozen") for request in fake_cea.requests} == {0, 1}
+
+    def test_positive_frozen_value_is_returned_without_warning(self):
+        service = cea_service.RocketCEAService(
+            FakeSpecificImpulseCEA(240.0, 250.0)  # type: ignore[arg-type]
+        )
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert service.get_specific_impulse(5e6, 8.0) == (240.0, 250.0)
+
+    def test_missing_frozen_value_falls_back_to_shifting_and_warns(self):
+        service = cea_service.RocketCEAService(
+            FakeSpecificImpulseCEA(0.0, 164.9)  # type: ignore[arg-type]
+        )
+
+        with pytest.warns(UserWarning, match="no frozen specific impulse"):
+            assert service.get_specific_impulse(5e6, 8.0) == (164.9, 164.9)
 
 
 class TestServiceEdgeCases:
