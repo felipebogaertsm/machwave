@@ -5,12 +5,13 @@ from __future__ import annotations
 import pytest
 
 import machwave.models.feed_systems as feed_systems_models
-import machwave.models.thrust_chamber.injector as injector_models
 import machwave.simulation.biliquid.states as biliquid_states
 from tests.factories import (
     FluidStateFactory,
     InjectorElementFactory,
+    InjectorFactory,
     PropellantLineFactory,
+    SingleLinePressureFedFeedSystemFactory,
 )
 
 CHAMBER_PRESSURE = 30e5
@@ -26,8 +27,8 @@ def get_fuel_flow(*, fuel_mass, is_feeding):
     )
     return biliquid_states.get_injector_mass_flows(
         CHAMBER_PRESSURE,
-        feed_system=feed_systems_models.SingleLinePressureFedFeedSystem(line),
-        injector=injector_models.Injector(
+        feed_system=SingleLinePressureFedFeedSystemFactory.build(line=line),
+        injector=InjectorFactory.build(
             elements={"fuel": InjectorElementFactory.build()}
         ),
         head_states={

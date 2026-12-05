@@ -8,6 +8,7 @@ it can be reused by benchmarks under tests/benchmarks/.
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import io
 import warnings
@@ -250,13 +251,28 @@ def test_run_timestep_sets_end_burn_when_oxidizer_exhausts() -> None:
 def test_run_timestep_sets_end_burn_when_a_fixed_line_drop_reaches_the_chamber() -> (
     None
 ):
-    state = _build_state_for_burnout_test()
-    fuel_line = state.lines["fuel"]
-    oxidizer_tank = state.lines["oxidizer"].tank
+    motor, params = motor_builders.build_1kn_biliquid_engine()
+    lines = motor.feed_system.lines
+    oxidizer_tank = lines["oxidizer"].tank
     head_pressure = oxidizer_tank.get_pressure(oxidizer_tank.initial_fluid_mass)
-    state.lines["fuel"] = dataclasses.replace(
-        fuel_line,
-        resistance=feed_systems_models.FixedPressureDrop(pressure_drop=head_pressure),
+    fixed_drop_motor = copy.copy(motor)
+    fixed_drop_motor.feed_system = feed_systems_models.StackedTankPressureFedFeedSystem(
+        lines=[
+            lines["oxidizer"],
+            dataclasses.replace(
+                lines["fuel"],
+                resistance=feed_systems_models.FixedPressureDrop(
+                    pressure_drop=head_pressure
+                ),
+            ),
+        ],
+        pressurizing_line="oxidizer",
+        piston_loss=1e5,
+    )
+    state = biliquid_simulation.BiliquidEngineState(
+        motor=fixed_drop_motor,
+        igniter_pressure=params.igniter_pressure,
+        external_pressure=params.external_pressure,
     )
 
     state.run_timestep(d_t=1e-4, external_pressure=1e5)

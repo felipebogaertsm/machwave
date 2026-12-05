@@ -12,7 +12,9 @@ import machwave.models.thrust_chamber.injector as injector_models
 from tests.factories import (
     FluidStateFactory,
     InjectorElementFactory,
+    InjectorFactory,
     PropellantLineFactory,
+    SingleLinePressureFedFeedSystemFactory,
     TankFactory,
 )
 
@@ -25,10 +27,10 @@ ETHANOL_HEAD = FluidStateFactory.build(
 
 
 def solve(line, element, head_state=None, chamber_pressure=CHAMBER_PRESSURE):
-    feed_system = feed_systems_models.SingleLinePressureFedFeedSystem(line)
+    feed_system = SingleLinePressureFedFeedSystemFactory.build(line=line)
     return feed_system.get_line_mass_flows(
         chamber_pressure,
-        injector=injector_models.Injector(elements={line.name: element}),
+        injector=InjectorFactory.build(elements={line.name: element}),
         head_states={line.name: head_state or ETHANOL_HEAD},
     )[line.name]
 
@@ -176,14 +178,14 @@ class TestHomogeneousEquilibrium:
 
 
 def test_rejects_an_element_with_no_line_in_the_system():
-    feed_system = feed_systems_models.SingleLinePressureFedFeedSystem(
-        PropellantLineFactory.build(name="oxidizer")
+    feed_system = SingleLinePressureFedFeedSystemFactory.build(
+        line=PropellantLineFactory.build(name="oxidizer")
     )
 
     with pytest.raises(ValueError, match="no line"):
         feed_system.get_line_mass_flows(
             CHAMBER_PRESSURE,
-            injector=injector_models.Injector(
+            injector=InjectorFactory.build(
                 elements={"fuel": InjectorElementFactory.build()}
             ),
             head_states={"fuel": ETHANOL_HEAD},

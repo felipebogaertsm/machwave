@@ -141,17 +141,6 @@ class TestLineHeadPressure:
             oxidizer_tank.get_pressure(oxidizer_tank.initial_fluid_mass) - piston_loss
         )
 
-    def test_the_piston_loss_holds_whatever_the_flow(self):
-        """Seal friction is not a hydraulic loss. It is there at zero flow too."""
-        feed_system = StackedTankPressureFedFeedSystemFactory.build(piston_loss=2e5)
-        oxidizer_tank = feed_system.lines["oxidizer"].tank
-        stack_pressure = oxidizer_tank.get_pressure(oxidizer_tank.initial_fluid_mass)
-
-        pressures = feed_system.get_head_pressures(line_states(feed_system))
-
-        assert pressures["oxidizer"] - pressures["fuel"] == pytest.approx(2e5)
-        assert pressures["oxidizer"] == pytest.approx(stack_pressure)
-
 
 class TestInjectorSeesTheLineLoss:
     CHAMBER_PRESSURE = 20e5

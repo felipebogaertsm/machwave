@@ -112,8 +112,7 @@ where:
 - $\rho$ is the fluid density at the line head [kg/m³]
 - $A$ is the flow area $K$ is referred to [m²]
 
-A fixed drop stops the flow once the head is less than $\Delta P_\text{line}$ above the chamber pressure.
-The loss coefficient method keeps the line flowing down to any positive difference, because its loss vanishes with the flow.
+The loss coefficient method keeps the line flowing down to any positive difference between the head and the chamber pressure, because its loss vanishes with the flow.
 Its loss depends on the flow the injector element passes, so the two are solved together, as the coupling below describes.
 A line given no loss model takes a zero fixed pressure drop.
 
