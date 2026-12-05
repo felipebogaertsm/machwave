@@ -29,8 +29,8 @@ class RocketPyMotorAdapter(rocketpy.Motor):
     """
     Adapter to use a simulation result and motor as a RocketPy Motor.
 
-    Accepts a solid motor of any grain geometry. The propellant mass, center of mass
-    and inertia come from the simulation result, so RocketPy models no grain.
+    Accepts a solid motor of any grain geometry. The propellant center of mass and
+    inertia come from the simulation result, so RocketPy models no grain.
     """
 
     def __init__(

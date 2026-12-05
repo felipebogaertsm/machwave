@@ -17,7 +17,7 @@ from tests.test_simulations import motor_builders
 from tests.test_simulations.conftest import run_simulation
 
 RAIL_LENGTH = 5.2
-# past the burnout of the example motor, at about 3.2 s
+# past the burnout of the example motor, before 3.3 s
 FLIGHT_TIME_PAST_BURNOUT = 5.0
 
 
@@ -142,7 +142,7 @@ def test_mass_properties_at_ignition_come_from_the_motor_and_result(
     )
 
 
-@pytest.mark.parametrize(
+any_grain = pytest.mark.parametrize(
     "segments",
     [
         None,
@@ -167,6 +167,31 @@ def test_mass_properties_at_ignition_come_from_the_motor_and_result(
     ],
     ids=["identical_bates", "star", "mismatched_bates"],
 )
+
+
+@any_grain
+def test_propellant_center_of_mass_and_inertia_come_from_the_result(segments) -> None:
+    motor, params = motor_builders.build_rocketpy_example_motor(segments=segments)
+    result = run_simulation(motor, params)
+    adapter = rocketpy_adapters.RocketPyMotorAdapter(
+        motor=motor, simulation_result=result
+    )
+    mid_burn = len(result.time) // 2
+    time = result.time[mid_burn]
+
+    assert adapter.center_of_propellant_mass(time) == pytest.approx(
+        result.propellant_cog[mid_burn, 0]
+    )
+    # RocketPy's e_3 is the motor axis, machwave's x
+    assert adapter.propellant_I_33(time) == pytest.approx(
+        result.propellant_moi[mid_burn, 0, 0]
+    )
+    assert adapter.propellant_I_11(time) == pytest.approx(
+        result.propellant_moi[mid_burn, 1, 1]
+    )
+
+
+@any_grain
 @pytest.mark.parametrize("equations_of_motion", ["standard", "solid_propulsion"])
 def test_solid_motor_of_any_grain_flies_past_burnout(
     segments, equations_of_motion
