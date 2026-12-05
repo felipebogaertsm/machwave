@@ -36,7 +36,8 @@ def test_kinetics_loss_fraction(
         (1000.0, 1.0, 9.0, 0.0, 0.00365, 0.000937, 0.0275051564250),
         # ordinary nozzle, 2 s burn time, transient term partly decayed
         (1000.0, 1.0, 9.0, 2.0, 0.00365, 0.000937, 0.0206205742153),
-        # 3 s and 10 s burns, by hand from Solid Performance Program equation 5.1-4
+        # 3 s and 10 s burns, by hand from equation 5.1-4 of the Solid Performance
+        # Program, Volume II
         (1000.0, 1.0, 9.0, 3.0, 0.00365, 0.000937, 0.0182188592707),
         (1000.0, 1.0, 9.0, 10.0, 0.00365, 0.000937, 0.0109107982396),
         # Ordinary nozzle, expansion ratio = 15 increases wall area
