@@ -17,6 +17,7 @@ import machwave.models.feed_systems.tank as tank_models
 import machwave.models.propellants as propellants_models
 import machwave.models.thrust_chamber as thrust_chamber_models
 import machwave.simulation.biliquid as biliquid_simulation
+from tests.factories import TankPlacementFactory
 from tests.test_simulations import motor_builders
 from tests.test_simulations.conftest import (
     assert_recorded_arrays_aligned,
@@ -39,6 +40,9 @@ def build_engine_with_a_diluent_line():
             volume=1.0e-3,
             temperature=300.0,
             initial_fluid_mass=0.5,
+        ),
+        tank_placement=TankPlacementFactory.build(
+            inner_diameter=0.1, nozzle_exit_to_aft_end_distance=0.1
         ),
     )
     motor.feed_system = feed_systems_models.StackedTankPressureFedFeedSystem(

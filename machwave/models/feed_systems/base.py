@@ -28,7 +28,8 @@ class FeedSystem(ABC):
             lines: Propellant lines the system feeds, one per propellant.
 
         Raises:
-            ValueError: If no line was given, or if two lines share a name.
+            ValueError: If no line was given, if two lines share a name, or if some
+                lines have a tank placement and others do not.
         """
         self.lines: dict[str, line_models.PropellantLine] = {
             line.name: line for line in lines
@@ -39,6 +40,12 @@ class FeedSystem(ABC):
         if len(self.lines) != len(lines):
             raise ValueError(
                 f"line names must be unique, got {[line.name for line in lines]}"
+            )
+        unplaced_lines = [line.name for line in lines if line.tank_placement is None]
+        if unplaced_lines and len(unplaced_lines) != len(lines):
+            raise ValueError(
+                f"lines {unplaced_lines} have no tank_placement; place every tank or "
+                "none"
             )
 
     def get_initial_propellant_mass(self) -> float:
@@ -68,13 +75,13 @@ class FeedSystem(ABC):
 
         Returns:
             The center of gravity [m] in the engine frame, measured from the nozzle
-            exit with positive x pointing away from the nozzle, and the 3x3 inertia
-            tensor about it [kg-m^2]. With every tank empty, the center of gravity
-            is NaN and the inertia zero.
-
-        Raises:
-            ValueError: If any line has no tank placement.
+            exit with positive x pointing toward the injector, and the 3x3 inertia
+            tensor about it [kg-m^2]. With no tank placed or every tank empty, the
+            center of gravity is NaN and the inertia zero.
         """
+        if all(line.tank_placement is None for line in self.lines.values()):
+            return np.full(3, np.nan), np.zeros((3, 3), dtype=np.float64)
+
         names = list(self.lines)
         line_mass_properties = [
             self.lines[name].get_mass_properties(line_states[name]) for name in names

@@ -201,52 +201,65 @@ class TestLines:
 
 
 class TestPropellantMassProperties:
-    @staticmethod
-    def build_placed_feed_system():
-        return StackedTankPressureFedFeedSystemFactory.build(
+    def test_combines_two_full_tanks_with_the_parallel_axis_theorem(self):
+        feed_system = StackedTankPressureFedFeedSystemFactory.build(
             oxidizer_tank_placement=TankPlacementFactory.build(
-                nozzle_exit_to_aft_end_distance=0.6
+                inner_diameter=0.2, nozzle_exit_to_aft_end_distance=0.6
             ),
             fuel_tank_placement=TankPlacementFactory.build(
-                nozzle_exit_to_aft_end_distance=0.3
+                inner_diameter=0.2, nozzle_exit_to_aft_end_distance=0.3
             ),
         )
-
-    def test_combines_the_propellant_of_every_tank(self):
-        feed_system = self.build_placed_feed_system()
-        states = line_states(feed_system)
+        oxidizer_tank = feed_system.lines["oxidizer"].tank
+        fuel_tank = feed_system.lines["fuel"].tank
+        oxidizer_mass = oxidizer_tank.saturated_liquid_density * 0.01
+        fuel_mass = fuel_tank.saturated_liquid_density * 0.008
+        radius = 0.1
+        oxidizer_length = 0.01 / (np.pi * radius**2)
+        fuel_length = 0.008 / (np.pi * radius**2)
+        oxidizer_position = 0.6 + oxidizer_length / 2
+        fuel_position = 0.3 + fuel_length / 2
 
         center_of_gravity, moment_of_inertia = (
-            feed_system.get_propellant_mass_properties(states)
-        )
-
-        masses = [states[name].fluid_mass for name in feed_system.lines]
-        line_mass_properties = [
-            line.get_mass_properties(states[name])
-            for name, line in feed_system.lines.items()
-        ]
-        expected_center_of_gravity = sum(
-            mass * line_center_of_gravity
-            for mass, (line_center_of_gravity, _) in zip(
-                masses, line_mass_properties, strict=True
-            )
-        ) / sum(masses)
-        np.testing.assert_allclose(center_of_gravity, expected_center_of_gravity)
-        # axial moments add without a parallel axis shift
-        assert moment_of_inertia[0, 0] == pytest.approx(
-            sum(
-                line_moment_of_inertia[0, 0]
-                for _, line_moment_of_inertia in line_mass_properties
+            feed_system.get_propellant_mass_properties(
+                {
+                    "oxidizer": line_models.LineState(fluid_mass=oxidizer_mass),
+                    "fuel": line_models.LineState(fluid_mass=fuel_mass),
+                }
             )
         )
 
-    def test_rejects_a_line_without_a_tank_placement(self):
-        feed_system = StackedTankPressureFedFeedSystemFactory.build(
-            oxidizer_tank_placement=TankPlacementFactory.build()
+        total_mass = oxidizer_mass + fuel_mass
+        expected_position = (
+            oxidizer_mass * oxidizer_position + fuel_mass * fuel_position
+        ) / total_mass
+        transverse = (
+            oxidizer_mass * (radius**2 / 4 + oxidizer_length**2 / 12)
+            + fuel_mass * (radius**2 / 4 + fuel_length**2 / 12)
+            + oxidizer_mass * (oxidizer_position - expected_position) ** 2
+            + fuel_mass * (fuel_position - expected_position) ** 2
+        )
+        np.testing.assert_allclose(center_of_gravity, [expected_position, 0.0, 0.0])
+        np.testing.assert_allclose(
+            moment_of_inertia,
+            np.diag([total_mass * radius**2 / 2, transverse, transverse]),
         )
 
-        with pytest.raises(ValueError, match="'fuel' has no tank_placement"):
+    def test_unplaced_tanks_give_no_center_of_gravity_and_zero_inertia(self):
+        feed_system = StackedTankPressureFedFeedSystemFactory.build()
+
+        center_of_gravity, moment_of_inertia = (
             feed_system.get_propellant_mass_properties(line_states(feed_system))
+        )
+
+        assert np.isnan(center_of_gravity).all()
+        np.testing.assert_array_equal(moment_of_inertia, np.zeros((3, 3)))
+
+    def test_rejects_placing_some_tanks_and_not_others(self):
+        with pytest.raises(ValueError, match=r"\['fuel'\] have no tank_placement"):
+            StackedTankPressureFedFeedSystemFactory.build(
+                oxidizer_tank_placement=TankPlacementFactory.build()
+            )
 
 
 class TestValidation:

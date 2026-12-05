@@ -167,8 +167,13 @@ The thermochemistry of a three-propellant mixture is a separate problem: the equ
 A tank can have a placement.
 The placement gives the tank inner diameter, which sets its length from its volume, and the axial distance from the nozzle exit to its aft end.
 With every tank placed, the biliquid simulation records the propellant center of gravity and inertia, as the solid simulation does for the grain.
-Under axial acceleration the liquid settles at the aft end of each tank and the vapor fills the ullage ahead of it.
-Each phase is taken as a uniform solid cylinder spanning the bore:
+Placing some tanks and not others is rejected.
+The propellant in each tank is modeled with two assumptions:
+
+- Under axial acceleration the liquid settles at the aft end of the tank and the vapor fills the ullage ahead of it.
+- Each phase is a uniform solid cylinder spanning the bore.
+
+The moments of inertia of each phase are then:
 
 $$
 I_{xx} = \frac{m r^2}{2}, \qquad I_{yy} = I_{zz} = m \left( \frac{r^2}{4} + \frac{L^2}{12} \right)
