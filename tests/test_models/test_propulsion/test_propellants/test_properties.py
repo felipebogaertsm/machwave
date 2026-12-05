@@ -106,10 +106,13 @@ class TestInputValidation:
 
     @pytest.mark.parametrize("field_name", ["qsi_chamber", "qsi_exhaust"])
     def test_qsi_above_one_mole_per_100_grams_is_valid(self, field_name):
-        # magnesium oxide from 50/50 ammonium perchlorate and magnesium at 1000 psi
-        props = SolidPropellantPropertiesFactory.build(**{field_name: 1.2328})
+        # CEA, 50/50 ammonium perchlorate and magnesium at 1000 psi
+        magnesium_oxide_content = 1.2328  # [mol/100 g]
+        props = SolidPropellantPropertiesFactory.build(
+            **{field_name: magnesium_oxide_content}
+        )
 
-        assert getattr(props, field_name) == 1.2328
+        assert getattr(props, field_name) == magnesium_oxide_content
 
     def test_shifting_less_than_frozen_raises_error(self):
         """Test that i_sp_shifting < i_sp_frozen raises ValueError."""
