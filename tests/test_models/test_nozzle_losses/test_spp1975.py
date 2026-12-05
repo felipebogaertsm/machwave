@@ -30,10 +30,7 @@ def test_kinetics_loss_fraction(
 
 
 @pytest.mark.parametrize(
-    (
-        "chamber_pressure_psi, throat_diameter_inch, expansion_ratio, burn_time_s, "
-        "c_1, c_2, expected_loss_fraction"
-    ),
+    "chamber_pressure_psi, throat_diam_in, expansion_ratio, burn_time_s, c1, c2, expected_loss_fraction",
     [
         # Ordinary nozzle, 2 s burn, exponential decay kicks in
         (1000.0, 1.0, 9.0, 2.0, 0.00365, 0.000937, 0.0206205742153),
@@ -53,20 +50,20 @@ def test_kinetics_loss_fraction(
 )
 def test_boundary_layer_loss_fraction(
     chamber_pressure_psi,
-    throat_diameter_inch,
+    throat_diam_in,
     expansion_ratio,
     burn_time_s,
-    c_1,
-    c_2,
+    c1,
+    c2,
     expected_loss_fraction,
 ):
     boundary_layer_loss = spp1975.BoundaryLayerLoss.compute_loss_fraction(
         chamber_pressure=conversions.convert_psi_to_pa(chamber_pressure_psi),
-        throat_diameter=conversions.convert_inch_to_meter(throat_diameter_inch),
+        throat_diameter=conversions.convert_inch_to_meter(throat_diam_in),
         expansion_ratio=expansion_ratio,
         burn_time=burn_time_s,
-        c_1=c_1,
-        c_2=c_2,
+        c_1=c1,
+        c_2=c2,
     )
 
     assert boundary_layer_loss == pytest.approx(expected_loss_fraction, abs=1e-11)

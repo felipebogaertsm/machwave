@@ -27,19 +27,6 @@ if typing.TYPE_CHECKING:
 KINETICS_LOSS_PRESSURE_THRESHOLD_PSI = 200
 
 
-def _check_burn_time(burn_time: float | None, c_2: float) -> None:
-    """Raise if the burn time is missing with a nonzero `c_2` or is not positive."""
-    if burn_time is None:
-        if c_2 != 0.0:
-            raise ValueError(
-                f"burn_time is required when c_2 is nonzero (c_2 = {c_2})."
-            )
-    elif burn_time <= 0.0:
-        raise ValueError(
-            f"burn_time = {burn_time} s is outside the allowed range burn_time > 0 s."
-        )
-
-
 class KineticsLoss(components_base.LossComponent):
     """
     Chemical kinetics loss.
@@ -137,10 +124,24 @@ class BoundaryLayerLoss(components_base.LossComponent):
             ValueError: If `c_2` is nonzero and `burn_time` is not given, or if
                 `burn_time` is not positive.
         """
-        _check_burn_time(burn_time, c_2)
+        self._check_burn_time(burn_time, c_2)
         self.c_1 = c_1
         self.c_2 = c_2
         self.burn_time = burn_time
+
+    @staticmethod
+    def _check_burn_time(burn_time: float | None, c_2: float) -> None:
+        """Raise if the burn time is missing with a nonzero `c_2` or is not positive."""
+        if burn_time is None:
+            if c_2 != 0.0:
+                raise ValueError(
+                    f"burn_time is required when c_2 is nonzero (c_2 = {c_2})."
+                )
+        elif burn_time <= 0.0:
+            raise ValueError(
+                f"burn_time = {burn_time} s is outside the allowed range "
+                "burn_time > 0 s."
+            )
 
     def _parse_compute_loss_fraction_arguments(
         self, timestep_conditions: simulation_states.TimestepConditions
@@ -184,7 +185,7 @@ class BoundaryLayerLoss(components_base.LossComponent):
             Propellant Rocket Motor Performance. Volume II (Technical Report
             AFRPL-TR-75-36). Eq. 5.1-4.
         """
-        _check_burn_time(burn_time, c_2)
+        BoundaryLayerLoss._check_burn_time(burn_time, c_2)
         chamber_pressure_psi = conversions.convert_pa_to_psi(chamber_pressure)
         throat_diameter_inch = conversions.convert_meter_to_inch(throat_diameter)
 
