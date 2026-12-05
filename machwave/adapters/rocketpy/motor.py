@@ -65,7 +65,9 @@ class RocketPyMotorAdapter(rocketpy.Motor):
 
         dry_mass_properties = thrust_chamber.dry_mass_properties
         if dry_mass_properties is None:
-            raise ValueError("RocketPy's 6DOF simulation requires dry mass properties")
+            raise ValueError(
+                "RocketPy's flight simulation requires dry mass properties"
+            )
 
         # Both machwave and RocketPy use nozzle exit as origin, positive toward the
         # bulkhead ("nozzle_to_combustion_chamber" orientation).
