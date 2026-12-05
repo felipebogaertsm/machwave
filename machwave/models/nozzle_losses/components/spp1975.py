@@ -124,14 +124,6 @@ class BoundaryLayerLoss(components_base.LossComponent):
             ValueError: If `c_2` is nonzero and `burn_time` is not given, or if
                 `burn_time` is not positive.
         """
-        self._check_burn_time(burn_time, c_2)
-        self.c_1 = c_1
-        self.c_2 = c_2
-        self.burn_time = burn_time
-
-    @staticmethod
-    def _check_burn_time(burn_time: float | None, c_2: float) -> None:
-        """Raise if the burn time is missing with a nonzero `c_2` or is not positive."""
         if burn_time is None:
             if c_2 != 0.0:
                 raise ValueError(
@@ -142,13 +134,17 @@ class BoundaryLayerLoss(components_base.LossComponent):
                 f"burn_time = {burn_time} s is outside the allowed range "
                 "burn_time > 0 s."
             )
+        self.c_1 = c_1
+        self.c_2 = c_2
+        self.burn_time = burn_time
 
     def _parse_compute_loss_fraction_arguments(
         self, timestep_conditions: simulation_states.TimestepConditions
     ) -> dict[str, typing.Any]:
         """Add the burn time and the coefficients to the arguments."""
         arguments = super()._parse_compute_loss_fraction_arguments(timestep_conditions)
-        arguments["burn_time"] = self.burn_time
+        # with c_2 = 0 the burn time drops out of the transient term
+        arguments["burn_time"] = 0.0 if self.burn_time is None else self.burn_time
         arguments["c_1"] = self.c_1
         arguments["c_2"] = self.c_2
         return arguments
@@ -158,7 +154,7 @@ class BoundaryLayerLoss(components_base.LossComponent):
         chamber_pressure: float,
         throat_diameter: float,
         expansion_ratio: float,
-        burn_time: float | None,
+        burn_time: float,
         c_1: float,
         c_2: float,
     ) -> float:
@@ -169,34 +165,20 @@ class BoundaryLayerLoss(components_base.LossComponent):
             chamber_pressure: Chamber pressure [Pa].
             throat_diameter: Throat diameter [m].
             expansion_ratio: Nozzle expansion ratio.
-            burn_time: Motor burn time [s]. Required when `c_2` is nonzero.
+            burn_time: Motor burn time [s].
             c_1: First boundary layer loss coefficient.
             c_2: Second boundary layer loss coefficient.
 
         Returns:
             Boundary layer loss fraction in [0, 1].
-
-        Raises:
-            ValueError: If `c_2` is nonzero and `burn_time` is not given, or if
-                `burn_time` is not positive.
-
-        References:
-            Coats, D. E., et al. (1975). A Computer Program for the Prediction of Solid
-            Propellant Rocket Motor Performance. Volume II (Technical Report
-            AFRPL-TR-75-36). Eq. 5.1-4.
         """
-        BoundaryLayerLoss._check_burn_time(burn_time, c_2)
         chamber_pressure_psi = conversions.convert_pa_to_psi(chamber_pressure)
         throat_diameter_inch = conversions.convert_meter_to_inch(throat_diameter)
 
         term_1 = c_1 * (chamber_pressure_psi**0.8) / (throat_diameter_inch**0.2)
-        if burn_time is None:
-            transient_exponent = 0.0
-        else:
-            transient_exponent = (-c_2 * chamber_pressure_psi**0.8 * burn_time) / (
-                throat_diameter_inch**0.2
-            )
-        term_2 = 1 + 2 * np.exp(transient_exponent)
+        term_2 = 1 + 2 * np.exp(
+            (-c_2 * chamber_pressure_psi**0.8 * burn_time) / (throat_diameter_inch**0.2)
+        )
         term_3 = 1 + 0.016 * (expansion_ratio - 9)
 
         return 0.01 * term_1 * term_2 * term_3

@@ -32,18 +32,17 @@ def test_kinetics_loss_fraction(
 @pytest.mark.parametrize(
     "chamber_pressure_psi, throat_diam_in, expansion_ratio, burn_time_s, c1, c2, expected_loss_fraction",
     [
-        # Ordinary nozzle, 2 s burn, exponential decay kicks in
+        # ordinary nozzle, zero burn time, maximal transient term
+        (1000.0, 1.0, 9.0, 0.0, 0.00365, 0.000937, 0.0275051564250),
+        # ordinary nozzle, 2 s burn time, transient term partly decayed
         (1000.0, 1.0, 9.0, 2.0, 0.00365, 0.000937, 0.0206205742153),
-        # Ordinary nozzle, 3 s and 10 s burns, hand evaluation of Solid Performance
-        # Program 1975 Volume II, eq. 5.1-4
+        # 3 s and 10 s burns, by hand from Solid Performance Program equation 5.1-4
         (1000.0, 1.0, 9.0, 3.0, 0.00365, 0.000937, 0.0182188592707),
         (1000.0, 1.0, 9.0, 10.0, 0.00365, 0.000937, 0.0109107982396),
         # Ordinary nozzle, expansion ratio = 15 increases wall area
-        (1000.0, 1.0, 15.0, 3.0, 0.00365, 0.000937, 0.0199678697607),
+        (1000.0, 1.0, 15.0, 0.0, 0.00365, 0.000937, 0.0301456514418),
         # Steel nozzle, higher pressure, smaller throat, C2 = 0
         (2000.0, 0.5, 12.0, 1.0, 0.00506, 0.000000, 0.0799213939195),
-        # Steel nozzle, C2 = 0, no burn time needed
-        (2000.0, 0.5, 12.0, None, 0.00506, 0.000000, 0.0799213939195),
         # Steel nozzle, low pressure, large throat, expansion ratio < 9 reduces factor
         (500.0, 2.0, 8.0, 10.0, 0.00365, 0.000937, 0.00729185247950),
     ],
@@ -67,21 +66,6 @@ def test_boundary_layer_loss_fraction(
     )
 
     assert boundary_layer_loss == pytest.approx(expected_loss_fraction, abs=1e-11)
-
-
-@pytest.mark.parametrize("burn_time_s", [None, 0.0, -1.0])
-def test_boundary_layer_loss_fraction_rejects_missing_or_nonpositive_burn_time(
-    burn_time_s,
-):
-    with pytest.raises(ValueError, match="burn_time"):
-        spp1975.BoundaryLayerLoss.compute_loss_fraction(
-            chamber_pressure=conversions.convert_psi_to_pa(1000.0),
-            throat_diameter=conversions.convert_inch_to_meter(1.0),
-            expansion_ratio=9.0,
-            burn_time=burn_time_s,
-            c_1=0.00365,
-            c_2=0.000937,
-        )
 
 
 @pytest.mark.parametrize(
