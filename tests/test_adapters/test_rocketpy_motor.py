@@ -23,7 +23,7 @@ from tests.test_simulations import motor_builders
 from tests.test_simulations.conftest import run_simulation
 
 RAIL_LENGTH = 5.2
-# past the burnout of the example motor and engine, both before 3.3 s
+# past the burnout of every example motor
 FLIGHT_TIME_PAST_BURNOUT = 5.0
 # past the apogee of the example motor, at about 22 s
 FLIGHT_TIME_PAST_APOGEE = 60.0
