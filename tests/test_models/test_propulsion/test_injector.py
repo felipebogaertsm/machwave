@@ -170,6 +170,33 @@ class TestInjectorElementMassFlow:
         )
 
 
+class TestInjectorElementSaturatedInletFluxMaximum:
+    @pytest.mark.parametrize(
+        "mass_flow_model,temperature,chamber_pressure",
+        [
+            # no equilibrium term
+            (MassFlowModel.SPI, 293.0, 20e5),
+            # supercritical
+            (MassFlowModel.HEM, 315.0, 20e5),
+            # chamber above the saturation pressure at 293 K, about 50.6 bar
+            (MassFlowModel.HEM, 293.0, 60e5),
+        ],
+    )
+    def test_none_where_no_inlet_can_flash_in_equilibrium(
+        self, mass_flow_model, temperature, chamber_pressure
+    ):
+        element = InjectorElementFactory.build(mass_flow_model=mass_flow_model)
+
+        assert (
+            element.get_saturated_inlet_flux_maximum(
+                fluid_name="N2O",
+                temperature=temperature,
+                chamber_pressure=chamber_pressure,
+            )
+            is None
+        )
+
+
 class TestInjectorMassFlows:
     def test_every_element_gets_a_flow_in_one_call(self, injector):
         inlet_states = {
