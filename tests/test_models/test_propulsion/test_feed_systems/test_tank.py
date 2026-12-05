@@ -430,6 +430,63 @@ def test_init_accepts_temperature_inside_two_phase_range(fluid_name):
     )
 
 
+def _build_nitrous_oxide_tank(isothermal: bool) -> tank_models.Tank:
+    return tank_models.Tank(
+        fluid_name="N2O",
+        volume=0.01,
+        temperature=293.15,
+        initial_fluid_mass=5.0,
+        isothermal=isothermal,
+    )
+
+
+def test_saturation_properties_follow_a_temperature_set_after_construction():
+    tank = _build_nitrous_oxide_tank(isothermal=True)
+
+    tank.temperature = 298.56
+
+    assert tank.saturation_pressure == pytest.approx(
+        CP.PropsSI("P", "T", 298.56, "Q", 0, "N2O")
+    )
+    assert tank.saturated_liquid_density == pytest.approx(
+        CP.PropsSI("D", "T", 298.56, "Q", 0, "N2O")
+    )
+    assert tank.saturated_vapor_density == pytest.approx(
+        CP.PropsSI("D", "T", 298.56, "Q", 1, "N2O")
+    )
+
+
+@pytest.mark.parametrize(
+    "fluid_mass, expected_pressure",
+    [
+        pytest.param(5.0, CP.PropsSI("P", "T", 298.56, "Q", 0, "N2O"), id="two-phase"),
+        pytest.param(
+            0.5, CP.PropsSI("P", "T", 298.56, "D", 0.5 / 0.01, "N2O"), id="vapor"
+        ),
+    ],
+)
+def test_isothermal_pressure_follows_a_temperature_set_after_construction(
+    fluid_mass, expected_pressure
+):
+    tank = _build_nitrous_oxide_tank(isothermal=True)
+    tank.get_pressure(fluid_mass)
+
+    tank.temperature = 298.56
+
+    assert tank.get_pressure(fluid_mass) == pytest.approx(expected_pressure)
+
+
+def test_initial_internal_energy_follows_a_temperature_set_after_construction():
+    tank = _build_nitrous_oxide_tank(isothermal=False)
+    tank.initial_internal_energy
+
+    tank.temperature = 298.56
+
+    assert tank.initial_internal_energy == pytest.approx(
+        CP.PropsSI("U", "T", 298.56, "D", 5.0 / 0.01, "N2O") * 5.0
+    )
+
+
 def test_init_rejects_unknown_fluid():
     """An unrecognized fluid must surface as a clean error, not a CoolProp one."""
     with pytest.raises(ValueError, match="recognized by CoolProp"):

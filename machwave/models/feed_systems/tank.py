@@ -1,4 +1,3 @@
-import functools
 import typing
 
 if typing.TYPE_CHECKING:
@@ -82,16 +81,11 @@ class Tank:
 
         self._validate()
 
-        # saturation properties at the loaded temperature, constant only if isothermal
-        self.saturation_pressure = self._coolprop.get_saturation_pressure(temperature)
-        self.saturated_liquid_density = self._coolprop.get_saturated_liquid_density(
-            temperature
-        )
-        self.saturated_vapor_density = self._coolprop.get_saturated_vapor_density(
-            temperature
-        )
-        # keyed by (fluid mass, volume)
-        self._pressure_by_mass: dict[tuple[float, float], float] = {}
+        self._saturation_properties_by_temperature: dict[
+            float, tuple[float, float, float]
+        ] = {}
+        # keyed by (fluid mass, volume, temperature)
+        self._pressure_by_mass: dict[tuple[float, float, float], float] = {}
         # keyed by (fluid mass, internal energy, volume)
         self._fluid_state_by_state: dict[
             tuple[float, float, float], coolprop_service.EquilibriumState
@@ -170,7 +164,46 @@ class Tank:
                 f"{self.fluid_name} at {self.temperature} K"
             )
 
-    @functools.cached_property
+    def _get_saturation_properties(self) -> tuple[float, float, float]:
+        """
+        Return the saturation properties at the tank temperature, memoized by it.
+
+        Returns:
+            Saturation pressure [Pa], saturated liquid density [kg/m^3] and
+            saturated vapor density [kg/m^3].
+        """
+        # a Monte Carlo parameter is unhashable
+        temperature = float(self.temperature)
+        saturation_properties = self._saturation_properties_by_temperature.get(
+            temperature
+        )
+        if saturation_properties is None:
+            saturation_properties = (
+                self._coolprop.get_saturation_pressure(temperature),
+                self._coolprop.get_saturated_liquid_density(temperature),
+                self._coolprop.get_saturated_vapor_density(temperature),
+            )
+            self._saturation_properties_by_temperature[temperature] = (
+                saturation_properties
+            )
+        return saturation_properties
+
+    @property
+    def saturation_pressure(self) -> float:
+        """Saturation pressure at the tank temperature [Pa]."""
+        return self._get_saturation_properties()[0]
+
+    @property
+    def saturated_liquid_density(self) -> float:
+        """Saturated liquid density at the tank temperature [kg/m^3]."""
+        return self._get_saturation_properties()[1]
+
+    @property
+    def saturated_vapor_density(self) -> float:
+        """Saturated vapor density at the tank temperature [kg/m^3]."""
+        return self._get_saturation_properties()[2]
+
+    @property
     def initial_internal_energy(self) -> float:
         """
         Internal energy of the fluid the tank is loaded with [J].
@@ -349,7 +382,7 @@ class Tank:
         if self.is_delivering_liquid(fluid_mass, volume=volume):
             return self.saturation_pressure
 
-        memo_key = (fluid_mass, volume)
+        memo_key = (fluid_mass, volume, float(self.temperature))
         if memo_key not in self._pressure_by_mass:
             self._pressure_by_mass[memo_key] = (
                 self._coolprop.get_pressure_at_temperature_density(
