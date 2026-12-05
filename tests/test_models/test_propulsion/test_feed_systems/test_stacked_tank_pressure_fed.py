@@ -187,7 +187,9 @@ class TestInjectorSeesTheLineLoss:
                 element.get_mass_flow(
                     inlet=injector_inlet, chamber_pressure=self.CHAMBER_PRESSURE
                 ),
-                abs=2.0 * feed_system_base.LINE_FLOW_RELATIVE_TOLERANCE * lossless_flow,
+                abs=2.0
+                * feed_system_base._LINE_FLOW_RELATIVE_TOLERANCE
+                * lossless_flow,
             )
 
     def test_one_line_resistance_leaves_the_other_line_alone(self):

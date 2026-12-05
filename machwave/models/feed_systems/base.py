@@ -10,8 +10,8 @@ import machwave.models.feed_systems.lines as line_models
 import machwave.models.propellants.components as propellant_components
 import machwave.models.thrust_chamber.injector as injector_models
 
-# relative to the lossless flow, far below the accuracy of any orifice model
-LINE_FLOW_RELATIVE_TOLERANCE = 1e-8
+# stops the line flow root find, scaled by the lossless flow so it suits any line size
+_LINE_FLOW_RELATIVE_TOLERANCE = 1e-8
 
 
 def _get_line_mass_flow(
@@ -69,7 +69,7 @@ def _get_line_mass_flow(
             get_flow_residual,
             0.0,
             lossless_flow,
-            xtol=LINE_FLOW_RELATIVE_TOLERANCE * lossless_flow,
+            xtol=_LINE_FLOW_RELATIVE_TOLERANCE * lossless_flow,
         ),
     )
 

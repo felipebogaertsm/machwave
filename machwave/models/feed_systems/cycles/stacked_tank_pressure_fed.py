@@ -49,9 +49,9 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
         fuel_tank: tank.Tank,
         piston_loss: float = 0.0,
         oxidizer_line_resistance: line_models.LineResistance = (
-            line_models.NO_LINE_LOSS
+            line_models.LOSSLESS_LINE
         ),
-        fuel_line_resistance: line_models.LineResistance = line_models.NO_LINE_LOSS,
+        fuel_line_resistance: line_models.LineResistance = line_models.LOSSLESS_LINE,
     ) -> "StackedTankPressureFedFeedSystem":
         """
         Build the two-line system a biliquid engine runs on.

@@ -86,12 +86,11 @@ class FixedPressureDrop(LineResistance):
         return self.pressure_drop
 
     @property
-    def depends_on_flow(self) -> bool:
-        """Always False. The drop is the same at every flow."""
-        return False
+    def depends_on_flow(self) -> bool:  # noqa: D102
+        return False  # the drop is the same at every flow
 
 
-NO_LINE_LOSS = FixedPressureDrop(pressure_drop=0.0)
+LOSSLESS_LINE = FixedPressureDrop(pressure_drop=0.0)
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
@@ -211,7 +210,7 @@ class PropellantLine:
     name: str
     role: propellant_components.ComponentRole
     tank: tank_models.Tank
-    resistance: LineResistance = NO_LINE_LOSS
+    resistance: LineResistance = LOSSLESS_LINE
 
     def __post_init__(self) -> None:
         if not self.name:

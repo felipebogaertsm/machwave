@@ -36,7 +36,7 @@ def solve(line, element, head_state=None, chamber_pressure=CHAMBER_PRESSURE):
 
 
 def get_solve_tolerance(element, head_state, chamber_pressure=CHAMBER_PRESSURE):
-    return feed_system_base.LINE_FLOW_RELATIVE_TOLERANCE * element.get_mass_flow(
+    return feed_system_base._LINE_FLOW_RELATIVE_TOLERANCE * element.get_mass_flow(
         inlet=head_state, chamber_pressure=chamber_pressure
     )
 
@@ -151,7 +151,7 @@ class TestHomogeneousEquilibrium:
             element.get_mass_flow(
                 inlet=injector_inlet, chamber_pressure=CHAMBER_PRESSURE
             ),
-            rel=feed_system_base.LINE_FLOW_RELATIVE_TOLERANCE,
+            rel=feed_system_base._LINE_FLOW_RELATIVE_TOLERANCE,
         )
 
     def test_a_saturated_inlet_passes_the_lossless_flow(self):
