@@ -30,6 +30,11 @@ ISO_LEVEL_COUNT = 80
 FORK_PARALLEL_CELL_COUNT = 2_000_000
 SPAWN_PARALLEL_CELL_COUNT = 12_000_000
 
+# repeated end slices carry the surface past the slice centres at an inhibited end
+END_SLICE_PADDING = ((1, 1), (0, 0), (0, 0))
+# each end face sits half a slice past the centre of its end slice
+END_FACE_OFFSET_SLICES = 0.5
+
 _worker_distance_field: NDArray[np.float64] | None = None
 _worker_inhibited_mask: NDArray[np.bool_] | None = None
 _worker_grid_spacing: tuple[float, float, float] | None = None
@@ -41,20 +46,22 @@ def _compute_iso_surface_area(
     level: float,
     grid_spacing: tuple[float, float, float],
 ) -> float:
-    """Marching-cubes area [m^2] of one regression iso-level, 0 if empty."""
+    """
+    Marching-cubes area [m^2] of one regression iso-level, 0 if empty.
+
+    Takes the field and mask padded with `END_SLICE_PADDING` and clips the surface at
+    the end faces.
+    """
     measure = extras.require("skimage.measure", extras.FMM)
-    # repeated end slices carry the surface past the slice centres at an inhibited end
-    end_slice_padding = ((1, 1), (0, 0), (0, 0))
-    padded_distance_field = np.pad(distance_field, end_slice_padding, mode="edge")
-    padded_inhibited_mask = np.pad(inhibited_mask, end_slice_padding, mode="edge")
     try:
-        vertices, faces, _, _ = measure.marching_cubes(
-            padded_distance_field, level=level
-        )
+        vertices, faces, _, _ = measure.marching_cubes(distance_field, level=level)
     except (ValueError, RuntimeError):
         return 0.0
-    # up to the end face, half a slice past the end slice centre
-    vertices[:, 0] = np.clip(vertices[:, 0], 0.5, distance_field.shape[0] + 0.5)
+    vertices[:, 0] = np.clip(
+        vertices[:, 0],
+        END_FACE_OFFSET_SLICES,
+        distance_field.shape[0] - 1 - END_FACE_OFFSET_SLICES,
+    )
     centroids = vertices[faces].mean(axis=1)
     axis_index = (distance_field.shape[1] - 1) / 2
     outside_casing = (
@@ -62,7 +69,7 @@ def _compute_iso_surface_area(
         > axis_index
     )
     centroid_cells = np.rint(centroids).astype(np.intp)
-    on_inhibited_cell = padded_inhibited_mask[
+    on_inhibited_cell = inhibited_mask[
         centroid_cells[:, 0], centroid_cells[:, 1], centroid_cells[:, 2]
     ]
     burning = ~(outside_casing | on_inhibited_cell)
@@ -165,9 +172,11 @@ def _compute_iso_surface_areas(
     the grid, so fine grids spread the levels over worker processes. Coarse
     grids, and any grid whose pool fails to start, mesh the levels here.
     """
-    if _is_parallel_meshing_worthwhile(distance_field.size):
+    padded_distance_field = np.pad(distance_field, END_SLICE_PADDING, mode="edge")
+    padded_inhibited_mask = np.pad(inhibited_mask, END_SLICE_PADDING, mode="edge")
+    if _is_parallel_meshing_worthwhile(padded_distance_field.size):
         iso_surface_areas = _compute_iso_surface_areas_in_parallel(
-            distance_field, inhibited_mask, iso_levels, grid_spacing
+            padded_distance_field, padded_inhibited_mask, iso_levels, grid_spacing
         )
         if iso_surface_areas is not None:
             return iso_surface_areas
@@ -175,7 +184,10 @@ def _compute_iso_surface_areas(
     return np.array(
         [
             _compute_iso_surface_area(
-                distance_field, inhibited_mask, float(level), grid_spacing
+                padded_distance_field,
+                padded_inhibited_mask,
+                float(level),
+                grid_spacing,
             )
             for level in iso_levels
         ],
