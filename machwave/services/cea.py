@@ -17,6 +17,12 @@ try:
 except ImportError as e:  # pragma: no cover - exercised only without rocketcea
     raise extras.MissingOptionalDependencyError("rocketcea", extras.CEA) from e
 
+# trailing phase tag such as (L), (cr), (a) or (II); (g) marks a gas
+_CONDENSED_SPECIES_PATTERN = re.compile(r"\((?!g\))[^()]+\)$")
+# station order of get_SpeciesMassFractions: injector face, chamber, throat, exit
+_CHAMBER_STATION_INDEX = 1
+_EXIT_STATION_INDEX = 3
+
 
 class ReactantType(enum.StrEnum):
     """CEA keyword that opens a reactant card."""
@@ -119,7 +125,7 @@ def create_cea_service(
         fuel_card_string: CEA card string for a custom fuel.
         oxidizer_to_fuel_ratio: O/F ratio for a biliquid propellant.
         has_condensed_phase: Whether the propellant can form a condensed combustion
-            phase. When False, condensed-phase queries are assumed 0.
+            phase. When False, condensed phase queries are assumed 0.
 
     Returns:
         Configured `RocketCEAService` instance.
@@ -207,7 +213,7 @@ class RocketCEAService:
             oxidizer_to_fuel_ratio: O/F ratio for biliquid propellants
                 (optional).
             has_condensed_phase: Whether the propellant can form a condensed combustion
-                phase. When False, condensed-phase queries are assumed 0.
+                phase. When False, condensed phase queries are assumed 0.
         """
         self.cea_obj = cea_obj
         self.oxidizer_to_fuel_ratio = oxidizer_to_fuel_ratio
@@ -358,26 +364,27 @@ class RocketCEAService:
         chamber_pressure_psi = conversions.convert_pa_to_psi(chamber_pressure)
         mr = self._resolve_mixture_ratio(mixture_ratio)
 
-        qsi_chamber = 0.0
-        qsi_exhaust = 0.0
-
+        kwargs = {"Pc": chamber_pressure_psi, "eps": expansion_ratio, "frozen": 0}
+        if mr is not None:
+            kwargs["MR"] = mr
         try:
-            kwargs = {"Pc": chamber_pressure_psi, "eps": expansion_ratio, "frozen": 0}
-            if mr is not None:
-                kwargs["MR"] = mr
             molar_masses_g_per_mol, mass_fractions = (
                 self.cea_obj.get_SpeciesMassFractions(**kwargs)
             )
-            for species_name, fractions in mass_fractions.items():
-                if any(phase in species_name for phase in ["(cr)", "(L)", "(s)"]):
-                    molar_mass_g_per_mol = molar_masses_g_per_mol[species_name]
-                    qsi_chamber += conversions.convert_mass_fraction_to_mol_per_100_g(
-                        fractions[0], molar_mass_g_per_mol
-                    )
-                    qsi_exhaust += conversions.convert_mass_fraction_to_mol_per_100_g(
-                        fractions[2], molar_mass_g_per_mol
-                    )
         except Exception:
-            pass
+            return 0.0, 0.0
+
+        qsi_chamber = 0.0
+        qsi_exhaust = 0.0
+        for species_name, fractions in mass_fractions.items():
+            if not _CONDENSED_SPECIES_PATTERN.search(species_name):
+                continue
+            molar_mass_g_per_mol = molar_masses_g_per_mol[species_name]
+            qsi_chamber += conversions.convert_mass_fraction_to_mol_per_100_g(
+                fractions[_CHAMBER_STATION_INDEX], molar_mass_g_per_mol
+            )
+            qsi_exhaust += conversions.convert_mass_fraction_to_mol_per_100_g(
+                fractions[_EXIT_STATION_INDEX], molar_mass_g_per_mol
+            )
 
         return qsi_chamber, qsi_exhaust

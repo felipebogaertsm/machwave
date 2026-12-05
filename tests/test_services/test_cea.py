@@ -580,24 +580,39 @@ class TestCondensedPhaseShortCircuit:
 
 
 class TestCondensedPhaseContent:
-    def test_condensed_species_are_counted_in_moles_per_100_grams(self):
+    @staticmethod
+    def _knsb_service(molar_masses_g_per_mol: dict) -> cea_service.RocketCEAService:
         cea_obj = mock.Mock(spec=CEA_Obj)
-        # knsb chamber and throat at 1000 psi, throat value repeated in the exit slot
+        # CEA, bundled knsb card at 1000 psi and expansion ratio 8
         cea_obj.get_SpeciesMassFractions.return_value = (
-            {"K2CO3(L)": 138.2055, "CO2": 44.0095},
+            molar_masses_g_per_mol,
             {
-                "K2CO3(L)": [0.4364, 0.4364, 0.4396, 0.4396],
-                "CO2": [0.2, 0.2, 0.2, 0.2],
+                "K2CO3(L)": [0.4366, 0.4366, 0.4397, 0.0],
+                "K2CO3(b)": [0.0, 0.0, 0.0, 0.4442],
+                "KOH": [0.0056, 0.0056, 0.0034, 0.0],
             },
         )
-        service = cea_service.RocketCEAService(cea_obj)
+        return cea_service.RocketCEAService(cea_obj)
+
+    def test_condensed_species_are_counted_in_moles_per_100_grams(self):
+        service = self._knsb_service(
+            {"K2CO3(L)": 138.2055, "K2CO3(b)": 138.2055, "KOH": 56.10564}
+        )
 
         chamber, exhaust = service.get_condensed_phase_content(
             conversions.convert_psi_to_pa(1000.0), 8.0
         )
 
-        assert chamber == pytest.approx(0.3158, abs=FOUR_DECIMAL_REFERENCE_TOLERANCE)
-        assert exhaust == pytest.approx(0.3181, abs=FOUR_DECIMAL_REFERENCE_TOLERANCE)
+        assert chamber == pytest.approx(0.3159, abs=FOUR_DECIMAL_REFERENCE_TOLERANCE)
+        assert exhaust == pytest.approx(0.3214, abs=FOUR_DECIMAL_REFERENCE_TOLERANCE)
+
+    def test_missing_condensed_species_molar_mass_raises(self):
+        service = self._knsb_service({"K2CO3(L)": 138.2055, "KOH": 56.10564})
+
+        with pytest.raises(KeyError, match="K2CO3"):
+            service.get_condensed_phase_content(
+                conversions.convert_psi_to_pa(1000.0), 8.0
+            )
 
 
 class TestMixtureRatioOverride:
