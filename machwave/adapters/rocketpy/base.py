@@ -114,13 +114,11 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
         Returns:
             Exhaust velocity [m/s] as a function of time.
         """
-        v_exh = self.simulation_result.total_impulse / self.propellant_initial_mass
-        return rocketpy.Function(v_exh).set_discrete_based_on_model(self.thrust)  # type: ignore[attr-defined]
-
-    @property
-    def propellant_initial_mass(self) -> float:
-        """Return the initial propellant mass [kg]."""
-        return self.simulation_result.initial_propellant_mass
+        exhaust_velocity = rocketpy.Function(
+            self.simulation_result.total_impulse
+            / self.simulation_result.initial_propellant_mass
+        )
+        return exhaust_velocity.set_discrete_based_on_model(self.thrust)  # type: ignore[attr-defined]
 
     @property
     def center_of_propellant_mass(self) -> rocketpy.Function:
