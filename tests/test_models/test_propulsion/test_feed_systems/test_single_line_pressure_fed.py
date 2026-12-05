@@ -2,7 +2,6 @@ import pytest
 
 import machwave.models.feed_systems as feed_systems_models
 import machwave.models.propellants as propellants_models
-import machwave.simulation.biliquid.states as biliquid_states
 from machwave.models.feed_systems.lines import LineState
 from tests.factories import (
     InjectorElementFactory,
@@ -12,40 +11,38 @@ from tests.factories import (
     TankFactory,
 )
 
-RESISTANCE = feed_systems_models.FeedlineResistance(
-    loss_coefficient=5.0, flow_area=2.0e-5
-)
+RESISTANCE = feed_systems_models.QuadraticLoss(loss_coefficient=5.0, flow_area=2.0e-5)
 
 
 def line_states(feed_system):
     return {name: line.initial_state for name, line in feed_system.lines.items()}
 
 
-class TestInletState:
-    def test_the_inlet_reads_the_tank(self):
+class TestHeadState:
+    def test_the_head_reads_the_tank(self):
         tank = TankFactory.build(fluid_name="N2O", initial_fluid_mass=5.0)
         feed_system = SingleLinePressureFedFeedSystemFactory.build(
             line=PropellantLineFactory.build(tank=tank)
         )
 
-        inlet = feed_system.get_inlet_states(line_states(feed_system))["oxidizer"]
+        head = feed_system.get_head_states(line_states(feed_system))["oxidizer"]
 
         internal_energy = tank.initial_internal_energy
-        assert inlet.fluid_name == "N2O"
-        assert inlet.pressure == pytest.approx(tank.get_pressure(5.0, internal_energy))
-        assert inlet.temperature == pytest.approx(
+        assert head.fluid_name == "N2O"
+        assert head.pressure == pytest.approx(tank.get_pressure(5.0, internal_energy))
+        assert head.temperature == pytest.approx(
             tank.get_temperature(5.0, internal_energy)
         )
-        assert inlet.density == pytest.approx(tank.get_density(5.0, internal_energy))
+        assert head.density == pytest.approx(tank.get_density(5.0, internal_energy))
 
-    def test_the_feedline_head_is_the_tank_pressure_whatever_the_line(self):
+    def test_the_line_head_is_the_tank_pressure_whatever_the_resistance(self):
         """The line loss depends on the flow, so the cycle leaves it out."""
         feed_system = SingleLinePressureFedFeedSystemFactory.build(
             line=PropellantLineFactory.build(resistance=RESISTANCE)
         )
         tank = feed_system.line.tank
 
-        pressures = feed_system.get_inlet_pressures(line_states(feed_system))
+        pressures = feed_system.get_head_pressures(line_states(feed_system))
 
         assert pressures["oxidizer"] == pytest.approx(
             tank.get_pressure(tank.initial_fluid_mass, tank.initial_internal_energy)
@@ -54,7 +51,7 @@ class TestInletState:
     def test_an_empty_tank_delivers_no_pressure(self):
         feed_system = SingleLinePressureFedFeedSystemFactory.build()
 
-        pressures = feed_system.get_inlet_pressures(
+        pressures = feed_system.get_head_pressures(
             {"oxidizer": LineState(fluid_mass=0.0)}
         )
 
@@ -70,7 +67,7 @@ class TestInletState:
         )
 
         pressures = [
-            feed_system.get_inlet_pressures({"oxidizer": LineState(fluid_mass=mass)})[
+            feed_system.get_head_pressures({"oxidizer": LineState(fluid_mass=mass)})[
                 "oxidizer"
             ]
             for mass in (5.0, 0.5, 0.05)
@@ -107,26 +104,22 @@ class TestSingleLineContract:
         )
 
     def test_one_line_feeds_one_injector_element(self):
-        """The simulation-facing flow helper holds below two lines."""
+        """The line flow solve holds below two lines."""
         feed_system = SingleLinePressureFedFeedSystemFactory.build()
         injector = InjectorFactory.build(
             elements={"oxidizer": InjectorElementFactory.build()}
         )
 
-        flows = biliquid_states.get_injector_mass_flows(
+        flows = feed_system.get_line_mass_flows(
             20e5,
             injector=injector,
-            lines=feed_system.lines,
-            inlet_states=feed_system.get_inlet_states(line_states(feed_system)),
-            line_masses={"oxidizer": feed_system.line.tank.initial_fluid_mass},
-            is_feeding=True,
-            d_t=1e-4,
+            head_states=feed_system.get_head_states(line_states(feed_system)),
         )
 
         assert list(flows) == ["oxidizer"]
         assert flows["oxidizer"] > 0.0
 
-    def test_the_feedline_holds_the_flow_below_the_lossless_one(self):
+    def test_the_line_holds_the_flow_below_the_lossless_one(self):
         lossless = SingleLinePressureFedFeedSystemFactory.build()
         with_line = SingleLinePressureFedFeedSystemFactory.build(
             line=PropellantLineFactory.build(resistance=RESISTANCE)
@@ -136,14 +129,10 @@ class TestSingleLineContract:
         )
 
         flows = [
-            biliquid_states.get_injector_mass_flows(
+            feed_system.get_line_mass_flows(
                 20e5,
                 injector=injector,
-                lines=feed_system.lines,
-                inlet_states=feed_system.get_inlet_states(line_states(feed_system)),
-                line_masses={"oxidizer": feed_system.line.tank.initial_fluid_mass},
-                is_feeding=True,
-                d_t=1e-4,
+                head_states=feed_system.get_head_states(line_states(feed_system)),
             )["oxidizer"]
             for feed_system in (with_line, lossless)
         ]
@@ -162,7 +151,7 @@ class TestOxidizerTankConstructor:
         assert feed_system.line.name == "oxidizer"
         assert feed_system.line.role is propellants_models.ComponentRole.OXIDIZER
 
-    def test_carries_the_feedline_resistance(self):
+    def test_carries_the_line_resistance(self):
         feed_system = (
             feed_systems_models.SingleLinePressureFedFeedSystem.from_oxidizer_tank(
                 oxidizer_tank=TankFactory.build(), line_resistance=RESISTANCE
@@ -171,11 +160,11 @@ class TestOxidizerTankConstructor:
 
         assert feed_system.line.resistance is RESISTANCE
 
-    def test_a_line_without_resistance_loses_nothing(self):
+    def test_a_line_without_resistance_is_lossless(self):
         feed_system = (
             feed_systems_models.SingleLinePressureFedFeedSystem.from_oxidizer_tank(
                 oxidizer_tank=TankFactory.build()
             )
         )
 
-        assert feed_system.line.resistance is None
+        assert feed_system.line.resistance is feed_systems_models.lines.LOSSLESS_LINE
