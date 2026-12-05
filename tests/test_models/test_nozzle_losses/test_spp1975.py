@@ -91,6 +91,7 @@ def test_two_phase_average_particle_size(P_psi, xi, d_throat_in, L_c_in, expecte
 
 
 def test_two_phase_flow_loss_fraction_low_condensed_phase_large_throat_fine_particles():
+    condensed_phase_content = 0.05
     throat_diameter = conversions.convert_inch_to_meter(2.5)
     characteristic_length = conversions.convert_inch_to_meter(40.0)
     free_chamber_volume = characteristic_length * geometric.get_circle_area(
@@ -99,14 +100,13 @@ def test_two_phase_flow_loss_fraction_low_condensed_phase_large_throat_fine_part
 
     two_phase_loss = spp1975.TwoPhaseFlowLoss.compute_loss_fraction(
         conversions.convert_psi_to_pa(1000.0),
-        0.05,
+        condensed_phase_content,
         expansion_ratio=10.0,
         throat_diameter=throat_diameter,
         free_chamber_volume=free_chamber_volume,
     )
 
-    # hand value from SPP 1975 Volume II eqs. 5.1-5 and 5.1-6 with C_3 = 44.6;
-    # same closed form, so only floating-point round-off is left
+    # hand value, SPP 1975 Volume II eqs. 5.1-5 and 5.1-6; tolerance is round-off
     assert two_phase_loss == pytest.approx(0.0011260764606998788, rel=1e-12)
 
 
