@@ -4,7 +4,7 @@ import pytest
 import scipy.constants
 
 import machwave.models.feed_systems.tank as tank_models
-from tests.factories import TankFactory
+import tests.factories as factories
 
 FLUID_NAME = "N2O"
 LOADED_TEMPERATURE = 293.15  # [K]
@@ -438,14 +438,18 @@ def test_init_accepts_temperature_inside_two_phase_range(fluid_name):
     )
 
 
-def test_saturation_properties_follow_a_temperature_set_after_construction():
-    tank = TankFactory.build(
+def _build_loaded_tank(isothermal):
+    return factories.TankFactory.build(
         fluid_name=FLUID_NAME,
         volume=TANK_VOLUME,
         temperature=LOADED_TEMPERATURE,
         initial_fluid_mass=LOADED_FLUID_MASS,
-        isothermal=True,
+        isothermal=isothermal,
     )
+
+
+def test_saturation_properties_follow_a_temperature_set_after_construction():
+    tank = _build_loaded_tank(isothermal=True)
 
     tank.temperature = SAMPLED_TEMPERATURE
 
@@ -472,13 +476,7 @@ def test_saturation_properties_follow_a_temperature_set_after_construction():
 def test_isothermal_pressure_follows_a_temperature_set_after_construction(
     fluid_mass, state_input
 ):
-    tank = TankFactory.build(
-        fluid_name=FLUID_NAME,
-        volume=TANK_VOLUME,
-        temperature=LOADED_TEMPERATURE,
-        initial_fluid_mass=LOADED_FLUID_MASS,
-        isothermal=True,
-    )
+    tank = _build_loaded_tank(isothermal=True)
     pressure_at_loaded_temperature = tank.get_pressure(fluid_mass)
 
     tank.temperature = SAMPLED_TEMPERATURE
@@ -492,13 +490,7 @@ def test_isothermal_pressure_follows_a_temperature_set_after_construction(
 
 
 def test_initial_internal_energy_follows_a_temperature_set_after_construction():
-    tank = TankFactory.build(
-        fluid_name=FLUID_NAME,
-        volume=TANK_VOLUME,
-        temperature=LOADED_TEMPERATURE,
-        initial_fluid_mass=LOADED_FLUID_MASS,
-        isothermal=False,
-    )
+    tank = _build_loaded_tank(isothermal=False)
     energy_at_loaded_temperature = tank.initial_internal_energy
     loaded_density = LOADED_FLUID_MASS / TANK_VOLUME
 
