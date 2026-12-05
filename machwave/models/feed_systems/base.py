@@ -185,6 +185,9 @@ class FeedSystem(ABC):
         missing_lines = [name for name in injector.elements if name not in self.lines]
         if missing_lines:
             raise ValueError(f"the feed system has no line for {missing_lines}")
+        missing_heads = [name for name in injector.elements if name not in head_states]
+        if missing_heads:
+            raise ValueError(f"no head state was given for {missing_heads}")
 
         lossless_flows = injector.get_mass_flows(
             inlet_states=head_states, chamber_pressure=chamber_pressure

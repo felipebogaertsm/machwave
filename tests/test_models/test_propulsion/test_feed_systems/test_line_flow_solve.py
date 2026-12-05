@@ -226,3 +226,18 @@ def test_the_zero_flow_inlet_pressure_needs_a_head_state_for_every_line(head_sta
 
     with pytest.raises(ValueError, match="head states must name the lines"):
         feed_system.get_zero_flow_inlet_pressures(head_states)
+
+
+def test_rejects_an_element_with_no_head_state():
+    feed_system = SingleLinePressureFedFeedSystemFactory.build(
+        line=PropellantLineFactory.build(name="fuel")
+    )
+
+    with pytest.raises(ValueError, match="no head state"):
+        feed_system.get_line_mass_flows(
+            CHAMBER_PRESSURE,
+            injector=InjectorFactory.build(
+                elements={"fuel": InjectorElementFactory.build()}
+            ),
+            head_states={},
+        )
