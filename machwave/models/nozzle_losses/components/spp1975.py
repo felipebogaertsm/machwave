@@ -5,8 +5,8 @@ References:
     Coats, D. E., Levine, J. N., Nickerson, G. R., Tyson, T. J., Cohen, N. S.,
     Harry, D. P. III, & Price, C. F. (1975).
     A Computer Program for the Prediction of Solid Propellant Rocket Motor Performance.
-    Volume I (Technical Report AFRPL-TR-75-36, DTIC Accession AD-A015 140). Air Force
-    Rocket Propulsion Laboratory, Edwards AFB, CA.
+    Volumes I and II (Technical Report AFRPL-TR-75-36; Volume I is DTIC Accession
+    AD-A015 140). Air Force Rocket Propulsion Laboratory, Edwards AFB, CA.
 """
 
 from __future__ import annotations
@@ -118,7 +118,8 @@ class BoundaryLayerLoss(components_base.LossComponent):
                 thick-walled steel-nozzle value.
             c_2: Second boundary layer loss coefficient. Defaults to the
                 thick-walled steel-nozzle value.
-            burn_time: Motor burn time [s]. Required when `c_2` is nonzero.
+            burn_time: Motor burn time [s]. Required when `c_2` is nonzero. It should
+                be the motor's burn time and is not taken from the simulation.
 
         Raises:
             ValueError: If `c_2` is nonzero and `burn_time` is not given, or if
@@ -172,6 +173,13 @@ class BoundaryLayerLoss(components_base.LossComponent):
 
         Returns:
             Boundary layer loss fraction in [0, 1].
+
+        References:
+            Coats, D. E., Levine, J. N., Nickerson, G. R., Tyson, T. J., Cohen, N. S.,
+            Harry, D. P. III, & Price, C. F. (1975). A Computer Program for the
+            Prediction of Solid Propellant Rocket Motor Performance. Volume II
+            (Technical Report AFRPL-TR-75-36). Air Force Rocket Propulsion Laboratory,
+            Edwards AFB, CA. Eq. 5.1-4.
         """
         chamber_pressure_psi = conversions.convert_pa_to_psi(chamber_pressure)
         throat_diameter_inch = conversions.convert_meter_to_inch(throat_diameter)
