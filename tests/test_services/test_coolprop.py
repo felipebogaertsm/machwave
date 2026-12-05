@@ -158,3 +158,21 @@ def test_a_service_that_has_flashed_can_be_copied_and_pickled(service):
 def test_get_molar_mass(service):
     # the reference is written to six significant figures
     assert service.get_molar_mass() == pytest.approx(NIST_MOLAR_MASS, rel=1e-6)
+
+
+@pytest.mark.parametrize(
+    "pressure_ratio",
+    [
+        1.0,  # saturated liquid
+        0.7,  # two-phase
+    ],
+)
+def test_get_density_and_enthalpy_at_pressure_entropy(service, pressure_ratio):
+    """One flash returns exactly the values of the two point lookups."""
+    pressure = pressure_ratio * service.get_saturation_pressure(TEMPERATURE)
+    entropy = service.get_saturated_liquid_entropy(TEMPERATURE)
+
+    assert service.get_density_and_enthalpy_at_pressure_entropy(pressure, entropy) == (
+        CP.PropsSI("D", "P", pressure, "S", entropy, FLUID_NAME),
+        CP.PropsSI("H", "P", pressure, "S", entropy, FLUID_NAME),
+    )
