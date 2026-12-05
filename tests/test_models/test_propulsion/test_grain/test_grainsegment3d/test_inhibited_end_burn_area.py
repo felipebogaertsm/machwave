@@ -21,7 +21,7 @@ AFT_END_EXPOSED = InhibitedSurfaces(outer_surface=True, upper_end=True, lower_en
 
 # the error under test is a whole slice, the measured residual is round-off
 BURNING_LENGTH_TOLERANCE_SLICES = 0.1
-# marching cubes facets the bore 0.4% large at grid resolution 100
+# marching cubes facets the bore 0.4% large at every resolution, so no order to assert
 BORE_AREA_TOLERANCE = 0.005
 # end face area is CAD-validated to 1%
 END_FACE_AREA_TOLERANCE = 0.01

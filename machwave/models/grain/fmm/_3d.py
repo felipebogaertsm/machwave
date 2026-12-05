@@ -31,9 +31,14 @@ FORK_PARALLEL_CELL_COUNT = 2_000_000
 SPAWN_PARALLEL_CELL_COUNT = 12_000_000
 
 # repeated end slices carry the surface past the slice centres at an inhibited end
-END_SLICE_PADDING = ((1, 1), (0, 0), (0, 0))
+END_EXTENSION_SLICE_COUNT = 1
+END_EXTENSION_WIDTH = (
+    (END_EXTENSION_SLICE_COUNT, END_EXTENSION_SLICE_COUNT),
+    (0, 0),
+    (0, 0),
+)
 # each end face sits half a slice past the centre of its end slice
-END_FACE_OFFSET_SLICES = 0.5
+END_FACE_OFFSET_SLICES = END_EXTENSION_SLICE_COUNT - 0.5
 
 _worker_distance_field: NDArray[np.float64] | None = None
 _worker_inhibited_mask: NDArray[np.bool_] | None = None
@@ -49,8 +54,8 @@ def _compute_iso_surface_area(
     """
     Marching-cubes area [m^2] of one regression iso-level, 0 if empty.
 
-    Takes the field and mask padded with `END_SLICE_PADDING` and clips the surface at
-    the end faces.
+    Takes the field and mask extended by `END_EXTENSION_WIDTH` and clips the surface
+    at the end faces.
     """
     measure = extras.require("skimage.measure", extras.FMM)
     try:
@@ -172,11 +177,18 @@ def _compute_iso_surface_areas(
     the grid, so fine grids spread the levels over worker processes. Coarse
     grids, and any grid whose pool fails to start, mesh the levels here.
     """
-    padded_distance_field = np.pad(distance_field, END_SLICE_PADDING, mode="edge")
-    padded_inhibited_mask = np.pad(inhibited_mask, END_SLICE_PADDING, mode="edge")
-    if _is_parallel_meshing_worthwhile(padded_distance_field.size):
+    end_extended_distance_field = np.pad(
+        distance_field, END_EXTENSION_WIDTH, mode="edge"
+    )
+    end_extended_inhibited_mask = np.pad(
+        inhibited_mask, END_EXTENSION_WIDTH, mode="edge"
+    )
+    if _is_parallel_meshing_worthwhile(end_extended_distance_field.size):
         iso_surface_areas = _compute_iso_surface_areas_in_parallel(
-            padded_distance_field, padded_inhibited_mask, iso_levels, grid_spacing
+            end_extended_distance_field,
+            end_extended_inhibited_mask,
+            iso_levels,
+            grid_spacing,
         )
         if iso_surface_areas is not None:
             return iso_surface_areas
@@ -184,8 +196,8 @@ def _compute_iso_surface_areas(
     return np.array(
         [
             _compute_iso_surface_area(
-                padded_distance_field,
-                padded_inhibited_mask,
+                end_extended_distance_field,
+                end_extended_inhibited_mask,
                 float(level),
                 grid_spacing,
             )
