@@ -9,6 +9,7 @@ from typing import Callable
 import machwave.common.fluid_state as fluid_state_models
 import machwave.core.mass_balance as mass_balance
 import machwave.core.solvers.rk4 as rk4
+import machwave.models.feed_systems.base as feed_system_base
 import machwave.models.feed_systems.lines as line_models
 import machwave.models.feed_systems.tank as tank_models
 import machwave.models.motors as motors
@@ -22,24 +23,42 @@ import machwave.simulation.states as simulation_states
 def get_injector_mass_flows(
     chamber_pressure: float,
     *,
+    feed_system: feed_system_base.FeedSystem,
     injector: injector_models.Injector,
-    inlet_states: Mapping[str, fluid_state_models.FluidState],
+    head_states: Mapping[str, fluid_state_models.FluidState],
     line_masses: Mapping[str, float],
     is_feeding: bool,
-    d_t: float,
+    time_step: float,
 ) -> dict[str, float]:
     """
     Injector flow on every line at the given chamber pressure [kg/s].
 
-    No line delivers more than the mass it has left over the timestep.
+    The feed system solves each line with its own line loss. No line delivers more
+    than the mass it has left over the timestep.
+
+    Args:
+        chamber_pressure: Chamber pressure [Pa].
+        feed_system: Feed system that delivers every line.
+        injector: Injector, with one element per line.
+        head_states: Propellant state at the head of every line, keyed by
+            line name.
+        line_masses: Fluid mass left on every line [kg], keyed by line name.
+        is_feeding: Whether the feed system is still delivering.
+        time_step: Time increment [s].
+
+    Returns:
+        Mass flow rate of every line [kg/s], keyed by line name. Zero on every
+        line once the feed system stops delivering.
     """
     if not is_feeding:
-        return {name: 0.0 for name in inlet_states}
+        return {name: 0.0 for name in head_states}
 
-    flows = injector.get_mass_flows(
-        inlet_states=inlet_states, chamber_pressure=chamber_pressure
+    flows = feed_system.get_line_mass_flows(
+        chamber_pressure, injector=injector, head_states=head_states
     )
-    return {name: min(flow, line_masses[name] / d_t) for name, flow in flows.items()}
+    return {
+        name: min(flow, line_masses[name] / time_step) for name, flow in flows.items()
+    }
 
 
 def get_total_injector_mass_flow(
@@ -176,7 +195,7 @@ class BiliquidEngineState(simulation_states.MotorState):
         propellant_mass = sum(fluid_masses.values())
         self.propellant_mass.append(propellant_mass)
 
-        inlet_states = feed_system.get_inlet_states(
+        head_states = feed_system.get_head_states(
             {
                 name: line_models.LineState(
                     fluid_mass=fluid_masses[name],
@@ -186,26 +205,32 @@ class BiliquidEngineState(simulation_states.MotorState):
             }
         )
 
-        tank_pressures = {name: inlet.pressure for name, inlet in inlet_states.items()}
+        head_pressures = {name: head.pressure for name, head in head_states.items()}
         tank_temperatures = {
-            name: inlet.temperature for name, inlet in inlet_states.items()
+            name: head.temperature for name, head in head_states.items()
         }
         for name in self.lines:
-            self.tank_pressure_per_line[name].append(tank_pressures[name])
+            self.tank_pressure_per_line[name].append(head_pressures[name])
             self.tank_temperature_per_line[name].append(tank_temperatures[name])
 
         is_feeding = (
             not self.end_burn
             and all(fluid_mass > 0 for fluid_mass in fluid_masses.values())
-            and all(pressure > chamber_pressure for pressure in tank_pressures.values())
+            and all(
+                pressure > chamber_pressure
+                for pressure in feed_system.get_zero_flow_inlet_pressures(
+                    head_states
+                ).values()
+            )
         )
         injector_flows = functools.partial(
             get_injector_mass_flows,
+            feed_system=feed_system,
             injector=self.motor.thrust_chamber.injector,
-            inlet_states=inlet_states,
+            head_states=head_states,
             line_masses=fluid_masses,
             is_feeding=is_feeding,
-            d_t=d_t,
+            time_step=d_t,
         )
         mass_flows = injector_flows(chamber_pressure)
         for name, mass_flow in mass_flows.items():
@@ -253,7 +278,7 @@ class BiliquidEngineState(simulation_states.MotorState):
             fluid_mass_per_line=fluid_masses,
             mass_flow_rate_per_line=mass_flows,
             oxidizer_to_fuel_ratio=oxidizer_to_fuel_ratio,
-            tank_pressure_per_line=tank_pressures,
+            tank_pressure_per_line=head_pressures,
             tank_temperature_per_line=tank_temperatures,
         )
         self._apply_nozzle_losses(

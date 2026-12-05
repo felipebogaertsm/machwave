@@ -62,8 +62,12 @@ def main():
         oxidizer_tank=oxidizer_tank,
         fuel_tank=fuel_tank,
         piston_loss=1e5,
-        oxidizer_line_loss=2e5,
-        fuel_line_loss=2e5,
+        oxidizer_line_resistance=feed_systems.QuadraticLoss.from_design_point(
+            pressure_drop=2e5, mass_flow=0.8406, density=724.7, flow_area=9.37e-5
+        ),
+        fuel_line_resistance=feed_systems.QuadraticLoss.from_design_point(
+            pressure_drop=2e5, mass_flow=0.5015, density=783.45, flow_area=9.37e-5
+        ),
     )
 
     nozzle = thrust_chamber_models.Nozzle(
