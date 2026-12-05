@@ -125,7 +125,7 @@ and its simulation result. The adapter currently provides:
 - propellant initial mass
 - propellant center of mass over time
 - propellant inertia tensor components over time
-- reference pressure, the external pressure of the simulation
+- reference pressure, the simulated external pressure
 
 ## Current Scope And Limitations
 

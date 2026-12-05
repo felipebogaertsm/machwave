@@ -20,7 +20,6 @@ StateT = TypeVar("StateT", bound=simulation_states.MotorState)
 class SimulationResult(ABC, Generic[StateT]):
     """Results of a finished internal ballistics simulation."""
 
-    external_pressure: float
     time: SimulationResultArray
     propellant_mass: SimulationResultArray
     chamber_pressure: SimulationResultArray
@@ -47,6 +46,7 @@ class SimulationResult(ABC, Generic[StateT]):
     initial_propellant_mass: float
     total_impulse: float
     specific_impulse: float
+    external_pressure: float
 
     @classmethod
     def from_state(cls, state: StateT) -> "SimulationResult":
@@ -64,7 +64,6 @@ class SimulationResult(ABC, Generic[StateT]):
         propellant_mass = np.asarray(state.propellant_mass)
         initial_propellant_mass = state.motor.initial_propellant_mass
         return {
-            "external_pressure": state.external_pressure,
             "time": time,
             "propellant_mass": propellant_mass,
             "chamber_pressure": np.asarray(state.chamber_pressure),
@@ -103,6 +102,7 @@ class SimulationResult(ABC, Generic[StateT]):
                     initial_propellant_mass - float(propellant_mass[-1])
                 ),
             ),
+            "external_pressure": state.external_pressure,
         }
 
     @classmethod
