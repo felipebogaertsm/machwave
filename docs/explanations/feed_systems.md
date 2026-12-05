@@ -44,7 +44,7 @@ flowchart LR
 The feed system takes the state of every line and returns the state at the head of every line in a single call.
 
 The lines are solved together because they can be coupled.
-In a stacked-tank cycle the fuel is pressurized by the oxidizer ullage through a piston, so the fuel inlet pressure depends on the oxidizer state.
+In a stacked-tank cycle the fuel is pressurized by the oxidizer ullage through a piston, so the fuel head pressure depends on the oxidizer state.
 
 The state each line contributes is its fluid mass and, for a tank running an energy balance, its internal energy.
 These are the variables the integrator carries between timesteps.
