@@ -312,6 +312,8 @@ class RocketCEAService:
         """
         Get the frozen and shifting specific impulse.
 
+        The frozen value keeps the chamber composition through the whole expansion.
+
         Args:
             chamber_pressure: Chamber pressure [Pa].
             expansion_ratio: Nozzle expansion ratio.
