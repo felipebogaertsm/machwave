@@ -324,8 +324,8 @@ class RocketCEAService:
             Frozen and shifting specific impulse [s].
 
         Warns:
-            UserWarning: If CEA returns a frozen specific impulse of zero or less.
-                The shifting value is returned as the frozen one.
+            UserWarning: If CEA returns a frozen specific impulse of zero or less for
+                a solid propellant. The shifting value is returned as the frozen one.
         """
         chamber_pressure_psi = conversions.convert_pa_to_psi(chamber_pressure)
         mr = self._resolve_mixture_ratio(mixture_ratio)
@@ -350,14 +350,13 @@ class RocketCEAService:
             isp_shifting = self.cea_obj.get_Isp(
                 Pc=chamber_pressure_psi, eps=expansion_ratio, frozen=0
             )
-
-        if isp_frozen <= 0.0:
-            warnings.warn(
-                "CEA returned no frozen specific impulse. The shifting value is "
-                "used instead, so the kinetics loss is zero.",
-                stacklevel=2,
-            )
-            isp_frozen = isp_shifting
+            if isp_frozen <= 0.0:
+                warnings.warn(
+                    "CEA returned no frozen specific impulse. The shifting value is "
+                    "used instead, so the kinetics loss is zero.",
+                    stacklevel=2,
+                )
+                isp_frozen = isp_shifting
         return isp_frozen, isp_shifting
 
     def get_condensed_phase_fractions(

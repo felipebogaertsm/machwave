@@ -404,6 +404,17 @@ class TestFrozenSpecificImpulse:
                 self.chamber_pressure, self.expansion_ratio
             ) == (164.9, 164.9)
 
+    def test_missing_frozen_value_with_a_mixture_ratio_is_returned_without_warning(
+        self,
+    ):
+        service, _ = _build_service_with_fake_cea(0.0, 250.0)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert service.get_specific_impulse(
+                self.chamber_pressure, self.expansion_ratio, mixture_ratio=2.3
+            ) == (0.0, 250.0)
+
 
 class TestServiceEdgeCases:
     """Test service behavior at extreme conditions."""
