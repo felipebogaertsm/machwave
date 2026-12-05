@@ -17,7 +17,8 @@ The simulation step lives in [`BiliquidEngineState.run_timestep`][machwave.simul
 A pressure-fed engine whose propellant tanks are arranged as a single vertical stack separated by a piston.
 The tank at the top of the stack, `pressurizing_line`, pressurizes every propellant.
 It pressurizes its own line directly and every line below it through the piston.
-The piston loses `piston_loss`, and each line loses what its [`LineResistance`][machwave.models.feed_systems.lines.LineResistance] takes at the line flow.
+The piston loses `piston_loss`.
+Each line loses what its [`LineResistance`][machwave.models.feed_systems.lines.LineResistance] takes at the line flow.
 
 **Construction**
 

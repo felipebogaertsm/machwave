@@ -142,16 +142,17 @@ class TestHomogeneousEquilibrium:
             density=725.0,
         )
 
-        assert (
-            0.0
-            < flow
-            < element.get_mass_flow(inlet=head, chamber_pressure=CHAMBER_PRESSURE)
+        lossless_flow = element.get_mass_flow(
+            inlet=head, chamber_pressure=CHAMBER_PRESSURE
         )
+
+        assert 0.0 < flow < lossless_flow
+        # the element flow can miss by up to twice the solve tolerance
         assert flow == pytest.approx(
             element.get_mass_flow(
                 inlet=injector_inlet, chamber_pressure=CHAMBER_PRESSURE
             ),
-            rel=feed_system_base._LINE_FLOW_RELATIVE_TOLERANCE,
+            abs=2.0 * feed_system_base._LINE_FLOW_RELATIVE_TOLERANCE * lossless_flow,
         )
 
     def test_a_saturated_inlet_passes_the_lossless_flow(self):

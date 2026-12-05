@@ -53,7 +53,7 @@ class TestHeadStates:
 
         assert set(head_states) == {"oxidizer", "fuel", "diluent"}
 
-    def test_the_oxidizer_inlet_reads_the_oxidizer_tank(self):
+    def test_the_oxidizer_head_reads_the_oxidizer_tank(self):
         oxidizer_mass = 5.0
         oxidizer_tank = tank_models.Tank(
             fluid_name="N2O",
@@ -75,7 +75,7 @@ class TestHeadStates:
         )
         assert head.density == pytest.approx(oxidizer_tank.get_density(oxidizer_mass))
 
-    def test_the_fuel_inlet_is_piston_pressurized_fuel(self):
+    def test_the_fuel_head_is_piston_pressurized_fuel(self):
         feed_system = StackedTankPressureFedFeedSystemFactory.build(piston_loss=2e5)
         oxidizer_tank = feed_system.lines["oxidizer"].tank
         fuel_tank = feed_system.lines["fuel"].tank

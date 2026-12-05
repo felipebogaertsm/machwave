@@ -19,7 +19,7 @@ def line_states(feed_system):
 
 
 class TestHeadState:
-    def test_the_inlet_reads_the_tank(self):
+    def test_the_head_reads_the_tank(self):
         tank = TankFactory.build(fluid_name="N2O", initial_fluid_mass=5.0)
         feed_system = SingleLinePressureFedFeedSystemFactory.build(
             line=PropellantLineFactory.build(tank=tank)
@@ -155,11 +155,11 @@ class TestOxidizerTankConstructor:
 
         assert feed_system.line.resistance is RESISTANCE
 
-    def test_a_line_without_resistance_loses_nothing(self):
+    def test_a_line_without_resistance_is_lossless(self):
         feed_system = (
             feed_systems_models.SingleLinePressureFedFeedSystem.from_oxidizer_tank(
                 oxidizer_tank=TankFactory.build()
             )
         )
 
-        assert feed_system.line.resistance.get_pressure_drop(0.8, 800.0) == 0.0
+        assert feed_system.line.resistance is feed_systems_models.lines.LOSSLESS_LINE
