@@ -107,8 +107,6 @@ def test_two_phase_flow_loss_fraction_low_condensed_phase_large_throat_fine_part
         free_chamber_volume=free_chamber_volume,
     )
 
-    # hand value from Solid Performance Program 1975 Volume II equations 5.1-5 and
-    # 5.1-6, round-off tolerance
     assert two_phase_loss == pytest.approx(0.0011260764606998788, rel=1e-12)
 
 
