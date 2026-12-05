@@ -11,6 +11,7 @@ import machwave.simulation as machwave_simulation
 
 SEARCH_TREE_DEPTH_LIMIT = 20
 MODE_GRID_POINTS = 512
+_UNASSIGNED = object()
 
 
 def _get_kernel_density_peak(values: np.ndarray) -> float:
@@ -68,9 +69,10 @@ def _get_children(obj: typing.Any) -> dict[typing.Any, typing.Any]:
     except TypeError:
         children = {}
     if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
-        children.update(
-            (field.name, getattr(obj, field.name)) for field in dataclasses.fields(obj)
-        )
+        for field in dataclasses.fields(obj):
+            field_value = getattr(obj, field.name, _UNASSIGNED)
+            if field_value is not _UNASSIGNED:
+                children[field.name] = field_value
     return children
 
 
@@ -83,6 +85,9 @@ def _set_child(obj: typing.Any, key: typing.Any, value: typing.Any) -> None:
         except dataclasses.FrozenInstanceError:
             # the scenario owns a deep copy, so the write stays inside it
             object.__setattr__(obj, key, value)
+            validate = getattr(obj, "__post_init__", None)
+            if validate is not None:
+                validate()
 
 
 class MonteCarloSimulation:
