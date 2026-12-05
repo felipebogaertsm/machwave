@@ -8,8 +8,8 @@ from typing import Callable
 
 import machwave.common.fluid_state as fluid_state_models
 import machwave.core.mass_balance as mass_balance
-import machwave.core.performance as performance
 import machwave.core.solvers.rk4 as rk4
+import machwave.models.feed_systems.base as feed_system_base
 import machwave.models.feed_systems.lines as line_models
 import machwave.models.feed_systems.tank as tank_models
 import machwave.models.motors as motors
@@ -23,24 +23,49 @@ import machwave.simulation.states as simulation_states
 def get_injector_mass_flows(
     chamber_pressure: float,
     *,
+    feed_system: feed_system_base.FeedSystem,
     injector: injector_models.Injector,
-    inlet_states: Mapping[str, fluid_state_models.FluidState],
+    head_states: Mapping[str, fluid_state_models.FluidState],
     line_masses: Mapping[str, float],
     is_feeding: bool,
-    d_t: float,
+    time_step: float,
+    vapor_pressures: Mapping[str, float | None] | None = None,
 ) -> dict[str, float]:
     """
     Injector flow on every line at the given chamber pressure [kg/s].
 
-    No line delivers more than the mass it has left over the timestep.
+    The feed system solves each line with its own line loss. No line delivers more
+    than the mass it has left over the timestep.
+
+    Args:
+        chamber_pressure: Chamber pressure [Pa].
+        feed_system: Feed system that delivers every line.
+        injector: Injector, with one element per line.
+        head_states: Propellant state at the head of every line, keyed by
+            line name.
+        line_masses: Fluid mass left on every line [kg], keyed by line name.
+        is_feeding: Whether the feed system is still delivering.
+        time_step: Time increment [s].
+        vapor_pressures: Result of `InjectorElement.get_vapor_pressure` of every
+            line at its head temperature, keyed by line name. A line left out looks
+            it up when needed.
+
+    Returns:
+        Mass flow rate of every line [kg/s], keyed by line name. Zero on every
+        line once the feed system stops delivering.
     """
     if not is_feeding:
-        return {name: 0.0 for name in inlet_states}
+        return {name: 0.0 for name in head_states}
 
-    flows = injector.get_mass_flows(
-        inlet_states=inlet_states, chamber_pressure=chamber_pressure
+    flows = feed_system.get_line_mass_flows(
+        chamber_pressure,
+        injector=injector,
+        head_states=head_states,
+        vapor_pressures=vapor_pressures,
     )
-    return {name: min(flow, line_masses[name] / d_t) for name, flow in flows.items()}
+    return {
+        name: min(flow, line_masses[name] / time_step) for name, flow in flows.items()
+    }
 
 
 def get_total_injector_mass_flow(
@@ -177,7 +202,7 @@ class BiliquidEngineState(simulation_states.MotorState):
         propellant_mass = sum(fluid_masses.values())
         self.propellant_mass.append(propellant_mass)
 
-        inlet_states = feed_system.get_inlet_states(
+        head_states = feed_system.get_head_states(
             {
                 name: line_models.LineState(
                     fluid_mass=fluid_masses[name],
@@ -187,28 +212,55 @@ class BiliquidEngineState(simulation_states.MotorState):
             }
         )
 
-        tank_pressures = {name: inlet.pressure for name, inlet in inlet_states.items()}
+        head_pressures = {name: head.pressure for name, head in head_states.items()}
         tank_temperatures = {
-            name: inlet.temperature for name, inlet in inlet_states.items()
+            name: head.temperature for name, head in head_states.items()
         }
         for name in self.lines:
-            self.tank_pressure_per_line[name].append(tank_pressures[name])
+            self.tank_pressure_per_line[name].append(head_pressures[name])
             self.tank_temperature_per_line[name].append(tank_temperatures[name])
 
         is_feeding = (
             not self.end_burn
             and all(fluid_mass > 0 for fluid_mass in fluid_masses.values())
-            and all(pressure > chamber_pressure for pressure in tank_pressures.values())
+            and all(
+                pressure > chamber_pressure
+                for pressure in feed_system.get_zero_flow_inlet_pressures(
+                    head_states
+                ).values()
+            )
         )
+        injector = self.motor.thrust_chamber.injector
+        # the head temperatures hold over the step, and so do the vapor pressures
+        vapor_pressures = {
+            name: element.get_vapor_pressure(
+                fluid_name=head_states[name].fluid_name,
+                temperature=head_states[name].temperature,
+            )
+            for name, element in injector.elements.items()
+            if name in head_states
+        }
         injector_flows = functools.partial(
             get_injector_mass_flows,
-            injector=self.motor.thrust_chamber.injector,
-            inlet_states=inlet_states,
+            feed_system=feed_system,
+            injector=injector,
+            head_states=head_states,
             line_masses=fluid_masses,
             is_feeding=is_feeding,
-            d_t=d_t,
+            time_step=d_t,
+            vapor_pressures=vapor_pressures,
         )
         mass_flows = injector_flows(chamber_pressure)
+        vapor_head_states = self._get_vapor_head_states(
+            fluid_masses=fluid_masses,
+            head_states=head_states,
+            mass_flows=mass_flows,
+            time_step=d_t,
+        )
+        if vapor_head_states:
+            head_states = {**head_states, **vapor_head_states}
+            injector_flows = functools.partial(injector_flows, head_states=head_states)
+            mass_flows = injector_flows(chamber_pressure)
         for name, mass_flow in mass_flows.items():
             self.mass_flow_rate_per_line[name].append(mass_flow)
 
@@ -234,6 +286,9 @@ class BiliquidEngineState(simulation_states.MotorState):
         ) = self._ideal_thrust_coefficient_terms(
             propellant_properties.k_exhaust, chamber_pressure, external_pressure
         )
+        characteristic_velocity = self._record_characteristic_velocity(
+            propellant_properties
+        )
 
         timestep_conditions = BiliquidTimestepConditions(
             time=time,
@@ -251,7 +306,7 @@ class BiliquidEngineState(simulation_states.MotorState):
             fluid_mass_per_line=fluid_masses,
             mass_flow_rate_per_line=mass_flows,
             oxidizer_to_fuel_ratio=oxidizer_to_fuel_ratio,
-            tank_pressure_per_line=tank_pressures,
+            tank_pressure_per_line=head_pressures,
             tank_temperature_per_line=tank_temperatures,
         )
         self._apply_nozzle_losses(
@@ -278,10 +333,6 @@ class BiliquidEngineState(simulation_states.MotorState):
 
         new_time = time + d_t
         self.time.append(new_time)
-        effective_flame_temperature = performance.get_effective_flame_temperature(
-            adiabatic_flame_temperature=propellant_properties.adiabatic_flame_temperature,
-            combustion_efficiency=self.motor.combustion_efficiency,
-        )
         new_chamber_pressure, substep_count = rk4.integrate_scalar_ode(
             variable_name="chamber_pressure",
             initial_value=chamber_pressure,
@@ -295,22 +346,74 @@ class BiliquidEngineState(simulation_states.MotorState):
             throat_area=nozzle.get_throat_area(),
             k=propellant_properties.k_chamber,
             R=propellant_properties.R_chamber,
-            flame_temperature=effective_flame_temperature,
+            flame_temperature=propellant_properties.adiabatic_flame_temperature,
+            characteristic_velocity=characteristic_velocity,
             nozzle_discharge_coefficient=nozzle.discharge_coefficient,
         )
         self.chamber_pressure.append(new_chamber_pressure)
         self.chamber_pressure_substep_count.append(substep_count)
 
+        new_fluid_masses = {
+            name: fluid_masses[name] - mass_consumed[name] for name in self.lines
+        }
+        volumes = feed_system.get_tank_volumes(fluid_masses)
+        new_volumes = feed_system.get_tank_volumes(new_fluid_masses)
         for name, line in self.lines.items():
-            self.fluid_mass_per_line[name].append(
-                fluid_masses[name] - mass_consumed[name]
-            )
+            self.fluid_mass_per_line[name].append(new_fluid_masses[name])
             self.internal_energy_per_line[name] = self._drain_internal_energy(
                 tank=line.tank,
                 internal_energy=self.internal_energy_per_line[name],
                 fluid_mass=fluid_masses[name],
                 mass_drained=mass_consumed[name],
+                volume=volumes[name],
+                swept_volume=new_volumes[name] - volumes[name],
             )
+
+    def _get_vapor_head_states(
+        self,
+        *,
+        fluid_masses: Mapping[str, float],
+        head_states: Mapping[str, fluid_state_models.FluidState],
+        mass_flows: Mapping[str, float],
+        time_step: float,
+    ) -> dict[str, fluid_state_models.FluidState]:
+        """
+        Head states of the lines whose liquid runs out within the step.
+
+        Such a line takes the tank vapor for the step. The check runs on every
+        step, because a tank whose vapor condenses as it expands holds a little
+        liquid again after each one.
+
+        Args:
+            fluid_masses: Fluid mass of every line at the start of the step [kg].
+            head_states: Line head states at the liquid outlet, keyed by line
+                name.
+            mass_flows: Line flows from those head states [kg/s].
+            time_step: Time increment [s].
+
+        Returns:
+            Head state at the tank vapor density of each line that switches to
+            vapor, keyed by line name.
+        """
+        volumes = self.motor.feed_system.get_tank_volumes(fluid_masses)
+        vapor_head_states = {}
+        for name, line in self.lines.items():
+            mass_drawn = mass_flows[name] * time_step
+            if mass_drawn >= fluid_masses[name]:
+                continue
+            internal_energy = self.internal_energy_per_line[name]
+            liquid_mass = line.tank.get_liquid_mass(
+                fluid_masses[name], internal_energy, volume=volumes[name]
+            )
+            if liquid_mass <= 0.0 or liquid_mass >= mass_drawn:
+                continue
+            vapor_head_states[name] = dataclasses.replace(
+                head_states[name],
+                density=line.tank.get_vapor_density(
+                    fluid_masses[name], internal_energy, volume=volumes[name]
+                ),
+            )
+        return vapor_head_states
 
     @staticmethod
     def _drain_internal_energy(
@@ -319,22 +422,36 @@ class BiliquidEngineState(simulation_states.MotorState):
         internal_energy: float | None,
         fluid_mass: float,
         mass_drained: float,
+        volume: float,
+        swept_volume: float,
     ) -> float | None:
         """
-        Take the enthalpy the drained fluid carries out of the tank [J].
+        Step the internal energy of a tank over one timestep [J].
 
-        The tank is adiabatic and does no work on anything but the fluid it
-        pushes out, so its internal energy falls by the enthalpy of what left.
-        The fluid behind boils to refill the ullage and cools doing it, which
-        is what walks the saturation pressure down over the burn.
+        Takes out the enthalpy of the drained fluid and the boundary work of a
+        moving tank wall, both evaluated at the start of the step.
+
+        Args:
+            tank: Tank of the line.
+            internal_energy: Internal energy at the start of the step [J].
+            fluid_mass: Fluid mass at the start of the step [kg].
+            mass_drained: Mass drained over the step [kg].
+            volume: Volume the fluid fills at the start of the step [m^3].
+            swept_volume: How much that volume grows over the step [m^3].
 
         Returns:
             The internal energy left in the tank [J], or None for an
             isothermal tank, which runs no energy balance.
         """
-        if internal_energy is None or mass_drained <= 0.0:
+        if internal_energy is None or (mass_drained <= 0.0 and swept_volume == 0.0):
             return internal_energy
 
-        return internal_energy - mass_drained * tank.get_outflow_specific_enthalpy(
-            fluid_mass, internal_energy, mass_drained=mass_drained
+        outflow_specific_enthalpy = tank.get_outflow_specific_enthalpy(
+            fluid_mass, internal_energy, mass_drained=mass_drained, volume=volume
+        )
+        boundary_work = (
+            tank.get_pressure(fluid_mass, internal_energy, volume=volume) * swept_volume
+        )
+        return (
+            internal_energy - mass_drained * outflow_specific_enthalpy - boundary_work
         )

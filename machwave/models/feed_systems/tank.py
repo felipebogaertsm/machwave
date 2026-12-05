@@ -1,25 +1,8 @@
-import dataclasses
 import functools
+import typing
 
-
-@dataclasses.dataclass(frozen=True, slots=True)
-class TankFluidState:
-    """
-    The fluid in a tank at one mass and internal energy.
-
-    Attributes:
-        temperature: Fluid temperature [K].
-        pressure: Tank pressure [Pa].
-        saturated_liquid_density: Saturated liquid density at the temperature
-            [kg/m^3].
-        saturated_vapor_density: Saturated vapor density at the temperature
-            [kg/m^3].
-    """
-
-    temperature: float
-    pressure: float
-    saturated_liquid_density: float
-    saturated_vapor_density: float
+if typing.TYPE_CHECKING:
+    import machwave.services.coolprop as coolprop_service
 
 
 class Tank:
@@ -31,22 +14,26 @@ class Tank:
     caller, which lets the integrator own that state and keeps the model
     re-runnable.
 
+    By default the tank runs an energy balance. Its state is the fluid mass and the
+    internal energy the integrator carries beside it. The saturation pressure falls
+    as the tank cools over the burn. Liquid and vapor share one temperature.
+
     An isothermal tank is a pure function of the fluid mass. Its temperature is
     held where it was loaded, so a self-pressurizing tank holds its saturation
     pressure flat for as long as any liquid remains.
-
-    A tank running an energy balance is a function of the fluid mass and of the
-    internal energy the integrator carries alongside it. Draining takes enthalpy
-    out with the fluid, the fluid left behind cools as it boils to refill the
-    ullage, and the saturation pressure follows the temperature down over the
-    burn.
 
     Assumptions:
       - Two-phase equilibrium if there's enough mass to form liquid + vapor.
       - If insufficient mass for liquid, treat it as single-phase vapor via
         the real-gas equation of state.
-      - Nothing crosses the tank wall: no heat in, and no work other than what
-        the leaving fluid carries.
+      - No heat crosses the tank wall. For a moving boundary, such as a piston,
+        the cycle passes the volume the fluid fills and the simulation takes
+        out the boundary work.
+
+    References:
+        Zimmerman, J. E., Waxman, B. S., Cantwell, B. J., & Zilliac, G. G. (2013).
+        Review and Evaluation of Models for Self-Pressurizing Propellant Tank
+        Dynamics. AIAA 2013-4045, Eqs. 20-23, without wall heat transfer.
     """
 
     def __init__(
@@ -56,7 +43,7 @@ class Tank:
         temperature: float,
         initial_fluid_mass: float,
         overfill_tolerance: float = 0.01,
-        isothermal: bool = True,
+        isothermal: bool = False,
     ) -> None:
         """
         Initialize a two-phase tank model.
@@ -72,9 +59,9 @@ class Tank:
             overfill_tolerance: Allowed fraction over the saturated liquid
                 density, e.g. 0.01 = 1% (>=0).
             isothermal: Whether the temperature is held where the tank was
-                loaded. False runs an energy balance instead, and every query
-                then needs the internal energy the integrator carries beside
-                the mass, starting from `initial_internal_energy`.
+                loaded. False (the default) runs an energy balance. Every query
+                then needs the internal energy, which starts at
+                `initial_internal_energy`.
 
         Raises:
             ValueError: If the fluid is unknown to CoolProp, if any argument is
@@ -95,8 +82,7 @@ class Tank:
 
         self._validate()
 
-        # The tank is isothermal with a fixed fluid, so these properties are constant
-        # and cached
+        # saturation properties at the loaded temperature, constant only if isothermal
         self.saturation_pressure = self._coolprop.get_saturation_pressure(temperature)
         self.saturated_liquid_density = self._coolprop.get_saturated_liquid_density(
             temperature
@@ -104,10 +90,12 @@ class Tank:
         self.saturated_vapor_density = self._coolprop.get_saturated_vapor_density(
             temperature
         )
-        # Vapor pressure at the tank temperature, memoized per fluid mass.
-        self._pressure_by_mass: dict[float, float] = {}
-        # Energy balance state, memoized per fluid mass and internal energy.
-        self._fluid_state_by_state: dict[tuple[float, float], TankFluidState] = {}
+        # keyed by (fluid mass, volume)
+        self._pressure_by_mass: dict[tuple[float, float], float] = {}
+        # keyed by (fluid mass, internal energy, volume)
+        self._fluid_state_by_state: dict[
+            tuple[float, float, float], coolprop_service.EquilibriumState
+        ] = {}
 
         self._check_not_overfilled()
 
@@ -200,11 +188,24 @@ class Tank:
             * self.initial_fluid_mass
         )
 
-    def _get_fluid_state(
-        self, fluid_mass: float, internal_energy: float | None
-    ) -> TankFluidState:
+    def _get_volume(self, volume: float | None) -> float:
         """
-        Resolve the fluid at a mass and internal energy, memoized on the pair.
+        Return the volume the fluid fills [m^3], the tank's own by default.
+
+        Raises:
+            ValueError: If the volume given is not strictly positive.
+        """
+        if volume is None:
+            return self.volume
+        if volume <= 0.0:
+            raise ValueError(f"volume must be strictly positive, got {volume}")
+        return volume
+
+    def _get_fluid_state(
+        self, fluid_mass: float, internal_energy: float | None, volume: float
+    ) -> "coolprop_service.EquilibriumState":
+        """
+        Resolve the fluid at a mass, internal energy and volume, memoized.
 
         The bulk density and the specific internal energy fix the state, and
         the temperature that comes out of it fixes the saturation densities the
@@ -221,28 +222,16 @@ class Tank:
                 "initial_internal_energy."
             )
 
-        memo_key = (fluid_mass, internal_energy)
+        memo_key = (fluid_mass, internal_energy, volume)
         fluid_state = self._fluid_state_by_state.get(memo_key)
         if fluid_state is not None:
             return fluid_state
 
-        density = fluid_mass / self.volume
+        density = fluid_mass / volume
         specific_internal_energy = internal_energy / fluid_mass
         try:
-            temperature = self._coolprop.get_temperature_at_density_internal_energy(
+            fluid_state = self._coolprop.get_equilibrium_state(
                 density, specific_internal_energy
-            )
-            fluid_state = TankFluidState(
-                temperature=temperature,
-                pressure=self._coolprop.get_pressure_at_density_internal_energy(
-                    density, specific_internal_energy
-                ),
-                saturated_liquid_density=(
-                    self._coolprop.get_saturated_liquid_density(temperature)
-                ),
-                saturated_vapor_density=(
-                    self._coolprop.get_saturated_vapor_density(temperature)
-                ),
             )
         except ValueError as error:
             raise ValueError(
@@ -256,7 +245,11 @@ class Tank:
         return fluid_state
 
     def get_temperature(
-        self, fluid_mass: float, internal_energy: float | None = None
+        self,
+        fluid_mass: float,
+        internal_energy: float | None = None,
+        *,
+        volume: float | None = None,
     ) -> float:
         """
         Return the fluid temperature [K].
@@ -269,6 +262,7 @@ class Tank:
             internal_energy: Current internal energy of that fluid [J].
                 Required for a tank running an energy balance, unused
                 otherwise.
+            volume: Volume the fluid fills [m^3]. None for the tank volume.
 
         Returns:
             Fluid temperature [K].
@@ -276,10 +270,16 @@ class Tank:
         if self.isothermal or fluid_mass <= 0:
             return self.temperature
 
-        return self._get_fluid_state(fluid_mass, internal_energy).temperature
+        return self._get_fluid_state(
+            fluid_mass, internal_energy, self._get_volume(volume)
+        ).temperature
 
     def is_delivering_liquid(
-        self, fluid_mass: float, internal_energy: float | None = None
+        self,
+        fluid_mass: float,
+        internal_energy: float | None = None,
+        *,
+        volume: float | None = None,
     ) -> bool:
         """
         Whether the tank still holds liquid to feed, rather than vapor alone.
@@ -292,21 +292,27 @@ class Tank:
             internal_energy: Current internal energy of that fluid [J].
                 Required for a tank running an energy balance, unused
                 otherwise.
+            volume: Volume the fluid fills [m^3]. None for the tank volume.
 
         Returns:
             True if liquid remains in the tank.
         """
+        volume = self._get_volume(volume)
         if self.isothermal:
             saturated_vapor_density = self.saturated_vapor_density
         else:
             saturated_vapor_density = self._get_fluid_state(
-                fluid_mass, internal_energy
+                fluid_mass, internal_energy, volume
             ).saturated_vapor_density
 
-        return fluid_mass > saturated_vapor_density * self.volume
+        return fluid_mass > saturated_vapor_density * volume
 
     def get_pressure(
-        self, fluid_mass: float, internal_energy: float | None = None
+        self,
+        fluid_mass: float,
+        internal_energy: float | None = None,
+        *,
+        volume: float | None = None,
     ) -> float:
         """
         Return the tank pressure [Pa] for a given fluid state.
@@ -328,6 +334,7 @@ class Tank:
             internal_energy: Current internal energy of that fluid [J].
                 Required for a tank running an energy balance, unused
                 otherwise.
+            volume: Volume the fluid fills [m^3]. None for the tank volume.
 
         Returns:
             Tank pressure [Pa].
@@ -335,22 +342,28 @@ class Tank:
         if fluid_mass <= 0:
             return 0.0
 
+        volume = self._get_volume(volume)
         if not self.isothermal:
-            return self._get_fluid_state(fluid_mass, internal_energy).pressure
+            return self._get_fluid_state(fluid_mass, internal_energy, volume).pressure
 
-        if self.is_delivering_liquid(fluid_mass):
+        if self.is_delivering_liquid(fluid_mass, volume=volume):
             return self.saturation_pressure
 
-        if fluid_mass not in self._pressure_by_mass:
-            self._pressure_by_mass[fluid_mass] = (
+        memo_key = (fluid_mass, volume)
+        if memo_key not in self._pressure_by_mass:
+            self._pressure_by_mass[memo_key] = (
                 self._coolprop.get_pressure_at_temperature_density(
-                    self.temperature, fluid_mass / self.volume
+                    self.temperature, fluid_mass / volume
                 )
             )
-        return self._pressure_by_mass[fluid_mass]
+        return self._pressure_by_mass[memo_key]
 
     def get_liquid_mass(
-        self, fluid_mass: float, internal_energy: float | None = None
+        self,
+        fluid_mass: float,
+        internal_energy: float | None = None,
+        *,
+        volume: float | None = None,
     ) -> float:
         """
         Return the mass of liquid in the tank [kg].
@@ -360,12 +373,14 @@ class Tank:
             internal_energy: Current internal energy of that fluid [J].
                 Required for a tank running an energy balance, unused
                 otherwise.
+            volume: Volume the fluid fills [m^3]. None for the tank volume.
 
         Returns:
             Liquid mass [kg], zero once the tank holds vapor alone.
         """
+        volume = self._get_volume(volume)
         if fluid_mass <= 0 or not self.is_delivering_liquid(
-            fluid_mass, internal_energy
+            fluid_mass, internal_energy, volume=volume
         ):
             return 0.0
 
@@ -373,13 +388,49 @@ class Tank:
             liquid_density = self.saturated_liquid_density
             vapor_density = self.saturated_vapor_density
         else:
-            fluid_state = self._get_fluid_state(fluid_mass, internal_energy)
+            fluid_state = self._get_fluid_state(fluid_mass, internal_energy, volume)
             liquid_density = fluid_state.saturated_liquid_density
             vapor_density = fluid_state.saturated_vapor_density
 
-        return (fluid_mass - vapor_density * self.volume) / (
+        return (fluid_mass - vapor_density * volume) / (
             1.0 - vapor_density / liquid_density
         )
+
+    def get_vapor_density(
+        self,
+        fluid_mass: float,
+        internal_energy: float | None = None,
+        *,
+        volume: float | None = None,
+    ) -> float:
+        """
+        Return the density of the vapor in the tank [kg/m^3].
+
+        The saturated vapor in the ullage while liquid remains, the bulk density
+        once the tank holds vapor alone.
+
+        Args:
+            fluid_mass: Current total mass of fluid in the tank [kg].
+            internal_energy: Current internal energy of that fluid [J].
+                Required for a tank running an energy balance, unused
+                otherwise.
+            volume: Volume the fluid fills [m^3]. None for the tank volume.
+
+        Returns:
+            Vapor density [kg/m^3], zero for an empty tank.
+        """
+        if fluid_mass <= 0:
+            return 0.0
+
+        volume = self._get_volume(volume)
+        if not self.is_delivering_liquid(fluid_mass, internal_energy, volume=volume):
+            return fluid_mass / volume
+
+        if self.isothermal:
+            return self.saturated_vapor_density
+        return self._get_fluid_state(
+            fluid_mass, internal_energy, volume
+        ).saturated_vapor_density
 
     def get_outflow_specific_enthalpy(
         self,
@@ -387,6 +438,7 @@ class Tank:
         internal_energy: float | None = None,
         *,
         mass_drained: float,
+        volume: float | None = None,
     ) -> float:
         """
         Return the specific enthalpy of the fluid leaving the tank [J/kg].
@@ -403,6 +455,7 @@ class Tank:
                 Required for a tank running an energy balance, unused
                 otherwise.
             mass_drained: Mass leaving the tank over the step [kg].
+            volume: Volume the fluid fills [m^3]. None for the tank volume.
 
         Returns:
             Specific enthalpy of the leaving fluid [J/kg].
@@ -410,14 +463,15 @@ class Tank:
         if fluid_mass <= 0:
             return 0.0
 
-        temperature = self.get_temperature(fluid_mass, internal_energy)
-        if not self.is_delivering_liquid(fluid_mass, internal_energy):
+        volume = self._get_volume(volume)
+        temperature = self.get_temperature(fluid_mass, internal_energy, volume=volume)
+        if not self.is_delivering_liquid(fluid_mass, internal_energy, volume=volume):
             return self._coolprop.get_enthalpy_at_temperature_density(
-                temperature, fluid_mass / self.volume
+                temperature, fluid_mass / volume
             )
 
         liquid_enthalpy = self._coolprop.get_saturated_liquid_enthalpy(temperature)
-        liquid_mass = self.get_liquid_mass(fluid_mass, internal_energy)
+        liquid_mass = self.get_liquid_mass(fluid_mass, internal_energy, volume=volume)
         if mass_drained <= liquid_mass:
             return liquid_enthalpy
 
@@ -426,7 +480,11 @@ class Tank:
         return vapor_enthalpy + liquid_fraction * (liquid_enthalpy - vapor_enthalpy)
 
     def get_density(
-        self, fluid_mass: float, internal_energy: float | None = None
+        self,
+        fluid_mass: float,
+        internal_energy: float | None = None,
+        *,
+        volume: float | None = None,
     ) -> float:
         """
         Return fluid density [kg/m^3] for a given fluid state.
@@ -441,6 +499,7 @@ class Tank:
             internal_energy: Current internal energy of that fluid [J].
                 Required for a tank running an energy balance, unused
                 otherwise.
+            volume: Volume the fluid fills [m^3]. None for the tank volume.
 
         Returns:
             Fluid density [kg/m^3].
@@ -448,11 +507,12 @@ class Tank:
         if fluid_mass <= 0:
             return 0.0
 
-        if not self.is_delivering_liquid(fluid_mass, internal_energy):
-            return fluid_mass / self.volume
+        volume = self._get_volume(volume)
+        if not self.is_delivering_liquid(fluid_mass, internal_energy, volume=volume):
+            return fluid_mass / volume
 
         if self.isothermal:
             return self.saturated_liquid_density
         return self._get_fluid_state(
-            fluid_mass, internal_energy
+            fluid_mass, internal_energy, volume
         ).saturated_liquid_density

@@ -611,5 +611,34 @@ class TestMixtureRatioOverride:
         assert explicit == pytest.approx(cached)
 
 
+class TestGenerateCardStringReactantType:
+    def _component(self) -> dict:
+        return {
+            "name": "N2O(L)",
+            "formula": {"N": 2, "O": 1},
+            "weight_percent": 100.0,
+            "heat_of_formation": 17038.4,
+            "temperature": 300.0,
+            "density": 0.7247,
+        }
+
+    def test_default_keyword_is_name(self):
+        card = cea_service.generate_card_string([self._component()])
+        assert card.startswith("name N2O(L)")
+
+    @pytest.mark.parametrize(
+        "reactant_type, keyword",
+        [
+            (cea_service.ReactantType.OXIDIZER, "oxid"),
+            (cea_service.ReactantType.FUEL, "fuel"),
+        ],
+    )
+    def test_biliquid_keywords(self, reactant_type, keyword):
+        card = cea_service.generate_card_string(
+            [self._component()], reactant_type=reactant_type
+        )
+        assert card.startswith(f"{keyword} N2O(L)")
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

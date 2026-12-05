@@ -1,5 +1,8 @@
 """Tests for CoolPropService."""
 
+import copy
+import pickle
+
 import CoolProp.CoolProp as CP
 import pytest
 
@@ -7,6 +10,8 @@ import machwave.services.coolprop as coolprop_service
 
 FLUID_NAME = "N2O"
 TEMPERATURE = 293.0
+# NIST Chemistry WebBook, nitrous oxide
+NIST_MOLAR_MASS = 0.0440128  # [kg/mol]
 
 
 @pytest.fixture
@@ -73,4 +78,101 @@ def test_get_enthalpy_at_pressure_entropy(service):
     entropy = service.get_saturated_liquid_entropy(TEMPERATURE)
     assert service.get_enthalpy_at_pressure_entropy(pressure, entropy) == CP.PropsSI(
         "H", "P", pressure, "S", entropy, FLUID_NAME
+    )
+
+
+@pytest.mark.parametrize(
+    "temperature, density",
+    [
+        (290.0, 500.0),  # inside the dome
+        (300.0, 731.58),  # compressed liquid, a 1% overfill
+        (290.0, 50.0),  # superheated vapor
+    ],
+)
+def test_a_flash_coolprop_gets_right_is_kept(service, temperature, density):
+    internal_energy = CP.PropsSI("U", "T", temperature, "D", density, FLUID_NAME)
+
+    state = service.get_equilibrium_state(density, internal_energy)
+
+    assert state.temperature == CP.PropsSI(
+        "T", "D", density, "U", internal_energy, FLUID_NAME
+    )
+    assert state.pressure == CP.PropsSI(
+        "P", "D", density, "U", internal_energy, FLUID_NAME
+    )
+
+
+def test_a_supercritical_state_raises(service):
+    density = 454.0
+    internal_energy = CP.PropsSI("U", "T", 320.0, "D", density, FLUID_NAME)
+
+    with pytest.raises(ValueError, match="is supercritical at 320"):
+        service.get_equilibrium_state(density, internal_energy)
+
+
+def test_a_state_off_the_chart_raises(service):
+    with pytest.raises(ValueError, match="nor on the saturation dome"):
+        service.get_equilibrium_state(500.0, -1e12)
+
+
+class TestAStateTheFlashGetsWrong:
+    """CoolProp 6.8 flashes this nitrous oxide mix to a single-phase 270.37 K."""
+
+    DENSITY = 454.50072100174214
+    INTERNAL_ENERGY = 228590.2487156092
+    TEMPERATURE = 291.03099264302705
+    QUALITY = 0.17165274259158367
+
+    def test_the_reference_is_the_state_asked_for(self):
+        assert CP.PropsSI(
+            "D", "T", self.TEMPERATURE, "Q", self.QUALITY, FLUID_NAME
+        ) == pytest.approx(self.DENSITY, rel=1e-12)
+        assert CP.PropsSI(
+            "U", "T", self.TEMPERATURE, "Q", self.QUALITY, FLUID_NAME
+        ) == pytest.approx(self.INTERNAL_ENERGY, rel=1e-12)
+
+    def test_the_temperature_is_on_the_dome(self, service):
+        # 1e-6 K leaves room for round-off in the reference state
+        state = service.get_equilibrium_state(self.DENSITY, self.INTERNAL_ENERGY)
+
+        assert state.temperature == pytest.approx(self.TEMPERATURE, abs=1e-6)
+
+    def test_the_pressure_is_the_saturation_pressure(self, service):
+        # a 1e-6 K error moves the saturation pressure by about 1e-8 relative
+        state = service.get_equilibrium_state(self.DENSITY, self.INTERNAL_ENERGY)
+
+        assert state.pressure == pytest.approx(
+            CP.PropsSI("P", "T", self.TEMPERATURE, "Q", 0, FLUID_NAME), rel=1e-7
+        )
+
+
+def test_a_service_that_has_flashed_can_be_copied_and_pickled(service):
+    density = 500.0
+    internal_energy = CP.PropsSI("U", "T", 290.0, "D", density, FLUID_NAME)
+    state = service.get_equilibrium_state(density, internal_energy)
+
+    for copied in (copy.deepcopy(service), pickle.loads(pickle.dumps(service))):
+        assert copied.get_equilibrium_state(density, internal_energy) == state
+
+
+def test_get_molar_mass(service):
+    # the reference is written to six significant figures
+    assert service.get_molar_mass() == pytest.approx(NIST_MOLAR_MASS, rel=1e-6)
+
+
+@pytest.mark.parametrize(
+    "pressure_ratio",
+    [
+        1.0,  # saturated liquid
+        0.7,  # two-phase
+    ],
+)
+def test_get_density_and_enthalpy_at_pressure_entropy(service, pressure_ratio):
+    """One flash returns exactly the values of the two point lookups."""
+    pressure = pressure_ratio * service.get_saturation_pressure(TEMPERATURE)
+    entropy = service.get_saturated_liquid_entropy(TEMPERATURE)
+
+    assert service.get_density_and_enthalpy_at_pressure_entropy(pressure, entropy) == (
+        CP.PropsSI("D", "P", pressure, "S", entropy, FLUID_NAME),
+        CP.PropsSI("H", "P", pressure, "S", entropy, FLUID_NAME),
     )

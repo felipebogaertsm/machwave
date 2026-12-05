@@ -1,9 +1,14 @@
 import numpy as np
 import pytest
 
+import machwave.core.compressible_flow.isentropic as isentropic
 import machwave.core.mass_balance as mass_balance
+import machwave.core.performance as performance
 import machwave.core.solvers.rk4 as rk4
 
+BASE_IDEAL_CHARACTERISTIC_VELOCITY = performance.get_ideal_characteristic_velocity(
+    gas_constant=320.0, flame_temperature=2_800.0, isentropic_exponent=1.18
+)
 BASE_KWARGS = {
     "external_pressure": 101_325.0,
     "free_chamber_volume": 1.0e-3,
@@ -11,6 +16,7 @@ BASE_KWARGS = {
     "k": 1.18,
     "R": 320.0,
     "flame_temperature": 2_800.0,
+    "characteristic_velocity": BASE_IDEAL_CHARACTERISTIC_VELOCITY,
     "nozzle_discharge_coefficient": 0.95,
 }
 
@@ -23,6 +29,9 @@ STAGED_CHAMBER_KWARGS = {
     "k": 1.2,
     "R": 320.0,
     "flame_temperature": 2_800.0,
+    "characteristic_velocity": performance.get_ideal_characteristic_velocity(
+        gas_constant=320.0, flame_temperature=2_800.0, isentropic_exponent=1.2
+    ),
     "nozzle_discharge_coefficient": 0.95,
 }
 BURN_RATE_COEFFICIENT = 1.2e-4
@@ -41,7 +50,7 @@ def constant(value):
         (
             1.5e5,
             0.05,
-        ),  # sub-critical: external_pressure/chamber_pressure above critical
+        ),  # subsonic: external_pressure/chamber_pressure above critical
     ],
 )
 def test_zero_volume_rate_matches_rigid_form(chamber_pressure, mass_flow_in):
@@ -208,7 +217,7 @@ def test_staged_inflow_tracks_refined_reference_better_than_freezing():
 class TestChamberBelowAmbient:
     """A chamber that falls to ambient stops driving the nozzle.
 
-    The sub-critical branch takes the square root of one minus a power of the
+    The subsonic branch takes the square root of one minus a power of the
     pressure ratio, which turns negative once the chamber drops below ambient.
     A blowdown reaches that on the way out, and the derivative has to stay a
     number for the integrator to land there.
@@ -244,3 +253,121 @@ class TestChamberBelowAmbient:
         )
 
         assert derivative > 0.0
+
+
+@pytest.mark.parametrize(
+    "chamber_pressure",
+    [5.0e6, 1.5e5],  # choked, subsonic
+)
+def test_characteristic_velocity_efficiency_divides_the_outflow(chamber_pressure):
+    """With no inflow, the pressure falls at the lossless rate divided by η."""
+    characteristic_velocity_efficiency = 0.9
+
+    derated_kwargs = {
+        **BASE_KWARGS,
+        "characteristic_velocity": (
+            characteristic_velocity_efficiency * BASE_IDEAL_CHARACTERISTIC_VELOCITY
+        ),
+    }
+
+    (lossless,) = mass_balance.compute_chamber_pressure_mass_balance(
+        chamber_pressure=chamber_pressure,
+        mass_flow_in=constant(0.0),
+        **BASE_KWARGS,
+    )
+    (derated,) = mass_balance.compute_chamber_pressure_mass_balance(
+        chamber_pressure=chamber_pressure,
+        mass_flow_in=constant(0.0),
+        **derated_kwargs,
+    )
+
+    # one division apart, so only round-off separates them
+    assert derated == pytest.approx(
+        lossless / characteristic_velocity_efficiency, rel=1e-12
+    )
+
+
+def test_characteristic_velocity_efficiency_leaves_the_stored_gas_alone():
+    """With no outflow, the pressure rise does not depend on the efficiency."""
+    kwargs = {**BASE_KWARGS, "external_pressure": 2.0e5}
+    chamber_pressure = kwargs["external_pressure"]  # no flow out of the nozzle
+    mass_flow_in = 0.1  # [kg/s]
+
+    rates = [
+        mass_balance.compute_chamber_pressure_mass_balance(
+            chamber_pressure=chamber_pressure,
+            mass_flow_in=constant(mass_flow_in),
+            **{
+                **kwargs,
+                "characteristic_velocity": (
+                    efficiency * BASE_IDEAL_CHARACTERISTIC_VELOCITY
+                ),
+            },
+        )[0]
+        for efficiency in (1.0, 0.5)
+    ]
+
+    expected = (
+        kwargs["R"]
+        * kwargs["flame_temperature"]
+        / kwargs["free_chamber_volume"]
+        * mass_flow_in
+    )
+    # the same product in a different order, so only round-off separates them
+    assert rates == pytest.approx([expected, expected], rel=1e-12)
+
+
+def test_outflow_is_continuous_where_the_nozzle_chokes():
+    """The subsonic flow function meets the Vandenkerckhove function there."""
+    critical_pressure_ratio = isentropic.get_critical_pressure_ratio(k=BASE_KWARGS["k"])
+    chamber_pressure = BASE_KWARGS["external_pressure"] / critical_pressure_ratio
+    relative_offset = 1e-6
+
+    rates = [
+        mass_balance.compute_chamber_pressure_mass_balance(
+            chamber_pressure=chamber_pressure * (1 + offset),
+            mass_flow_in=constant(0.0),
+            **BASE_KWARGS,
+        )[0]
+        / (1 + offset)
+        for offset in (relative_offset, -relative_offset)
+    ]
+
+    # the subsonic branch has zero slope at the critical ratio, so the gap is second
+    # order in the offset: a measured 7.8e-13 here, against about 1e-6 for a branch
+    # that still had a slope there
+    assert rates[0] == pytest.approx(rates[1], rel=1e-11)
+
+
+@pytest.mark.parametrize("chamber_pressure", [2.0e6, 7.0e6])
+def test_ideal_characteristic_velocity_is_what_a_choked_nozzle_delivers(
+    chamber_pressure,
+):
+    """With no loss, P0 At over the mass balance outflow is the ideal c*."""
+    kwargs = {**BASE_KWARGS, "nozzle_discharge_coefficient": 1.0}
+    (pressure_rate,) = mass_balance.compute_chamber_pressure_mass_balance(
+        chamber_pressure=chamber_pressure,
+        mass_flow_in=constant(0.0),
+        **kwargs,
+    )
+    # with no inflow, dP/dt = -(R T0 / V) * outflow
+    nozzle_mass_flow = (
+        -pressure_rate
+        * kwargs["free_chamber_volume"]
+        / (kwargs["R"] * kwargs["flame_temperature"])
+    )
+
+    # the outflow is computed from this value, so only round-off separates them
+    assert chamber_pressure * kwargs["throat_area"] / nozzle_mass_flow == pytest.approx(
+        BASE_IDEAL_CHARACTERISTIC_VELOCITY, rel=1e-12
+    )
+
+
+@pytest.mark.parametrize("characteristic_velocity", [0.0, -1_500.0])
+def test_a_non_positive_characteristic_velocity_is_rejected(characteristic_velocity):
+    with pytest.raises(ValueError, match="Characteristic velocity must be positive"):
+        mass_balance.compute_chamber_pressure_mass_balance(
+            chamber_pressure=5.0e6,
+            mass_flow_in=constant(0.5),
+            **{**BASE_KWARGS, "characteristic_velocity": characteristic_velocity},
+        )
