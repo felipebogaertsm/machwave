@@ -169,22 +169,11 @@ class Tank:
         """Return the saturation state at the tank temperature, memoized by it."""
         # a Monte Carlo parameter is unhashable
         temperature = float(self.temperature)
-        saturation_state = self._saturation_state_by_temperature.get(temperature)
-        if saturation_state is None:
-            import machwave.services.coolprop as coolprop_service
-
-            saturation_state = coolprop_service.EquilibriumState(
-                temperature=temperature,
-                pressure=self._coolprop.get_saturation_pressure(temperature),
-                saturated_liquid_density=(
-                    self._coolprop.get_saturated_liquid_density(temperature)
-                ),
-                saturated_vapor_density=(
-                    self._coolprop.get_saturated_vapor_density(temperature)
-                ),
+        if temperature not in self._saturation_state_by_temperature:
+            self._saturation_state_by_temperature[temperature] = (
+                self._coolprop.get_saturation_state(temperature)
             )
-            self._saturation_state_by_temperature[temperature] = saturation_state
-        return saturation_state
+        return self._saturation_state_by_temperature[temperature]
 
     @property
     def saturation_pressure(self) -> float:

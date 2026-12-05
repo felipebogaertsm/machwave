@@ -12,7 +12,7 @@ SAMPLED_TEMPERATURE = 298.56  # [K]
 TANK_VOLUME = 0.01  # [m^3]
 LOADED_FLUID_MASS = 5.0  # [kg]
 VAPOR_FLUID_MASS = 0.5  # [kg]
-# the tank makes the same CoolProp calls, so only round-off remains
+# round-off between the tank's CoolProp calls and the ones the tests make
 ROUND_OFF_RELATIVE_TOLERANCE = 1e-12
 
 # A few (fluid, temperature) pairs for running tests.

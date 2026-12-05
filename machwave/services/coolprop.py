@@ -30,7 +30,8 @@ class EquilibriumState:
     """
     A single fluid in equilibrium.
 
-    Either at one density and internal energy, or saturated at one temperature.
+    It is either the state at one density and internal energy, or the saturated state
+    at one temperature.
 
     Attributes:
         temperature: Fluid temperature [K].
@@ -138,6 +139,23 @@ class CoolPropService:
             Saturated-vapor density [kg/m^3].
         """
         return CP.PropsSI("D", "T", temperature, "Q", 1, self.fluid_name)
+
+    def get_saturation_state(self, temperature: float) -> EquilibriumState:
+        """
+        Get the saturated state at a given temperature.
+
+        Args:
+            temperature: Temperature [K].
+
+        Returns:
+            Temperature, saturation pressure and saturation densities.
+        """
+        return EquilibriumState(
+            temperature=temperature,
+            pressure=self.get_saturation_pressure(temperature),
+            saturated_liquid_density=self.get_saturated_liquid_density(temperature),
+            saturated_vapor_density=self.get_saturated_vapor_density(temperature),
+        )
 
     def get_saturated_liquid_enthalpy(self, temperature: float) -> float:
         """
