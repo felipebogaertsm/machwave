@@ -15,6 +15,7 @@ import pytest
 from rocketcea.cea_obj import CEA_Obj
 
 import machwave.core.conversions as conversions
+import machwave.models.propellants.properties as propellant_properties
 import machwave.services.cea as cea_service
 
 FOUR_DECIMAL_REFERENCE_TOLERANCE = 5e-5
@@ -54,8 +55,14 @@ class TestCreateCEAServiceSolidPropellant:
         qsi_c, qsi_e = service.get_condensed_phase_content(
             chamber_pressure, expansion_ratio
         )
-        assert 0 <= qsi_c <= 10, f"Unexpected chamber qsi: {qsi_c}"
-        assert 0 <= qsi_e <= 10, f"Unexpected exhaust qsi: {qsi_e}"
+        chamber_low, chamber_high = propellant_properties.VALIDATION_BOUNDS[
+            "qsi_chamber"
+        ]
+        exhaust_low, exhaust_high = propellant_properties.VALIDATION_BOUNDS[
+            "qsi_exhaust"
+        ]
+        assert chamber_low <= qsi_c <= chamber_high, f"Unexpected chamber qsi: {qsi_c}"
+        assert exhaust_low <= qsi_e <= exhaust_high, f"Unexpected exhaust qsi: {qsi_e}"
 
     def test_custom_solid_propellant(self):
         """Test factory with custom solid propellant card."""
