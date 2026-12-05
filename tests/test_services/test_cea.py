@@ -96,7 +96,10 @@ class TestCreateCEAServiceSolidPropellant:
         assert 0.035 < mw_c < 0.045, f"KNSU MW out of range: {mw_c} kg/mol"
         assert 1.1 < k_c < 1.2, f"KNSU k out of range: {k_c}"
 
-        isp_f, isp_s = service.get_specific_impulse(chamber_pressure, expansion_ratio)
+        with pytest.warns(UserWarning, match="no frozen specific impulse"):
+            isp_f, isp_s = service.get_specific_impulse(
+                chamber_pressure, expansion_ratio
+            )
         # KNSU typical Isp 150-170 s
         assert 140 < isp_f < 180, f"KNSU Isp out of range: {isp_f} s"
 
@@ -472,7 +475,8 @@ class TestRegistryIsolation:
 
         temp_a = service_a.get_adiabatic_flame_temperature(chamber_pressure)
         temp_b = service_b.get_adiabatic_flame_temperature(chamber_pressure)
-        isp_a, _ = service_a.get_specific_impulse(chamber_pressure, expansion_ratio)
+        with pytest.warns(UserWarning, match="no frozen specific impulse"):
+            isp_a, _ = service_a.get_specific_impulse(chamber_pressure, expansion_ratio)
         isp_b, _ = service_b.get_specific_impulse(chamber_pressure, expansion_ratio)
 
         assert abs(temp_a - temp_b) > 5.0, (
