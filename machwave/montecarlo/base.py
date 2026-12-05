@@ -64,14 +64,14 @@ def _get_children(obj: typing.Any) -> dict[typing.Any, typing.Any]:
     if isinstance(obj, dict):
         return dict(obj)
     try:
-        return vars(obj)
+        children = dict(vars(obj))
     except TypeError:
-        if dataclasses.is_dataclass(obj):
-            return {
-                field.name: getattr(obj, field.name)
-                for field in dataclasses.fields(obj)
-            }
-        return {}
+        children = {}
+    if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+        children.update(
+            (field.name, getattr(obj, field.name)) for field in dataclasses.fields(obj)
+        )
+    return children
 
 
 def _set_child(obj: typing.Any, key: typing.Any, value: typing.Any) -> None:

@@ -2,6 +2,7 @@ import dataclasses
 
 import pytest
 
+import machwave.models.feed_systems as feed_systems_models
 import machwave.montecarlo as montecarlo
 import machwave.simulation as simulation
 import tests.factories as factories
@@ -63,6 +64,20 @@ def test_generate_scenario_randomizes_a_tank_behind_a_propellant_line() -> None:
     assert type(scenario.tank.temperature) is float
     assert scenario.tank.temperature != 293.15
     assert isinstance(line.tank.temperature, montecarlo.MonteCarloParameter)
+
+
+def test_generate_scenario_randomizes_the_loss_coefficient_of_a_line() -> None:
+    loss_coefficient = montecarlo.MonteCarloParameter(10.0, spread=1.0)
+    resistance = feed_systems_models.QuadraticLoss(
+        loss_coefficient=loss_coefficient, flow_area=1e-4
+    )
+    line = factories.PropellantLineFactory.build(resistance=resistance)
+
+    scenario = _generate(line)
+
+    assert type(scenario.resistance.loss_coefficient) is float
+    assert scenario.resistance.loss_coefficient != 10.0
+    assert isinstance(line.resistance.loss_coefficient, montecarlo.MonteCarloParameter)
 
 
 @pytest.mark.parametrize("leaf_class", [_FrozenSlottedLeaf, _FrozenLeaf])
