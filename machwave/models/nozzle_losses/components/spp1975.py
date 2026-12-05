@@ -127,7 +127,8 @@ class BoundaryLayerLoss(components_base.LossComponent):
         if burn_time is None:
             if c_2 != 0.0:
                 raise ValueError(
-                    f"burn_time is required when c_2 is nonzero (c_2 = {c_2})."
+                    "burn_time is required (burn_time > 0 s) when c_2 is nonzero "
+                    f"(c_2 = {c_2})."
                 )
         elif burn_time <= 0.0:
             raise ValueError(
