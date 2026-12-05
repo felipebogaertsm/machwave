@@ -64,9 +64,7 @@ def test_two_phase_flow_loss_resolves_timestep_conditions(timestep_conditions):
         timestep_conditions
     ) == spp1975.TwoPhaseFlowLoss.compute_loss_fraction(
         chamber_pressure=timestep_conditions.chamber_pressure,
-        mass_fraction_of_condensed_phase=(
-            timestep_conditions.propellant_properties.qsi_chamber
-        ),
+        condensed_phase_content=timestep_conditions.propellant_properties.qsi_chamber,
         expansion_ratio=timestep_conditions.nozzle.expansion_ratio,
         throat_diameter=timestep_conditions.nozzle.throat_diameter,
         free_chamber_volume=timestep_conditions.free_chamber_volume,

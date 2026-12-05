@@ -18,8 +18,8 @@ VALIDATION_BOUNDS: dict[str, tuple[float, float]] = {
     "molecular_weight_exhaust": (0.001, 0.200),
     "i_sp_frozen": (0.0, 600.0),
     "i_sp_shifting": (0.0, 600.0),
-    "qsi_chamber": (0.0, 1.0),
-    "qsi_exhaust": (0.0, 1.0),
+    "qsi_chamber": (0.0, 10.0),
+    "qsi_exhaust": (0.0, 10.0),
 }
 
 
@@ -36,8 +36,8 @@ class ThermochemicalProperties:
         molecular_weight_exhaust: Molecular weight at exit [kg/mol].
         i_sp_frozen: Frozen flow specific impulse [s].
         i_sp_shifting: Shifting equilibrium specific impulse [s].
-        qsi_chamber: Condensed phase species content in chamber.
-        qsi_exhaust: Condensed phase species content at exit.
+        qsi_chamber: Condensed phase species content in chamber [mol/100 g].
+        qsi_exhaust: Condensed phase species content at exit [mol/100 g].
 
     Raises:
         ValueError: If any parameter is outside a valid range.

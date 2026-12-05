@@ -65,13 +65,13 @@ Since the properties depend on $P_0$ (mainly through dissociation), they are eva
 | Exhaust molecular weight | $M_e$ | Frozen expansion [kg/mol] |
 | Frozen specific impulse | $I_{sp,\,frozen}$ | [s] |
 | Shifting specific impulse | $I_{sp,\,shifting}$ | [s] |
-| Chamber condensed mass fraction | $\xi$ | |
-| Exhaust condensed mass fraction | $\xi_e$ | |
+| Chamber condensed phase content | $\xi$ | [mol/100 g] |
+| Exhaust condensed phase content | $\xi_e$ | [mol/100 g] |
 
 The specific gas constant is $R = R_u / M$.
 
 The ratio $I_{sp,\,frozen} / I_{sp,\,shifting}$ bounds the effect of finite-rate recombination in the nozzle and drives the kinetics loss.
-The condensed fractions drive the two-phase flow loss; KNSB, for example, has $\xi_e \approx 0.32$ (potassium salts).
+The condensed phase content drives the two-phase flow loss; KNSB, for example, has $\xi_e \approx 0.32$ (potassium salts).
 Propellants made only of H, C, N, O, halogens and noble gases cannot form condensed species at chamber conditions, so no condensed-phase evaluation is made for them.
 
 ### Fixed Properties

@@ -73,7 +73,7 @@ def test_boundary_layer_loss_fraction(
         (200.0, 0.05, 1.0, 1000.0, 1.003407514404),  # Large L_c (saturation)
         # Normal operating regime (L_c = 10 in)
         (200.0, 0.05, 1.0, 10.0, 4.007822978255e-2),  # Baseline
-        (200.0, 0.10, 1.0, 10.0, 5.049540534555e-2),  # High condensed phase fraction
+        (200.0, 0.10, 1.0, 10.0, 5.049540534555e-2),  # High condensed phase content
         (200.0, 0.05, 2.0, 10.0, 4.180408656744e-2),  # Large throat
         (1000.0, 0.05, 1.0, 10.0, 6.853280891354e-2),  # High chamber pressure
     ],
@@ -81,7 +81,7 @@ def test_boundary_layer_loss_fraction(
 def test_two_phase_average_particle_size(P_psi, xi, d_throat_in, L_c_in, expected_um):
     size_um = spp1975.TwoPhaseFlowLoss._average_particle_size(
         chamber_pressure_psi=P_psi,
-        mass_fraction_of_condensed_phase=xi,
+        condensed_phase_content=xi,
         throat_diameter_inch=d_throat_in,
         characteristic_length_inch=L_c_in,
     )
@@ -145,7 +145,7 @@ def test_two_phase_flow_loss_fraction(
 
     two_phase_loss = spp1975.TwoPhaseFlowLoss.compute_loss_fraction(
         chamber_pressure=conversions.convert_psi_to_pa(chamber_psi),
-        mass_fraction_of_condensed_phase=xi,
+        condensed_phase_content=xi,
         expansion_ratio=eps,
         throat_diameter=conversions.convert_inch_to_meter(d_throat_in),
         free_chamber_volume=1e-3,

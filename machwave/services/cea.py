@@ -17,6 +17,8 @@ try:
 except ImportError as e:  # pragma: no cover - exercised only without rocketcea
     raise extras.MissingOptionalDependencyError("rocketcea", extras.CEA) from e
 
+_CONDENSED_PHASE_BASIS_MASS_GRAMS = 100.0
+
 
 class ReactantType(enum.StrEnum):
     """CEA keyword that opens a reactant card."""
@@ -334,13 +336,13 @@ class RocketCEAService:
             )
         return isp_frozen, isp_shifting
 
-    def get_condensed_phase_fractions(
+    def get_condensed_phase_content(
         self,
         chamber_pressure: float,
         expansion_ratio: float,
         mixture_ratio: float | None = None,
     ) -> tuple[float, float]:
-        """Get condensed phase mass fractions: (chamber, exhaust)."""
+        """Get condensed phase content [mol/100 g]: (chamber, exhaust)."""
         if not self.has_condensed_phase:
             return 0.0, 0.0
 
@@ -354,15 +356,18 @@ class RocketCEAService:
             kwargs = {"Pc": chamber_pressure_psi, "eps": expansion_ratio, "frozen": 0}
             if mr is not None:
                 kwargs["MR"] = mr
-            species_dict, mass_fractions = self.cea_obj.get_SpeciesMassFractions(
-                **kwargs
+            molar_masses_g_per_mol, mass_fractions = (
+                self.cea_obj.get_SpeciesMassFractions(**kwargs)
             )
-            for species_name, fractions in zip(
-                species_dict.keys(), mass_fractions.values()
-            ):
+            for species_name, fractions in mass_fractions.items():
                 if any(phase in species_name for phase in ["(cr)", "(L)", "(s)"]):
-                    qsi_chamber += fractions[0]
-                    qsi_exhaust += fractions[2]
+                    molar_mass = molar_masses_g_per_mol[species_name]
+                    qsi_chamber += (
+                        _CONDENSED_PHASE_BASIS_MASS_GRAMS * fractions[0] / molar_mass
+                    )
+                    qsi_exhaust += (
+                        _CONDENSED_PHASE_BASIS_MASS_GRAMS * fractions[2] / molar_mass
+                    )
         except Exception:
             pass
 

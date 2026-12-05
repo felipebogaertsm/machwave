@@ -9,9 +9,12 @@ Tests all three ways of creating/using the service:
 Also validates that returned parameter values are physically reasonable.
 """
 
+from unittest import mock
+
 import pytest
 from rocketcea.cea_obj import CEA_Obj
 
+import machwave.core.conversions as conversions
 import machwave.services.cea as cea_service
 
 
@@ -46,7 +49,7 @@ class TestCreateCEAServiceSolidPropellant:
         assert 150 < isp_f < 400, f"Unexpected frozen Isp: {isp_f} s"
         assert 150 < isp_s < 400, f"Unexpected shifting Isp: {isp_s} s"
 
-        qsi_c, qsi_e = service.get_condensed_phase_fractions(
+        qsi_c, qsi_e = service.get_condensed_phase_content(
             chamber_pressure, expansion_ratio
         )
         assert 0 <= qsi_c <= 1, f"Unexpected chamber qsi: {qsi_c}"
@@ -98,7 +101,7 @@ class TestCreateCEAServiceSolidPropellant:
         # KNSU typical Isp 150-170 s
         assert 140 < isp_f < 180, f"KNSU Isp out of range: {isp_f} s"
 
-        qsi_c, qsi_e = service.get_condensed_phase_fractions(
+        qsi_c, qsi_e = service.get_condensed_phase_content(
             chamber_pressure, expansion_ratio
         )
         # KNSU has significant condensed phase (K2CO3)
@@ -562,9 +565,30 @@ class TestCondensedPhaseShortCircuit:
             has_condensed_phase=False,
         )
 
-        assert queried.get_condensed_phase_fractions(3e6, 8.0)[0] > 0.2
+        assert queried.get_condensed_phase_content(3e6, 8.0)[0] > 0.2
         assert skipped.has_condensed_phase is False
-        assert skipped.get_condensed_phase_fractions(3e6, 8.0) == (0.0, 0.0)
+        assert skipped.get_condensed_phase_content(3e6, 8.0) == (0.0, 0.0)
+
+
+class TestCondensedPhaseContent:
+    def test_condensed_species_are_counted_in_moles_per_100_grams(self):
+        cea_obj = mock.Mock(spec=CEA_Obj)
+        cea_obj.get_SpeciesMassFractions.return_value = (
+            {"K2CO3(L)": 138.2055, "CO2": 44.0095},
+            {
+                "K2CO3(L)": [0.4364, 0.4364, 0.4396, 0.4396],
+                "CO2": [0.2, 0.2, 0.2, 0.2],
+            },
+        )
+        service = cea_service.RocketCEAService(cea_obj)
+
+        chamber, exhaust = service.get_condensed_phase_content(
+            conversions.convert_psi_to_pa(1000.0), 8.0
+        )
+
+        # knsb at 1000 psi, quoted to four digits
+        assert chamber == pytest.approx(0.3158, abs=5e-5)
+        assert exhaust == pytest.approx(0.3181, abs=5e-5)
 
 
 class TestMixtureRatioOverride:
