@@ -374,12 +374,7 @@ class CoolPropService:
                 xtol=DOME_TEMPERATURE_TOLERANCE,
             ),
         )
-        state = EquilibriumState(
-            temperature=temperature,
-            pressure=self.get_saturation_pressure(temperature),
-            saturated_liquid_density=self.get_saturated_liquid_density(temperature),
-            saturated_vapor_density=self.get_saturated_vapor_density(temperature),
-        )
+        state = self.get_saturation_state(temperature)
         _, quality = self._get_dome_residual(
             temperature,
             density,
