@@ -66,8 +66,10 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
         oxidizer_tank: tank.Tank,
         fuel_tank: tank.Tank,
         piston_loss: float = 0.0,
-        oxidizer_line_resistance: line_models.FeedlineResistance | None = None,
-        fuel_line_resistance: line_models.FeedlineResistance | None = None,
+        oxidizer_line_resistance: line_models.LineResistance = (
+            line_models.LOSSLESS_LINE
+        ),
+        fuel_line_resistance: line_models.LineResistance = line_models.LOSSLESS_LINE,
     ) -> "StackedTankPressureFedFeedSystem":
         """
         Build the two-line system a biliquid engine runs on.
@@ -80,10 +82,10 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
             oxidizer_tank: Tank the oxidizer line draws from.
             fuel_tank: Tank the fuel line draws from.
             piston_loss: Pressure loss across the piston [Pa].
-            oxidizer_line_resistance: Hydraulic resistance of the oxidizer feedline.
-                None for a line that loses nothing.
-            fuel_line_resistance: Hydraulic resistance of the fuel feedline. None for
-                a line that loses nothing.
+            oxidizer_line_resistance: Hydraulic resistance of the oxidizer line.
+                Defaults to a zero fixed pressure drop.
+            fuel_line_resistance: Hydraulic resistance of the fuel line. Defaults to
+                a zero fixed pressure drop.
 
         Raises:
             ValueError: If the piston loss is negative.
@@ -152,11 +154,11 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
         )
         return volumes
 
-    def get_inlet_pressures(
+    def get_head_pressures(
         self, line_states: Mapping[str, line_models.LineState]
     ) -> dict[str, float]:
         """
-        Return the pressure at the head of every feedline [Pa].
+        Return the pressure at the head of every line [Pa].
 
         The top line gets its tank pressure at the volume the piston has swept to.
         Every line below the piston takes the piston pressure loss.
@@ -166,7 +168,7 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
                 line name.
 
         Returns:
-            Feedline head pressure of every line [Pa], keyed by line name.
+            Line head pressure of every line [Pa], keyed by line name.
         """
         pressurizing_state = line_states[self.pressurizing_line]
         top_volume = self.get_tank_volumes(
