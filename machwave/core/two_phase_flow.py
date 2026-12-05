@@ -6,7 +6,7 @@ import numpy as np
 if typing.TYPE_CHECKING:
     import machwave.services.coolprop as coolprop_service
 
-DEFAULT_SWEEP_POINTS = 200  # [-]
+_ISENTROPIC_SWEEP_PRESSURE_COUNT = 200
 
 
 def get_homogeneous_equilibrium_mass_flux(
@@ -14,7 +14,7 @@ def get_homogeneous_equilibrium_mass_flux(
     temperature_upstream: float,
     pressure_downstream: float,
     pressure_upstream: float | None = None,
-    sweep_points: int = DEFAULT_SWEEP_POINTS,
+    sweep_points: int = _ISENTROPIC_SWEEP_PRESSURE_COUNT,
     saturated_inlet_flux_maximum: tuple[float, float] | None = None,
 ) -> float:
     """
@@ -171,7 +171,7 @@ def get_saturated_inlet_flux_maximum(
     fluid_name: str,
     temperature: float,
     pressure_downstream: float,
-    sweep_points: int = DEFAULT_SWEEP_POINTS,
+    sweep_points: int = _ISENTROPIC_SWEEP_PRESSURE_COUNT,
 ) -> tuple[float, float]:
     """
     Get the largest isentropic mass flux from the saturated liquid and its pressure.
