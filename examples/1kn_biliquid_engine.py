@@ -50,6 +50,7 @@ def main():
         volume=2.0e-3,
         temperature=FUEL_TANK_TEMPERATURE,
         initial_fluid_mass=1.55,
+        isothermal=True,
     )
     oxidizer_tank = tank.Tank(
         OXIDIZER_NAME,
