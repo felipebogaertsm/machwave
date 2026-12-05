@@ -196,3 +196,9 @@ def test_convert_kgm3_to_gcc(kgm3, expected_gcc):
     assert conversions.convert_kgm3_to_gcc(kgm3) == pytest.approx(
         expected_gcc, rel=1e-2
     )
+
+
+def test_convert_specific_impulse_to_exhaust_velocity():
+    assert conversions.convert_specific_impulse_to_exhaust_velocity(
+        200.0
+    ) == pytest.approx(1961.33)

@@ -201,3 +201,16 @@ def convert_kgm3_to_gcc(density_kgm3: float) -> float:
         Density in g/cc.
     """
     return density_kgm3 / 1000.0
+
+
+def convert_specific_impulse_to_exhaust_velocity(specific_impulse: float) -> float:
+    """
+    Converts specific impulse in seconds to effective exhaust velocity.
+
+    Args:
+        specific_impulse: Specific impulse [s].
+
+    Returns:
+        Effective exhaust velocity [m/s], with standard gravity.
+    """
+    return specific_impulse * scipy.constants.g

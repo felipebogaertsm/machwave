@@ -1,5 +1,6 @@
 """Tests for the RocketPy Motor adapter."""
 
+import dataclasses
 import types
 
 import numpy as np
@@ -7,6 +8,7 @@ import pytest
 import rocketpy
 
 import machwave.adapters.rocketpy as rocketpy_adapters
+import machwave.core.conversions as conversions
 import machwave.models.motors as motors_models
 import machwave.simulation.biliquid.results as biliquid_results
 import machwave.simulation.solid.results as solid_results
@@ -304,11 +306,35 @@ def test_a_tank_without_placement_raises(simulated_biliquid_engine) -> None:
         oxidizer_tank_placement=TankPlacementFactory.build()
     )
 
-    with pytest.raises(ValueError, match="tank placement.*'fuel'"):
+    with pytest.raises(ValueError, match="tank placement on every propellant line"):
         rocketpy_adapters.RocketPyMotorAdapter(
             motor=BiliquidEngineFactory.build(feed_system=feed_system),
             simulation_result=result,
         )
+
+
+def test_a_result_without_propellant_center_of_mass_raises(
+    simulated_biliquid_engine,
+) -> None:
+    engine, result = simulated_biliquid_engine
+    unplaced_result = dataclasses.replace(
+        result, propellant_cog=np.full_like(result.propellant_cog, np.nan)
+    )
+
+    with pytest.raises(ValueError, match="propellant center of mass, got NaN"):
+        rocketpy_adapters.RocketPyMotorAdapter(
+            motor=engine, simulation_result=unplaced_result
+        )
+
+
+def test_exhaust_velocity_comes_from_the_specific_impulse(biliquid_adapter) -> None:
+    result = biliquid_adapter.simulation_result
+
+    assert biliquid_adapter.exhaust_velocity(0.0) == pytest.approx(
+        conversions.convert_specific_impulse_to_exhaust_velocity(
+            result.specific_impulse
+        )
+    )
 
 
 def test_biliquid_engine_center_of_mass_at_ignition_weighs_dry_and_propellant_mass(
@@ -328,10 +354,13 @@ def test_biliquid_engine_center_of_mass_at_ignition_weighs_dry_and_propellant_ma
     )
 
 
-def test_biliquid_engine_flies_past_burnout(biliquid_adapter) -> None:
+@pytest.mark.parametrize("equations_of_motion", ["standard", "solid_propulsion"])
+def test_biliquid_engine_flies_past_burnout(
+    biliquid_adapter, equations_of_motion
+) -> None:
     flight = _fly(
         biliquid_adapter,
-        equations_of_motion="standard",
+        equations_of_motion=equations_of_motion,
         max_time=FLIGHT_TIME_PAST_BURNOUT,
     )
 

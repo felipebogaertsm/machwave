@@ -8,6 +8,7 @@ import numpy as np
 import numpy.typing as npt
 
 import machwave.common.extras as extras
+import machwave.core.conversions as conversions
 import machwave.models.motors as motors_models
 
 try:
@@ -57,15 +58,20 @@ class RocketPyMotorAdapter(rocketpy.Motor):
 
         Raises:
             ValueError: If the thrust chamber has no dry mass properties, or if a
-                biliquid engine has a line without a tank placement.
+                biliquid engine has a line without a tank placement or a result
+                without a propellant center of mass.
         """
         if isinstance(motor, motors_models.BiliquidEngine):
-            for line in motor.feed_system.lines.values():
-                if line.tank_placement is None:
-                    raise ValueError(
-                        "RocketPy's flight simulation requires a tank placement on "
-                        f"every propellant line, got none on {line.name!r}"
-                    )
+            if not motor.feed_system.has_tank_placements:
+                raise ValueError(
+                    "RocketPy's flight simulation requires a tank placement on "
+                    "every propellant line"
+                )
+            if np.isnan(simulation_result.propellant_cog[:, 0]).all():
+                raise ValueError(
+                    "RocketPy's flight simulation requires the propellant center "
+                    "of mass, got NaN at every time step of the simulation result"
+                )
 
         self.motor = motor
         self.simulation_result = simulation_result
@@ -114,18 +120,16 @@ class RocketPyMotorAdapter(rocketpy.Motor):
         """
         Return exhaust velocity as a function of time.
 
-        Computed as total impulse divided by expelled propellant mass,
-        assumed constant and discretized over the burn time.
+        The effective exhaust velocity of the result's specific impulse, constant and
+        discretized over the burn time. NaN if no propellant was expelled.
 
         Returns:
             Exhaust velocity [m/s] as a function of time.
         """
-        expelled_propellant_mass = (
-            self.simulation_result.initial_propellant_mass
-            - self.simulation_result.propellant_mass[-1]
-        )
         exhaust_velocity = rocketpy.Function(
-            self.simulation_result.total_impulse / expelled_propellant_mass
+            conversions.convert_specific_impulse_to_exhaust_velocity(
+                self.simulation_result.specific_impulse
+            )
         )
         return exhaust_velocity.set_discrete_based_on_model(self.thrust)
 

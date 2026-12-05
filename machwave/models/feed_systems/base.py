@@ -45,6 +45,11 @@ class FeedSystem(ABC):
         """Compute and return the initial propellant mass in the system [kg]."""
         return sum(line.tank.initial_fluid_mass for line in self.lines.values())
 
+    @property
+    def has_tank_placements(self) -> bool:
+        """Whether every line has a tank placement, which mass properties need."""
+        return all(line.tank_placement is not None for line in self.lines.values())
+
     def get_lines_with_role(
         self, role: propellant_components.ComponentRole
     ) -> tuple[line_models.PropellantLine, ...]:
