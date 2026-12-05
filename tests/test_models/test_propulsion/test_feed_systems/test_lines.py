@@ -173,6 +173,13 @@ class TestPropellantLineMassProperties:
             ),
         )
 
+    def test_rejects_a_fill_denser_than_the_overfill_tolerance_allows(self):
+        line = build_placed_line(overfill_tolerance=0.01)
+        fluid_mass = 1.02 * line.tank.saturated_liquid_density * TANK_VOLUME
+
+        with pytest.raises(ValueError, match="'oxidizer' is overfilled"):
+            line.get_mass_properties(line_models.LineState(fluid_mass=fluid_mass))
+
     def test_an_empty_tank_has_no_center_of_gravity_and_no_inertia(self):
         center_of_gravity, moment_of_inertia = build_placed_line().get_mass_properties(
             line_models.LineState(fluid_mass=0.0)

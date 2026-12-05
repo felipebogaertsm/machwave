@@ -10,6 +10,8 @@ import machwave.core.mechanics as mechanics
 import machwave.models.feed_systems.tank as tank_models
 import machwave.models.propellants.components as propellant_components
 
+OVERFILL_ROUND_OFF_TOLERANCE = 1e-9
+
 
 @dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
 class LineState:
@@ -107,12 +109,13 @@ class PropellantLine:
 
         Returns:
             The center of gravity [m] in the engine frame, measured from the nozzle
-            exit with positive x pointing away from the nozzle, and the 3x3 inertia
+            exit with positive x pointing toward the injector, and the 3x3 inertia
             tensor about it [kg-m^2]. An empty tank gives a NaN center of gravity
             and zero inertia.
 
         Raises:
-            ValueError: If the line has no tank placement.
+            ValueError: If the line has no tank placement, or if the fill is denser
+                than the liquid by more than the tank `overfill_tolerance`.
 
         References:
             Meriam, J. L., & Kraige, L. G. (2012). Engineering Mechanics: Dynamics,
@@ -128,15 +131,28 @@ class PropellantLine:
             tank_placement.inner_diameter
         )
 
-        liquid_mass = min(
-            self.tank.get_liquid_mass(fluid_mass, internal_energy), fluid_mass
-        )
+        liquid_mass = self.tank.get_liquid_mass(fluid_mass, internal_energy)
         liquid_length = 0.0
         if liquid_mass > 0.0:
-            liquid_volume = liquid_mass / self.tank.get_density(
-                fluid_mass, internal_energy
+            liquid_density = self.tank.get_density(fluid_mass, internal_energy)
+            bulk_density = fluid_mass / self.tank.volume
+            max_bulk_density = (
+                liquid_density
+                * (1 + self.tank.overfill_tolerance)
+                * (1 + OVERFILL_ROUND_OFF_TOLERANCE)
             )
-            liquid_length = tank_length * min(liquid_volume / self.tank.volume, 1.0)
+            if bulk_density > max_bulk_density:
+                raise ValueError(
+                    f"line {self.name!r} is overfilled: bulk density "
+                    f"{bulk_density:.1f} kg/m^3 exceeds the liquid density "
+                    f"{liquid_density:.1f} kg/m^3 by more than the tank "
+                    f"overfill_tolerance of {self.tank.overfill_tolerance}"
+                )
+            # an overfill within tolerance is all liquid, filling the tank
+            liquid_mass = min(liquid_mass, fluid_mass)
+            liquid_length = tank_length * min(
+                liquid_mass / liquid_density / self.tank.volume, 1.0
+            )
 
         tank_radius = tank_placement.inner_diameter / 2
         aft_end = tank_placement.nozzle_exit_to_aft_end_distance
