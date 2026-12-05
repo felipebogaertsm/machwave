@@ -10,7 +10,7 @@ import pytest
 import machwave.models.grain.base as grain_base
 from tests.factories import ConicalGrainSegmentFactory
 
-LENGTH = 0.02
+EXPOSED_END_SEGMENT_LENGTH = 0.02
 SHORT_LENGTH = 0.005
 WEB_DISTANCE = 0.01
 
@@ -85,10 +85,10 @@ def test_burn_area_between_inhibited_ends_matches_the_bore(grid_resolution):
 def test_bore_reaches_the_inhibited_end_when_the_other_end_burns(grid_resolution):
     """The bore area per length comes from two lengths, so its error cancels."""
     segment, area, area_per_length = _build_segment_with_area_per_length(
-        LENGTH, AFT_END_EXPOSED, grid_resolution
+        EXPOSED_END_SEGMENT_LENGTH, AFT_END_EXPOSED, grid_resolution
     )
 
-    bore_area = area_per_length * (LENGTH - WEB_DISTANCE)
+    bore_area = area_per_length * (EXPOSED_END_SEGMENT_LENGTH - WEB_DISTANCE)
     end_face_area = (
         np.pi / 4 * (segment.outer_diameter**2 - _port_diameter(segment) ** 2)
     )
