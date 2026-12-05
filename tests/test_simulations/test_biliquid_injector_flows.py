@@ -13,43 +13,18 @@ from tests.factories import (
     PropellantLineFactory,
 )
 
-HEAD_PRESSURE = 55e5
 CHAMBER_PRESSURE = 30e5
-DENSITY = 790.0
+TIME_STEP = 1e-4
 
 
-class TestRemainingMassCap:
-    def test_no_line_delivers_more_than_it_holds_over_the_step(self):
-        element = InjectorElementFactory.build()
-        line = PropellantLineFactory.build(
-            name="fuel",
-            resistance=feed_systems_models.QuadraticLoss(
-                loss_coefficient=5.0, flow_area=3.0e-5
-            ),
-        )
-        injector = injector_models.Injector(elements={"fuel": element})
-
-        flows = biliquid_states.get_injector_mass_flows(
-            CHAMBER_PRESSURE,
-            feed_system=feed_systems_models.SingleLinePressureFedFeedSystem(line),
-            injector=injector,
-            head_states={
-                "fuel": FluidStateFactory.build(
-                    fluid_name="Ethanol", pressure=HEAD_PRESSURE, density=DENSITY
-                )
-            },
-            line_masses={"fuel": 1e-6},
-            is_feeding=True,
-            time_step=1e-4,
-        )
-
-        assert flows["fuel"] == pytest.approx(1e-2)
-
-
-def test_no_line_flows_once_the_feed_system_stops():
-    line = PropellantLineFactory.build(name="fuel")
-
-    flows = biliquid_states.get_injector_mass_flows(
+def get_fuel_flow(*, fuel_mass, is_feeding):
+    line = PropellantLineFactory.build(
+        name="fuel",
+        resistance=feed_systems_models.QuadraticLoss(
+            loss_coefficient=5.0, flow_area=3.0e-5
+        ),
+    )
+    return biliquid_states.get_injector_mass_flows(
         CHAMBER_PRESSURE,
         feed_system=feed_systems_models.SingleLinePressureFedFeedSystem(line),
         injector=injector_models.Injector(
@@ -57,12 +32,20 @@ def test_no_line_flows_once_the_feed_system_stops():
         ),
         head_states={
             "fuel": FluidStateFactory.build(
-                fluid_name="Ethanol", pressure=HEAD_PRESSURE, density=DENSITY
+                fluid_name="Ethanol", pressure=55e5, density=790.0
             )
         },
-        line_masses={"fuel": 1.0},
-        is_feeding=False,
-        time_step=1e-4,
+        line_masses={"fuel": fuel_mass},
+        is_feeding=is_feeding,
+        time_step=TIME_STEP,
+    )["fuel"]
+
+
+def test_no_line_delivers_more_than_it_holds_over_the_step():
+    assert get_fuel_flow(fuel_mass=1e-6, is_feeding=True) == pytest.approx(
+        1e-6 / TIME_STEP
     )
 
-    assert flows == {"fuel": 0.0}
+
+def test_no_line_flows_once_the_feed_system_stops():
+    assert get_fuel_flow(fuel_mass=1.0, is_feeding=False) == 0.0

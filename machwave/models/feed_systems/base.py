@@ -49,6 +49,8 @@ def _get_line_mass_flow(
         )
         return element.get_mass_flow(inlet=inlet, chamber_pressure=chamber_pressure)
 
+    # the root find costs several element evaluations, each a CoolProp call for a
+    # two-phase element, and gives only an approximation of this exact answer
     if not resistance.depends_on_flow:
         fixed_drop = resistance.get_pressure_drop(lossless_flow, head_state.density)
         return lossless_flow if fixed_drop == 0.0 else get_element_flow(fixed_drop)
