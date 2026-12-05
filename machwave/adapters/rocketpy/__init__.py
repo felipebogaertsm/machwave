@@ -1,7 +1,5 @@
 __all__ = [
-    "RocketPyGenericMotorAdapter",
-    "RocketPySolidMotorAdapter",
+    "RocketPyMotorAdapter",
 ]
 
-from machwave.adapters.rocketpy.generic_motor import RocketPyGenericMotorAdapter
-from machwave.adapters.rocketpy.solid_motor import RocketPySolidMotorAdapter
+from machwave.adapters.rocketpy.motor import RocketPyMotorAdapter

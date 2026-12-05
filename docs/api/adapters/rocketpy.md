@@ -19,7 +19,7 @@ The adapter sits after the internal ballistics simulation:
 
 1. Build a Machwave motor model.
 2. Run `InternalBallisticsSimulation` to obtain a `SimulationResult`.
-3. Wrap the motor and result with `RocketPySolidMotorAdapter(motor=motor, simulation_result=result)` for a grain of identical BATES segments, or with `RocketPyGenericMotorAdapter` for any other grain.
+3. Wrap the motor and result with `RocketPyMotorAdapter(motor=motor, simulation_result=result)`.
 4. Pass the adapted motor into a RocketPy `Rocket`.
 
 ## Example
@@ -32,7 +32,7 @@ from machwave import (
     simulation,
     thrust_chamber as thrust_chamber_models,
 )
-from machwave.adapters.rocketpy import RocketPySolidMotorAdapter
+from machwave.adapters.rocketpy import RocketPyMotorAdapter
 from machwave.common.mass_properties import DryMassProperties
 from rocketpy import Environment, Flight, Rocket
 
@@ -87,7 +87,7 @@ result = simulation.InternalBallisticsSimulation(
 	params=params,
 ).run()
 
-rocketpy_motor = RocketPySolidMotorAdapter(motor=motor, simulation_result=result)
+rocketpy_motor = RocketPyMotorAdapter(motor=motor, simulation_result=result)
 
 rocket = Rocket(
 	radius=0.0508,
@@ -115,7 +115,7 @@ For a full runnable script, see `examples/rocketpy_srm_simulation.py`.
 
 ## Biliquid Engines
 
-`RocketPyGenericMotorAdapter` also accepts a `BiliquidEngine`.
+`RocketPyMotorAdapter` also accepts a `BiliquidEngine`.
 Every propellant line needs a `TankPlacement`, so the simulation can record the propellant center of mass and inertia:
 
 ```python
@@ -135,7 +135,7 @@ feed_system = StackedTankPressureFedFeedSystem.from_oxidizer_and_fuel(
 )
 ```
 
-Simulate and adapt the engine like a solid motor, with `RocketPyGenericMotorAdapter(motor=engine, simulation_result=result)`.
+Simulate and adapt the engine like a solid motor, with `RocketPyMotorAdapter(motor=engine, simulation_result=result)`.
 See `examples/1kn_biliquid_engine.py` for the engine definition.
 
 ## Data Passed To RocketPy
@@ -146,22 +146,19 @@ and its simulation result. The adapter currently provides:
 - thrust curve from Machwave time history
 - burn-time interval
 - dry mass, dry-mass center of gravity, and dry-mass moments of inertia
-- nozzle radius, and the throat radius for `SolidMotor`
-- chamber radius, height, and position for `GenericMotor`, taken from the combustion chamber inner diameter, the grain length, and the initial propellant center of mass, or, for a biliquid engine, from the cylinder enclosing every tank
+- nozzle radius
 - propellant initial mass
-- propellant mass flow rate, from the thrust and a constant exhaust velocity, so the propellant mass ends at the residual mass left by the simulation
+- propellant mass over time, and the mass flow rate as its time derivative
 - propellant center of mass over time
 - propellant inertia tensor components over time
 - reference pressure from the exit-pressure trace
 
 ## Current Scope And Limitations
 
-- `RocketPySolidMotorAdapter` builds a RocketPy `SolidMotor` and only accepts grains of identical BATES segments.
-  It raises `ValueError` for any other grain.
+- `RocketPyMotorAdapter` subclasses RocketPy's `Motor` and accepts a solid motor of any grain geometry, or a biliquid engine.
+- RocketPy models no grain and no tank, so `rocket.draw()` shows only the nozzle and RocketPy's grain outputs, such as the burn area, are not available.
+- For a biliquid engine, `RocketPyMotorAdapter` raises `ValueError` if a propellant line has no `tank_placement`.
 - RocketPy must be installed, otherwise adapter import or initialization raises `ImportError`.
-- The solid-motor adapter assumes RocketPy's segmented-grain model and uses the first Machwave grain segment as the representative geometry.
-- `RocketPyGenericMotorAdapter` builds a RocketPy `GenericMotor` and accepts any grain geometry.
-- For a biliquid engine, `RocketPyGenericMotorAdapter` raises `ValueError` if a propellant line has no `tank_placement`.
 - The thrust chamber must define `dry_mass_properties`; the adapter raises `ValueError` otherwise.
 - The coordinate system orientation is `nozzle_to_combustion_chamber`, and `nozzle_position` is zero, so RocketPy measures from the nozzle exit. Machwave's motor frame shares that origin, so the propellant and dry mass positions pass through unchanged.
 

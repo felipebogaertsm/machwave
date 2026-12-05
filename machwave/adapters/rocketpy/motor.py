@@ -1,23 +1,24 @@
-import abc
+# rocketpy leaves its abstract properties unannotated, so pyright infers None
+# pyright: reportIncompatibleMethodOverride=false
+
+import functools
 import typing
 
 import numpy as np
 import numpy.typing as npt
 
 import machwave.common.extras as extras
+import machwave.models.motors as motors_models
 
 try:
     import rocketpy
-    import rocketpy.motors as rocketpy_motors
 except ImportError as e:  # pragma: no cover - exercised only without rocketpy
     raise extras.MissingOptionalDependencyError("rocketpy", extras.ROCKETPY) from e
 
 if typing.TYPE_CHECKING:
-    import machwave.simulation as ib_simulation
-    from machwave.models.motors import Motor
+    import machwave.simulation.biliquid.results as biliquid_results
+    import machwave.simulation.solid.results as solid_results
 
-
-R = typing.TypeVar("R", bound="ib_simulation.SimulationResult")
 
 ROCKETPY_MOTOR_COORDINATE_SYSTEM = "nozzle_to_combustion_chamber"
 RESHAPE_THRUST_CURVE = False
@@ -25,48 +26,48 @@ INTERPOLATION_METHOD = "linear"
 
 ROCKETPY_TO_MACHWAVE_AXIS = (1, 2, 0)
 
+_SimulationResult: typing.TypeAlias = (
+    "solid_results.SolidSimulationResult | biliquid_results.BiliquidSimulationResult"
+)
 
-class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
+
+class RocketPyMotorAdapter(rocketpy.Motor):
     """
-    Abstract base class for RocketPy motor adapters.
+    Adapter to use a simulation result and motor as a RocketPy Motor.
 
-    Subclasses must set `_rocketpy_motor_class` to the name of the RocketPy
-    Motor class they adapt.
+    Accepts a solid motor of any grain geometry, or a biliquid engine whose tanks are
+    all placed. The propellant mass, center of mass and inertia come from the
+    simulation result, so RocketPy models no grain and no tank.
     """
 
-    _rocketpy_motor_class: typing.ClassVar[str] = "Motor"
-
-    def __init_subclass__(cls, **kwargs: typing.Any) -> None:
-        """Dynamically inherit from specified RocketPy Motor class."""
-        super().__init_subclass__(**kwargs)
-
-        motor_class_name = cls._rocketpy_motor_class
-        if not hasattr(rocketpy_motors, motor_class_name):
-            raise AttributeError(
-                f"RocketPy motors module has no class '{motor_class_name}'"
-            )
-
-        motor_class = getattr(rocketpy_motors, motor_class_name)
-
-        if not any(
-            isinstance(base, type) and issubclass(base, motor_class)
-            for base in cls.__bases__
-        ):
-            cls.__bases__ = cls.__bases__ + (motor_class,)
-
-    def __init__(self, motor: "Motor", simulation_result: R) -> None:
+    def __init__(
+        self,
+        motor: motors_models.Motor,
+        simulation_result: _SimulationResult,
+    ) -> None:
         """
         Initialize the adapter.
 
         Args:
-            motor: The machwave motor.
+            motor: The machwave solid motor or biliquid engine.
             simulation_result: The machwave simulation result.
+
+        Raises:
+            ValueError: If the thrust chamber has no dry mass properties, or if a
+                biliquid engine has a line without a tank placement.
         """
+        if isinstance(motor, motors_models.BiliquidEngine):
+            for line in motor.feed_system.lines.values():
+                if line.tank_placement is None:
+                    raise ValueError(
+                        "RocketPy's 6DOF simulation requires a tank placement on "
+                        f"every propellant line, got none on {line.name!r}"
+                    )
+
         self.motor = motor
         self.simulation_result = simulation_result
 
-        attrs = self._get_rocketpy_attributes()
-        super().__init__(**attrs)
+        super().__init__(**self._get_rocketpy_attributes())
 
     def _get_rocketpy_attributes(self) -> dict[str, typing.Any]:
         """Extract motor attributes and time series compatible with RocketPy."""
@@ -108,9 +109,8 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
         """
         Return exhaust velocity as a function of time.
 
-        Computed as total impulse divided by expelled propellant mass, assumed
-        constant and discretized over the burn time. RocketPy's propellant mass then
-        ends at the residual propellant mass left by the simulation.
+        Computed as total impulse divided by expelled propellant mass,
+        assumed constant and discretized over the burn time.
 
         Returns:
             Exhaust velocity [m/s] as a function of time.
@@ -119,27 +119,66 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
             self.simulation_result.initial_propellant_mass
             - self.simulation_result.propellant_mass[-1]
         )
-        exhaust_velocity = (
+        exhaust_velocity = rocketpy.Function(
             self.simulation_result.total_impulse / expelled_propellant_mass
         )
-        return rocketpy.Function(exhaust_velocity).set_discrete_based_on_model(
-            self.thrust  # type: ignore[attr-defined]
+        return exhaust_velocity.set_discrete_based_on_model(self.thrust)
+
+    @property
+    def propellant_initial_mass(self) -> float:
+        """Return the initial propellant mass [kg]."""
+        return self.simulation_result.initial_propellant_mass
+
+    @functools.cached_property
+    def propellant_mass(self) -> rocketpy.Function:
+        """
+        Return the simulated propellant mass over time.
+
+        Replaces RocketPy's propellant mass, which integrates thrust over a constant
+        exhaust velocity.
+
+        Returns:
+            `rocketpy.Function` with (time, mass) data [kg].
+        """
+        mass_over_time = np.column_stack(
+            (self.simulation_result.time, self.simulation_result.propellant_mass)
+        )
+        return rocketpy.Function(
+            mass_over_time, interpolation=INTERPOLATION_METHOD, extrapolation="constant"
+        )
+
+    @functools.cached_property
+    def total_mass_flow_rate(self) -> rocketpy.Function:
+        """
+        Return the propellant mass flow rate over time.
+
+        Time derivative of the simulated propellant mass. It is negative while the
+        propellant burns, as RocketPy expects.
+
+        Returns:
+            `rocketpy.Function` with (time, mass flow rate) data [kg/s].
+        """
+        time = self.simulation_result.time
+        mass_flow_rate = np.gradient(self.simulation_result.propellant_mass, time)
+        mass_flow_rate_over_time = np.column_stack((time, mass_flow_rate))
+        return rocketpy.Function(
+            mass_flow_rate_over_time,
+            interpolation=INTERPOLATION_METHOD,
+            extrapolation="zero",
         )
 
     @property
-    def total_mass_flow_rate(self) -> rocketpy.Function:
+    def mass_flow_rate(self) -> rocketpy.Function:
         """
         Return the propellant mass flow rate as a function of time.
 
-        Computed as the negative of thrust divided by `exhaust_velocity`, so the
-        integrated flow equals the expelled propellant mass.
+        Returns the same curve as `total_mass_flow_rate`. RocketPy's
+        `solid_propulsion` equations of motion read it.
 
         Returns:
             Time derivative of the propellant mass [kg/s] as a function of time.
         """
-        return (
-            -1 * self.thrust / self.exhaust_velocity  # type: ignore[attr-defined]
-        ).set_extrapolation("zero")
+        return self.total_mass_flow_rate
 
     @property
     def center_of_propellant_mass(self) -> rocketpy.Function:
@@ -155,7 +194,7 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
         """
         time = self.simulation_result.time
         center_positions = np.asarray(
-            self.simulation_result.propellant_cog[:, 0],  # type: ignore[attr-defined]
+            self.simulation_result.propellant_cog[:, 0],
             dtype=np.float64,
         ).copy()
 
@@ -176,7 +215,7 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
             Array of shape `(n_timesteps, 3, 3)` containing inertia tensors.
         """
         tensors = np.asarray(
-            self.simulation_result.propellant_moi,  # type: ignore[attr-defined]
+            self.simulation_result.propellant_moi,
             dtype=np.float64,
         ).copy()
 
