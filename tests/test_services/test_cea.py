@@ -17,6 +17,8 @@ from rocketcea.cea_obj import CEA_Obj
 import machwave.core.conversions as conversions
 import machwave.services.cea as cea_service
 
+MISSING_FROZEN_SPECIFIC_IMPULSE_WARNING = "no frozen specific impulse"
+
 
 class TestCreateCEAServiceSolidPropellant:
     """Test creating service via factory with solid propellant."""
@@ -97,7 +99,7 @@ class TestCreateCEAServiceSolidPropellant:
         assert 0.035 < mw_c < 0.045, f"KNSU MW out of range: {mw_c} kg/mol"
         assert 1.1 < k_c < 1.2, f"KNSU k out of range: {k_c}"
 
-        with pytest.warns(UserWarning, match="no frozen specific impulse"):
+        with pytest.warns(UserWarning, match=MISSING_FROZEN_SPECIFIC_IMPULSE_WARNING):
             isp_f, isp_s = service.get_specific_impulse(
                 chamber_pressure, expansion_ratio
             )
@@ -360,7 +362,7 @@ class FakeSpecificImpulseCEA:
         return self.shifting_specific_impulse
 
 
-def _service_with_fake_cea(
+def _build_service_with_fake_cea(
     frozen_specific_impulse: float, shifting_specific_impulse: float
 ) -> tuple[cea_service.RocketCEAService, FakeSpecificImpulseCEA]:
     fake_cea = FakeSpecificImpulseCEA(
@@ -370,30 +372,37 @@ def _service_with_fake_cea(
 
 
 class TestFrozenSpecificImpulse:
+    chamber_pressure = 5e6
+    expansion_ratio = 8.0
+
     def test_solid_requests_frozen_composition_expansion(self):
-        service, fake_cea = _service_with_fake_cea(240.0, 250.0)
+        service, fake_cea = _build_service_with_fake_cea(240.0, 250.0)
 
-        service.get_specific_impulse(5e6, 8.0)
+        service.get_specific_impulse(self.chamber_pressure, self.expansion_ratio)
 
-        chamber_pressure_psi = conversions.convert_pa_to_psi(5e6)
+        chamber_pressure_psi = conversions.convert_pa_to_psi(self.chamber_pressure)
         assert {
             "Pc": chamber_pressure_psi,
-            "eps": 8.0,
+            "eps": self.expansion_ratio,
             "frozen": 1,
         } in fake_cea.requests
 
     def test_positive_frozen_value_is_returned_without_warning(self):
-        service, _ = _service_with_fake_cea(240.0, 250.0)
+        service, _ = _build_service_with_fake_cea(240.0, 250.0)
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            assert service.get_specific_impulse(5e6, 8.0) == (240.0, 250.0)
+            assert service.get_specific_impulse(
+                self.chamber_pressure, self.expansion_ratio
+            ) == (240.0, 250.0)
 
     def test_missing_frozen_value_falls_back_to_shifting_and_warns(self):
-        service, _ = _service_with_fake_cea(0.0, 164.9)
+        service, _ = _build_service_with_fake_cea(0.0, 164.9)
 
-        with pytest.warns(UserWarning, match="no frozen specific impulse"):
-            assert service.get_specific_impulse(5e6, 8.0) == (164.9, 164.9)
+        with pytest.warns(UserWarning, match=MISSING_FROZEN_SPECIFIC_IMPULSE_WARNING):
+            assert service.get_specific_impulse(
+                self.chamber_pressure, self.expansion_ratio
+            ) == (164.9, 164.9)
 
 
 class TestServiceEdgeCases:
@@ -485,7 +494,7 @@ class TestRegistryIsolation:
 
         temp_a = service_a.get_adiabatic_flame_temperature(chamber_pressure)
         temp_b = service_b.get_adiabatic_flame_temperature(chamber_pressure)
-        with pytest.warns(UserWarning, match="no frozen specific impulse"):
+        with pytest.warns(UserWarning, match=MISSING_FROZEN_SPECIFIC_IMPULSE_WARNING):
             isp_a, _ = service_a.get_specific_impulse(chamber_pressure, expansion_ratio)
         isp_b, _ = service_b.get_specific_impulse(chamber_pressure, expansion_ratio)
 
