@@ -1,7 +1,7 @@
 import typing
 import uuid
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import FrozenInstanceError, dataclass, fields, is_dataclass
 
 import numpy as np
 import scipy.stats as scipy_stats
@@ -66,6 +66,8 @@ def _get_children(obj: typing.Any) -> dict[typing.Any, typing.Any]:
     try:
         return vars(obj)
     except TypeError:
+        if is_dataclass(obj):
+            return {field.name: getattr(obj, field.name) for field in fields(obj)}
         return {}
 
 
@@ -73,7 +75,11 @@ def _set_child(obj: typing.Any, key: typing.Any, value: typing.Any) -> None:
     if isinstance(obj, (list, dict)):
         obj[key] = value
     else:
-        setattr(obj, key, value)
+        try:
+            setattr(obj, key, value)
+        except FrozenInstanceError:
+            # the scenario owns a deep copy, so the write stays inside it
+            object.__setattr__(obj, key, value)
 
 
 class MonteCarloSimulation:
