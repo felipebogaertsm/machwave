@@ -25,8 +25,8 @@ AFT_END_EXPOSED = grain_base.InhibitedSurfaces(
 BURNING_LENGTH_TOLERANCE_SLICES = 0.1
 # bore area per length measures 0.35% to 0.40% large at every resolution, so no order
 BORE_AREA_TOLERANCE = 0.005
-# end face area is CAD-validated to 1% and does not converge further, so no order
-END_FACE_AREA_TOLERANCE = 0.01
+# end face area measures within 0.25% and does not converge further, so no order
+END_FACE_AREA_TOLERANCE = 0.005
 
 
 def _port_diameter(segment):
