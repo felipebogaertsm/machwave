@@ -1,5 +1,7 @@
 import dataclasses
 
+import pytest
+
 import machwave.montecarlo as montecarlo
 import machwave.simulation as simulation
 import tests.factories as factories
@@ -11,6 +13,11 @@ class _Leaf:
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
+class _FrozenSlottedLeaf:
+    parameter: float
+
+
+@dataclasses.dataclass(frozen=True)
 class _FrozenLeaf:
     parameter: float
 
@@ -57,8 +64,9 @@ def test_generate_scenario_randomizes_a_tank_behind_a_propellant_line() -> None:
     assert isinstance(line.tank.temperature, montecarlo.MonteCarloParameter)
 
 
-def test_generate_scenario_randomizes_a_frozen_slotted_dataclass() -> None:
-    leaf = _FrozenLeaf(parameter=montecarlo.MonteCarloParameter(1.0, spread=0.5))
+@pytest.mark.parametrize("leaf_class", [_FrozenSlottedLeaf, _FrozenLeaf])
+def test_generate_scenario_randomizes_a_frozen_dataclass(leaf_class: type) -> None:
+    leaf = leaf_class(parameter=montecarlo.MonteCarloParameter(1.0, spread=0.5))
 
     scenario = _generate(leaf)
 

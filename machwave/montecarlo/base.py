@@ -1,7 +1,7 @@
+import copy
 import dataclasses
 import typing
 import uuid
-from copy import deepcopy
 
 import numpy as np
 import scipy.stats as scipy_stats
@@ -120,7 +120,7 @@ class MonteCarloSimulation:
     def generate_scenario(self) -> list[typing.Any]:
         """Generates a Monte Carlo scenario in the form of a list of parameters."""
         new_scenario = []
-        parameters_copy = deepcopy(self.parameters)
+        parameters_copy = copy.deepcopy(self.parameters)
 
         for parameter in parameters_copy:
             if isinstance(parameter, MonteCarloParameter):
