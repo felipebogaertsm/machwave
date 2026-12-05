@@ -8,6 +8,7 @@ it can be reused by benchmarks under tests/benchmarks/.
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import io
 import warnings
@@ -16,6 +17,7 @@ import numpy as np
 import pytest
 import scipy.constants
 
+import machwave.models.feed_systems as feed_systems_models
 import machwave.models.motors as motors_models
 import machwave.simulation.biliquid as biliquid_simulation
 import machwave.simulation.states as simulation_states
@@ -243,6 +245,57 @@ def test_run_timestep_sets_end_burn_when_oxidizer_exhausts() -> None:
 
     assert state.end_burn is True
     assert state.burn_time == pytest.approx(state.time[-1])
+
+
+def test_run_timestep_sets_end_burn_when_a_fixed_line_drop_reaches_the_chamber() -> (
+    None
+):
+    motor, params = motor_builders.build_1kn_biliquid_engine()
+    lines = motor.feed_system.lines
+    oxidizer_tank = lines["oxidizer"].tank
+    head_pressure = oxidizer_tank.get_pressure(oxidizer_tank.initial_fluid_mass)
+    fixed_drop_motor = copy.copy(motor)
+    fixed_drop_motor.feed_system = feed_systems_models.StackedTankPressureFedFeedSystem(
+        lines=[
+            lines["oxidizer"],
+            dataclasses.replace(
+                lines["fuel"],
+                resistance=feed_systems_models.FixedPressureDrop(
+                    pressure_drop=head_pressure
+                ),
+            ),
+        ],
+        pressurizing_line="oxidizer",
+        piston_loss=1e5,
+    )
+    state = biliquid_simulation.BiliquidEngineState(
+        motor=fixed_drop_motor,
+        igniter_pressure=params.igniter_pressure,
+        external_pressure=params.external_pressure,
+    )
+
+    state.run_timestep(d_t=1e-4, external_pressure=1e5)
+
+    assert state.mass_flow_rate_per_line["fuel"][-1] == 0.0
+    assert state.end_burn is True
+    assert state.burn_time == pytest.approx(state.time[-1])
+
+
+def test_a_quadratic_line_loss_feeds_within_its_design_drop_of_the_head() -> None:
+    """A fixed 2 bar line loss would have ended the burn this close to the head."""
+    state = _build_state_for_burnout_test()
+    feed_system = state.motor.feed_system
+    head_states = feed_system.get_head_states(
+        {name: line.initial_state for name, line in feed_system.lines.items()}
+    )
+    state.chamber_pressure[-1] = (
+        min(head.pressure for head in head_states.values()) - 1e4
+    )
+
+    state.run_timestep(d_t=1e-4, external_pressure=1e5)
+
+    assert state.end_burn is False
+    assert all(series[-1] > 0.0 for series in state.mass_flow_rate_per_line.values())
 
 
 def test_a_line_capped_at_its_remaining_mass_drains_to_zero() -> None:
