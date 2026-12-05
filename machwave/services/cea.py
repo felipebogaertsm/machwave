@@ -309,7 +309,22 @@ class RocketCEAService:
         expansion_ratio: float,
         mixture_ratio: float | None = None,
     ) -> tuple[float, float]:
-        """Get specific impulse [s]: (frozen, shifting)."""
+        """
+        Get the frozen and shifting specific impulse.
+
+        Args:
+            chamber_pressure: Chamber pressure [Pa].
+            expansion_ratio: Nozzle expansion ratio.
+            mixture_ratio: Oxidizer to fuel mass ratio. Defaults to the ratio given
+                to the service, or none for a solid propellant.
+
+        Returns:
+            Frozen and shifting specific impulse [s].
+
+        Warns:
+            UserWarning: If CEA returns a frozen specific impulse of zero or less.
+                The shifting value is returned as the frozen one.
+        """
         chamber_pressure_psi = conversions.convert_pa_to_psi(chamber_pressure)
         mr = self._resolve_mixture_ratio(mixture_ratio)
 
