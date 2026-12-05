@@ -22,6 +22,9 @@ if typing.TYPE_CHECKING:
 ROCKETPY_MOTOR_COORDINATE_SYSTEM = "nozzle_to_combustion_chamber"
 RESHAPE_THRUST_CURVE = False
 INTERPOLATION_METHOD = "linear"
+# past the last simulated time the propellant mass holds and nothing flows
+PROPELLANT_MASS_EXTRAPOLATION = "constant"
+MASS_FLOW_RATE_EXTRAPOLATION = "zero"
 
 ROCKETPY_TO_MACHWAVE_AXIS = (1, 2, 0)
 
@@ -30,8 +33,8 @@ class RocketPyMotorAdapter(rocketpy.Motor):
     """
     Adapter to use a simulation result and motor as a RocketPy Motor.
 
-    Accepts a solid motor of any grain geometry. The propellant center of mass and
-    inertia come from the simulation result, so RocketPy models no grain.
+    Accepts a solid motor of any grain geometry. The propellant mass, center of mass
+    and inertia come from the simulation result, so RocketPy models no grain.
     """
 
     def __init__(
@@ -128,7 +131,9 @@ class RocketPyMotorAdapter(rocketpy.Motor):
             (self.simulation_result.time, self.simulation_result.propellant_mass)
         )
         return rocketpy.Function(
-            mass_over_time, interpolation=INTERPOLATION_METHOD, extrapolation="constant"
+            mass_over_time,
+            interpolation=INTERPOLATION_METHOD,
+            extrapolation=PROPELLANT_MASS_EXTRAPOLATION,
         )
 
     @functools.cached_property
@@ -148,7 +153,7 @@ class RocketPyMotorAdapter(rocketpy.Motor):
         return rocketpy.Function(
             mass_flow_rate_over_time,
             interpolation=INTERPOLATION_METHOD,
-            extrapolation="zero",
+            extrapolation=MASS_FLOW_RATE_EXTRAPOLATION,
         )
 
     @property
