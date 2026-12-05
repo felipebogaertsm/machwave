@@ -215,7 +215,14 @@ class FeedSystem(ABC):
 
         Returns:
             Head pressure less the line loss at zero flow [Pa], keyed by line name.
+
+        Raises:
+            ValueError: If any head state names a line the system does not feed.
         """
+        unknown_lines = [name for name in head_states if name not in self.lines]
+        if unknown_lines:
+            raise ValueError(f"the feed system has no line for {unknown_lines}")
+
         return {
             name: head.pressure
             - self.lines[name].resistance.get_pressure_drop(0.0, head.density)

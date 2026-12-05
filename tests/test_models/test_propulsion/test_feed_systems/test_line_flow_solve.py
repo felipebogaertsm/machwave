@@ -213,3 +213,12 @@ def test_the_zero_flow_inlet_pressure_is_the_head_less_the_loss_at_no_flow(
     assert feed_system.get_zero_flow_inlet_pressures({"fuel": ETHANOL_HEAD}) == {
         "fuel": pytest.approx(expected)
     }
+
+
+def test_rejects_a_head_state_for_a_line_the_system_does_not_feed():
+    feed_system = SingleLinePressureFedFeedSystemFactory.build(
+        line=PropellantLineFactory.build(name="oxidizer")
+    )
+
+    with pytest.raises(ValueError, match="no line"):
+        feed_system.get_zero_flow_inlet_pressures({"fuel": ETHANOL_HEAD})

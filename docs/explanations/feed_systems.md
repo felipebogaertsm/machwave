@@ -166,8 +166,8 @@ where:
 
 The model has these consequences:
 
-- A line stops feeding once its head is no more than its loss at zero flow above the chamber pressure.
-- An element that passes no less flow at a lower inlet pressure keeps the flow with no line loss.
+- A line stops feeding once $P_\text{head} - \Delta P_\text{line}(0) \le P_c$.
+- An element whose flow does not fall with its inlet pressure takes no line loss.
   The homogeneous equilibrium model does this from a saturated inlet, so a saturated line takes no line loss.
 
 No line can deliver more than the mass it has left over the timestep.

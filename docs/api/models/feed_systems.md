@@ -30,7 +30,7 @@ A line stops feeding once its injector inlet pressure at zero flow is no more th
 
 - `get_zero_flow_inlet_pressures(head_states) -> dict[str, float]`
 
-The first two take the [`LineState`][machwave.models.feed_systems.lines.LineState] of every line — the fluid mass and the internal energy the integrator carries beside it — keyed by line name.
+`get_head_pressures` and `get_head_states` take the [`LineState`][machwave.models.feed_systems.lines.LineState] of every line — the fluid mass and the internal energy the integrator carries beside it — keyed by line name.
 
 The default head state is the tank fluid at the tank temperature and density, at the pressure the cycle delivers to the line, before the line loss.
 A cycle that heats or pressurizes a propellant on the way, such as a regenerative jacket or a pump, overrides `get_head_states` to say so.
