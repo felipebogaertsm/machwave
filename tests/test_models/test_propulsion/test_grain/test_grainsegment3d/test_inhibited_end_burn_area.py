@@ -21,7 +21,7 @@ AFT_END_EXPOSED = InhibitedSurfaces(outer_surface=True, upper_end=True, lower_en
 
 # the error under test is a whole slice, the measured residual is round-off
 BURNING_LENGTH_TOLERANCE_SLICES = 0.1
-# marching cubes facets the bore 0.4% large at every resolution, so no order to assert
+# bore area per length measures 0.35% to 0.40% large at every resolution, so no order
 BORE_AREA_TOLERANCE = 0.005
 # end face area is CAD-validated to 1%
 END_FACE_AREA_TOLERANCE = 0.01
@@ -35,32 +35,32 @@ def _end_face_area(segment):
     return np.pi / 4 * (segment.outer_diameter**2 - _port_diameter(segment) ** 2)
 
 
-def _build_short_segment_with_area_per_length(length, inhibited_surfaces, **overrides):
+def _build_segment_with_area_per_length(length, inhibited_surfaces, **overrides):
     """A segment, its burn area and the area per length from one twice as long."""
-    short_segment = ConicalGrainSegmentFactory.build(
+    segment = ConicalGrainSegmentFactory.build(
         length=length, inhibited_surfaces=inhibited_surfaces, **overrides
     )
-    long_segment = ConicalGrainSegmentFactory.build(
+    double_length_segment = ConicalGrainSegmentFactory.build(
         length=2 * length, inhibited_surfaces=inhibited_surfaces, **overrides
     )
-    short_area = short_segment.get_burn_area(WEB_DISTANCE)
-    area_per_length = (long_segment.get_burn_area(WEB_DISTANCE) - short_area) / length
-    return short_segment, short_area, area_per_length
+    area = segment.get_burn_area(WEB_DISTANCE)
+    area_per_length = (
+        double_length_segment.get_burn_area(WEB_DISTANCE) - area
+    ) / length
+    return segment, area, area_per_length
 
 
 @pytest.mark.parametrize("grid_resolution", [100, 151, 200])
 def test_bore_burns_over_the_whole_length_between_inhibited_ends(grid_resolution):
-    short_segment, short_area, area_per_length = (
-        _build_short_segment_with_area_per_length(
-            SHORT_LENGTH, BOTH_ENDS_INHIBITED, grid_resolution=grid_resolution
-        )
+    segment, area, area_per_length = _build_segment_with_area_per_length(
+        SHORT_LENGTH, BOTH_ENDS_INHIBITED, grid_resolution=grid_resolution
     )
 
-    burning_length = short_area / area_per_length
+    burning_length = area / area_per_length
 
     assert burning_length == pytest.approx(
         SHORT_LENGTH,
-        abs=BURNING_LENGTH_TOLERANCE_SLICES * short_segment.get_axial_grid_spacing(),
+        abs=BURNING_LENGTH_TOLERANCE_SLICES * segment.get_axial_grid_spacing(),
     )
 
 
@@ -79,12 +79,17 @@ def test_burn_area_between_inhibited_ends_matches_the_bore(grid_resolution):
     )
 
 
-def test_exposing_one_end_adds_its_face_and_burns_back_the_bore():
+@pytest.mark.parametrize("grid_resolution", [100, 151, 200])
+def test_exposing_one_end_adds_its_face_and_burns_back_the_bore(grid_resolution):
     inhibited = ConicalGrainSegmentFactory.build(
-        length=LENGTH, inhibited_surfaces=BOTH_ENDS_INHIBITED
+        length=LENGTH,
+        inhibited_surfaces=BOTH_ENDS_INHIBITED,
+        grid_resolution=grid_resolution,
     )
     exposed = ConicalGrainSegmentFactory.build(
-        length=LENGTH, inhibited_surfaces=AFT_END_EXPOSED
+        length=LENGTH,
+        inhibited_surfaces=AFT_END_EXPOSED,
+        grid_resolution=grid_resolution,
     )
 
     burnt_back_bore_area = np.pi * _port_diameter(exposed) * WEB_DISTANCE
@@ -97,14 +102,15 @@ def test_exposing_one_end_adds_its_face_and_burns_back_the_bore():
     )
 
 
-def test_bore_reaches_the_inhibited_end_when_the_other_end_burns():
-    """The bore area per length comes from two lengths, so its faceting cancels."""
-    short_segment, short_area, area_per_length = (
-        _build_short_segment_with_area_per_length(LENGTH, AFT_END_EXPOSED)
+@pytest.mark.parametrize("grid_resolution", [100, 151, 200])
+def test_bore_reaches_the_inhibited_end_when_the_other_end_burns(grid_resolution):
+    """The bore area per length comes from two lengths, so its error cancels."""
+    segment, area, area_per_length = _build_segment_with_area_per_length(
+        LENGTH, AFT_END_EXPOSED, grid_resolution=grid_resolution
     )
 
     bore_area = area_per_length * (LENGTH - WEB_DISTANCE)
 
-    assert short_area - bore_area == pytest.approx(
-        _end_face_area(short_segment), rel=END_FACE_AREA_TOLERANCE
+    assert area - bore_area == pytest.approx(
+        _end_face_area(segment), rel=END_FACE_AREA_TOLERANCE
     )
