@@ -168,6 +168,12 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
 
     Accounts for the decrement in performance due to the presence of condensed phase
     particles in the combustion products.
+
+    References:
+        Coats, D. E., et al. (1975). A Computer Program for the Prediction of Solid
+        Propellant Rocket Motor Performance. Volume II (Technical Report
+        AFRPL-TR-75-36). Air Force Rocket Propulsion Laboratory, Edwards AFB, CA.
+        Equations 5.1-5 and 5.1-6.
     """
 
     name = "two_phase_flow_loss"
