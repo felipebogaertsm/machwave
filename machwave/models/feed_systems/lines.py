@@ -108,7 +108,8 @@ class QuadraticLoss(LineResistance):
         flow_area: Flow area the loss coefficient is referred to [m^2].
 
     References:
-        Idelchik, I. E. (1996). Handbook of Hydraulic Resistance, 3rd ed., Ch. 1.
+        Idelchik, I. E. (1996). Handbook of Hydraulic Resistance, 3rd edition,
+            Chapter 1.
     """
 
     loss_coefficient: float

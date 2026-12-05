@@ -266,12 +266,21 @@ def test_run_timestep_sets_end_burn_when_a_fixed_line_drop_reaches_the_chamber()
     assert state.burn_time == pytest.approx(state.time[-1])
 
 
-def test_a_quadratic_line_loss_does_not_end_the_burn() -> None:
+def test_a_quadratic_line_loss_feeds_within_its_design_drop_of_the_head() -> None:
+    """A fixed 2 bar line loss would have ended the burn this close to the head."""
     state = _build_state_for_burnout_test()
+    feed_system = state.motor.feed_system
+    head_states = feed_system.get_head_states(
+        {name: line.initial_state for name, line in feed_system.lines.items()}
+    )
+    state.chamber_pressure[-1] = (
+        min(head.pressure for head in head_states.values()) - 1e4
+    )
 
     state.run_timestep(d_t=1e-4, external_pressure=1e5)
 
     assert state.end_burn is False
+    assert all(series[-1] > 0.0 for series in state.mass_flow_rate_per_line.values())
 
 
 def test_a_line_capped_at_its_remaining_mass_drains_to_zero() -> None:

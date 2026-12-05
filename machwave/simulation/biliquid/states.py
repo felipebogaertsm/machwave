@@ -9,7 +9,7 @@ from typing import Callable
 import machwave.common.fluid_state as fluid_state_models
 import machwave.core.mass_balance as mass_balance
 import machwave.core.solvers.rk4 as rk4
-import machwave.models.feed_systems.base as feed_systems_models
+import machwave.models.feed_systems.base as feed_system_base
 import machwave.models.feed_systems.lines as line_models
 import machwave.models.feed_systems.tank as tank_models
 import machwave.models.motors as motors
@@ -23,7 +23,7 @@ import machwave.simulation.states as simulation_states
 def get_injector_mass_flows(
     chamber_pressure: float,
     *,
-    feed_system: feed_systems_models.FeedSystem,
+    feed_system: feed_system_base.FeedSystem,
     injector: injector_models.Injector,
     head_states: Mapping[str, fluid_state_models.FluidState],
     line_masses: Mapping[str, float],

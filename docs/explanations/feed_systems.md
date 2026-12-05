@@ -103,7 +103,7 @@ Each line takes one of two loss models:
 | Model | $\Delta P_\text{line}$ | Inputs |
 | --- | --- | --- |
 | Fixed pressure drop | Constant | $\Delta P_\text{line}$ |
-| Loss coefficient method (Idelchik, Ch. 1) | $K\, \dot{m}^2 / (2 \rho A^2)$ | $K$, $A$ |
+| Loss coefficient method (Idelchik, Chapter 1) | $K\, \dot{m}^2 / (2 \rho A^2)$ | $K$, $A$ |
 
 where:
 
@@ -208,7 +208,7 @@ A line is a [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine
 The state each line contributes per timestep is a [`LineState`][machwave.models.feed_systems.lines.LineState], and the state at the injector face is a [`FluidState`][machwave.common.fluid_state.FluidState].
 
 Every cycle derives from [`FeedSystem`][machwave.models.feed_systems.base.FeedSystem].
-[`get_head_states`][machwave.models.feed_systems.base.FeedSystem.get_head_states] solves every line in one call.
+[`get_head_states`][machwave.models.feed_systems.base.FeedSystem.get_head_states] builds the head state of every line in one call.
 A concrete cycle implements only [`get_head_pressures`][machwave.models.feed_systems.base.FeedSystem.get_head_pressures], and the base class builds the fluid states from the tanks.
 The two cycles are [`StackedTankPressureFedFeedSystem`][machwave.models.feed_systems.cycles.StackedTankPressureFedFeedSystem] and [`SingleLinePressureFedFeedSystem`][machwave.models.feed_systems.cycles.SingleLinePressureFedFeedSystem].
 Self-pressurization, blowdown and the energy balance are handled by [`Tank.get_pressure`][machwave.models.feed_systems.tank.Tank.get_pressure].

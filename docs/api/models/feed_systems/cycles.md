@@ -7,7 +7,8 @@ Concrete feed-system cycle implementations. A *cycle* is the topology that deter
 - [`StackedTankPressureFedFeedSystem`](#stackedtankpressurefedfeedsystem) — Pressure-fed engine with the oxidizer tank stacked directly above a piston-separated fuel tank. Tank pressure provides both propellants' driving head.
 - [`SingleLinePressureFedFeedSystem`](#singlelinepressurefedfeedsystem) — Pressure-fed engine feeding one line, which the tank pressurizes itself. The one-line case of the contract: an oxidizer-only hybrid feed or a monoliquid.
 
-The cycle reads tank state through the [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine] instances it was constructed with, and combines that state with any [component specs](components.md) it owns to say what reaches the injector face. The simulation step lives in [`BiliquidEngineState.run_timestep`][machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep], which calls `get_head_states` once per integration step and `get_line_mass_flows` at each chamber pressure the solver tries.
+The cycle reads tank state through the [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine] instances it was constructed with, and combines that state with any [component specs](components.md) it owns to say what reaches the injector face.
+The simulation step lives in [`BiliquidEngineState.run_timestep`][machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep], which calls `get_head_states` once per integration step and `get_line_mass_flows` at each chamber pressure the solver tries.
 
 ---
 
@@ -50,11 +51,15 @@ from machwave.models.propellants import ComponentRole
 feed_system = StackedTankPressureFedFeedSystem(
     lines=[
         PropellantLine(
-            name="oxidizer", role=ComponentRole.OXIDIZER, tank=oxidizer_tank,
+            name="oxidizer",
+            role=ComponentRole.OXIDIZER,
+            tank=oxidizer_tank,
             resistance=oxidizer_resistance,
         ),
         PropellantLine(
-            name="fuel", role=ComponentRole.FUEL, tank=fuel_tank,
+            name="fuel",
+            role=ComponentRole.FUEL,
+            tank=fuel_tank,
             resistance=fuel_resistance,
         ),
         PropellantLine(name="diluent", role=ComponentRole.ADDITIVE, tank=diluent_tank),

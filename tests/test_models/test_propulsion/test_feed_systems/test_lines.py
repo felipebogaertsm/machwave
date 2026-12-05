@@ -167,7 +167,7 @@ def test_a_line_loses_nothing_by_default():
 
 
 def test_the_resistance_base_cannot_be_built():
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="abstract"):
         line_models.LineResistance()  # type: ignore[abstract]
 
 

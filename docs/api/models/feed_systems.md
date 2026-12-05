@@ -28,7 +28,8 @@ It then solves the flow of every line through its [`Injector`][machwave.models.t
 
 The first two take the [`LineState`][machwave.models.feed_systems.lines.LineState] of every line — the fluid mass and the internal energy the integrator carries beside it — keyed by line name.
 
-The default head state is the tank fluid at the tank temperature and density, at the pressure the cycle delivers to the line, before the line loss. A cycle that heats or pressurizes a propellant on the way — a regenerative jacket, a pump — overrides `get_head_states` to say so.
+The default head state is the tank fluid at the tank temperature and density, at the pressure the cycle delivers to the line, before the line loss.
+A cycle that heats or pressurizes a propellant on the way, such as a regenerative jacket or a pump, overrides `get_head_states` to say so.
 
 [`machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep`][machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep] reads every head state once per integration step, then asks for the line flows at each chamber pressure the solver tries.
 
