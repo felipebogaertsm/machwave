@@ -30,16 +30,10 @@ ISO_LEVEL_COUNT = 80
 FORK_PARALLEL_CELL_COUNT = 2_000_000
 SPAWN_PARALLEL_CELL_COUNT = 12_000_000
 
-# repeated end slices carry the surface past the slice centres at an inhibited end
-END_EXTENSION_SLICE_COUNT = 1
-END_EXTENSION_WIDTH = (
-    (END_EXTENSION_SLICE_COUNT, END_EXTENSION_SLICE_COUNT),
-    (0, 0),
-    (0, 0),
-)
-# each end face sits half a slice past the centre of its end slice
-HALF_SLICE = 0.5
-END_FACE_INDEX_IN_EXTENDED_FIELD = END_EXTENSION_SLICE_COUNT - HALF_SLICE
+# one repeated slice past each end carries the surface beyond the end slice centers
+END_PAD_WIDTH = ((1, 1), (0, 0), (0, 0))
+# in the padded field, an end face lies half a slice from the first or last index
+END_FACE_INDEX = 0.5
 
 _worker_distance_field: NDArray[np.float64] | None = None
 _worker_inhibited_mask: NDArray[np.bool_] | None = None
@@ -52,21 +46,16 @@ def _compute_iso_surface_area(
     level: float,
     grid_spacing: tuple[float, float, float],
 ) -> float:
-    """
-    Marching-cubes area [m^2] of one regression iso-level, 0 if empty.
-
-    Takes the field and mask extended by `END_EXTENSION_WIDTH` and clips the surface
-    at the end faces.
-    """
+    """Marching-cubes area [m^2] of one regression iso-level, 0 if empty."""
     measure = extras.require("skimage.measure", extras.FMM)
+    distance_field = np.pad(distance_field, END_PAD_WIDTH, mode="edge")
+    inhibited_mask = np.pad(inhibited_mask, END_PAD_WIDTH, mode="edge")
     try:
         vertices, faces, _, _ = measure.marching_cubes(distance_field, level=level)
     except (ValueError, RuntimeError):
         return 0.0
     vertices[:, 0] = np.clip(
-        vertices[:, 0],
-        END_FACE_INDEX_IN_EXTENDED_FIELD,
-        distance_field.shape[0] - 1 - END_FACE_INDEX_IN_EXTENDED_FIELD,
+        vertices[:, 0], END_FACE_INDEX, distance_field.shape[0] - 1 - END_FACE_INDEX
     )
     centroids = vertices[faces].mean(axis=1)
     axis_index = (distance_field.shape[1] - 1) / 2
@@ -178,18 +167,9 @@ def _compute_iso_surface_areas(
     the grid, so fine grids spread the levels over worker processes. Coarse
     grids, and any grid whose pool fails to start, mesh the levels here.
     """
-    end_extended_distance_field = np.pad(
-        distance_field, END_EXTENSION_WIDTH, mode="edge"
-    )
-    end_extended_inhibited_mask = np.pad(
-        inhibited_mask, END_EXTENSION_WIDTH, mode="edge"
-    )
-    if _is_parallel_meshing_worthwhile(end_extended_distance_field.size):
+    if _is_parallel_meshing_worthwhile(distance_field.size):
         iso_surface_areas = _compute_iso_surface_areas_in_parallel(
-            end_extended_distance_field,
-            end_extended_inhibited_mask,
-            iso_levels,
-            grid_spacing,
+            distance_field, inhibited_mask, iso_levels, grid_spacing
         )
         if iso_surface_areas is not None:
             return iso_surface_areas
@@ -197,10 +177,7 @@ def _compute_iso_surface_areas(
     return np.array(
         [
             _compute_iso_surface_area(
-                end_extended_distance_field,
-                end_extended_inhibited_mask,
-                float(level),
-                grid_spacing,
+                distance_field, inhibited_mask, float(level), grid_spacing
             )
             for level in iso_levels
         ],
