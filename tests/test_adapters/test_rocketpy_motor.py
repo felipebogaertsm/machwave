@@ -141,7 +141,8 @@ def test_mass_properties_at_ignition_come_from_the_motor_and_result(
     ],
     ids=["identical_bates", "star", "mismatched_bates"],
 )
-def test_solid_motor_of_any_grain_flies(segments) -> None:
+@pytest.mark.parametrize("equations_of_motion", ["standard", "solid_propulsion"])
+def test_solid_motor_of_any_grain_flies(segments, equations_of_motion) -> None:
     motor, params = motor_builders.build_rocketpy_example_motor(segments=segments)
     result = run_simulation(motor, params)
     adapter = rocketpy_adapters.RocketPyMotorAdapter(
@@ -164,6 +165,7 @@ def test_solid_motor_of_any_grain_flies(segments) -> None:
         inclination=85,
         heading=0,
         max_time=2.0,
+        equations_of_motion=equations_of_motion,
     )
 
     assert flight.z(flight.t_final) > RAIL_LENGTH

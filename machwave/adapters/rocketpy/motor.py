@@ -111,6 +111,19 @@ class RocketPyMotorAdapter(rocketpy.Motor):
         return self.simulation_result.initial_propellant_mass
 
     @property
+    def mass_flow_rate(self) -> rocketpy.Function:
+        """
+        Return the propellant mass flow rate as a function of time.
+
+        Returns the same curve as `total_mass_flow_rate`. RocketPy's
+        `solid_propulsion` equations of motion read it.
+
+        Returns:
+            Time derivative of the propellant mass [kg/s] as a function of time.
+        """
+        return self.total_mass_flow_rate
+
+    @property
     def center_of_propellant_mass(self) -> rocketpy.Function:
         """
         Return the propellant center of mass axial position over time.
