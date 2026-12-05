@@ -99,8 +99,8 @@ class RocketPyMotorAdapter(rocketpy.Motor):
         """
         Return exhaust velocity as a function of time.
 
-        Computed as total impulse divided by propellant initial mass,
-        assumed constant and discretized over the burn time.
+        Total impulse divided by propellant initial mass, held constant over the burn.
+        RocketPy requires it, but it no longer drives the propellant mass.
 
         Returns:
             Exhaust velocity [m/s] as a function of time.
@@ -141,15 +141,21 @@ class RocketPyMotorAdapter(rocketpy.Motor):
         """
         Return the propellant mass flow rate over time.
 
-        Central differences of the simulated propellant mass. It is negative while
-        the propellant burns, as RocketPy expects.
+        Exact derivative of the linearly interpolated propellant mass: one constant
+        slope per time step. It is negative while the propellant burns, as RocketPy
+        expects.
 
         Returns:
             `rocketpy.Function` with (time, mass flow rate) data [kg/s].
         """
         time = self.simulation_result.time
-        mass_flow_rate = np.gradient(self.simulation_result.propellant_mass, time)
-        mass_flow_rate_over_time = np.column_stack((time, mass_flow_rate))
+        slope = np.diff(self.simulation_result.propellant_mass) / np.diff(time)
+        # end each step one float before the next node to hold its slope
+        step_start = np.column_stack((time[:-1], slope))
+        step_end = np.column_stack((np.nextafter(time[1:], -np.inf), slope))
+        mass_flow_rate_over_time = np.stack((step_start, step_end), axis=1).reshape(
+            -1, 2
+        )
         return rocketpy.Function(
             mass_flow_rate_over_time,
             interpolation=INTERPOLATION_METHOD,

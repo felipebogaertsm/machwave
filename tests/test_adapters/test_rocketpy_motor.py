@@ -5,10 +5,9 @@ import types
 import numpy as np
 import pytest
 import rocketpy
+import scipy.integrate as integrate
 
 import machwave.adapters.rocketpy as rocketpy_adapters
-import machwave.models.motors as motors_models
-import machwave.simulation.solid.results as solid_results
 from tests.factories import (
     BatesSegmentFactory,
     SolidMotorFactory,
@@ -21,24 +20,20 @@ from tests.test_simulations.conftest import run_simulation
 RAIL_LENGTH = 5.2
 # past the burnout of every example motor
 FLIGHT_TIME_PAST_BURNOUT = 5.0
-# past the apogee of the example motor, at about 22 s
+# past the apogee of the example motor
 FLIGHT_TIME_PAST_APOGEE = 60.0
-# loose bound, the example motor reaches about 2.2 km
+# loose bound, well below the apogee of the example motor
 MIN_APOGEE = 1000.0
+# float round-off on a propellant mass of a few kilograms
+ROUND_OFF_MASS = 1e-12
 
 
 @pytest.fixture(scope="module")
-def simulated_motor() -> tuple[
-    motors_models.SolidMotor, solid_results.SolidSimulationResult
-]:
+def adapter() -> rocketpy_adapters.RocketPyMotorAdapter:
     motor, params = motor_builders.build_rocketpy_example_motor()
-    return motor, run_simulation(motor, params)
-
-
-@pytest.fixture(scope="module")
-def adapter(simulated_motor) -> rocketpy_adapters.RocketPyMotorAdapter:
-    motor, result = simulated_motor
-    return rocketpy_adapters.RocketPyMotorAdapter(motor=motor, simulation_result=result)
+    return rocketpy_adapters.RocketPyMotorAdapter(
+        motor=motor, simulation_result=run_simulation(motor, params)
+    )
 
 
 def _fly(
@@ -240,18 +235,16 @@ def test_propellant_mass_matches_the_simulation(adapter) -> None:
 
 
 def test_integrated_mass_flow_rate_follows_the_propellant_mass(adapter) -> None:
-    result = adapter.simulation_result
-    mass_flow_rate = np.asarray(adapter.total_mass_flow_rate(result.time))
-    time_steps = np.diff(result.time)
+    mass_flow_rate = adapter.total_mass_flow_rate
+    time = mass_flow_rate.x_array
 
-    integrated_mass_flow_rate = np.concatenate(
-        ([0.0], np.cumsum((mass_flow_rate[1:] + mass_flow_rate[:-1]) / 2 * time_steps))
+    integrated_mass_flow_rate = integrate.cumulative_trapezoid(
+        mass_flow_rate.y_array, time, initial=0.0
     )
 
-    # central differences stay within one time step of mass change
-    largest_mass_change_per_step = np.max(np.abs(np.diff(result.propellant_mass)))
-    assert result.propellant_mass[0] + integrated_mass_flow_rate == pytest.approx(
-        result.propellant_mass, abs=largest_mass_change_per_step
+    # the rate is the exact derivative of the interpolated mass, so only round-off
+    assert adapter.propellant_initial_mass + integrated_mass_flow_rate == pytest.approx(
+        adapter.propellant_mass(time), rel=0.0, abs=ROUND_OFF_MASS
     )
 
 
@@ -259,8 +252,13 @@ def test_total_mass_at_burnout_equals_dry_mass(adapter) -> None:
     burn_out_time = adapter.burn_out_time
     dry_mass = adapter.motor.thrust_chamber.dry_mass_properties.dry_mass
 
-    assert adapter.total_mass(burn_out_time) == pytest.approx(dry_mass)
-    assert adapter.total_mass(burn_out_time + 1.0) == pytest.approx(dry_mass)
+    # the simulated propellant mass ends at zero, so only round-off
+    assert adapter.total_mass(burn_out_time) == pytest.approx(
+        dry_mass, rel=0.0, abs=ROUND_OFF_MASS
+    )
+    assert adapter.total_mass(burn_out_time + 1.0) == pytest.approx(
+        dry_mass, rel=0.0, abs=ROUND_OFF_MASS
+    )
     assert adapter.total_mass_flow_rate(burn_out_time + 1.0) == pytest.approx(0.0)
 
 
