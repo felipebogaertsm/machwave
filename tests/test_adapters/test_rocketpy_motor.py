@@ -1,6 +1,6 @@
 """Tests for the RocketPy Motor adapter."""
 
-from types import SimpleNamespace
+import types
 
 import numpy as np
 import pytest
@@ -19,8 +19,12 @@ from tests.test_simulations import motor_builders
 from tests.test_simulations.conftest import run_simulation
 
 RAIL_LENGTH = 5.2
-# loose on purpose. The example motor reaches about 2.4 km above ground.
-MIN_APOGEE_ABOVE_GROUND = 1000.0
+# past the burnout of the example motor, at about 3.2 s
+FLIGHT_TIME_PAST_BURNOUT = 5.0
+# past the apogee of the example motor, at about 22 s
+FLIGHT_TIME_PAST_APOGEE = 60.0
+# loose bound, the example motor reaches about 2.2 km
+MIN_APOGEE = 1000.0
 
 
 @pytest.fixture(scope="module")
@@ -37,35 +41,53 @@ def adapter(simulated_motor) -> rocketpy_adapters.RocketPyMotorAdapter:
     return rocketpy_adapters.RocketPyMotorAdapter(motor=motor, simulation_result=result)
 
 
-def _stub_simulation_result() -> SimpleNamespace:
-    """Return a stand-in result with the fields read to build the RocketPy motor."""
-    time = np.array([0.0, 1.0])
-    thrust = np.array([100.0, 100.0])
-    return SimpleNamespace(
-        time=time,
-        thrust=thrust,
+def _fly(
+    adapter: rocketpy_adapters.RocketPyMotorAdapter,
+    *,
+    equations_of_motion: str,
+    max_time: float,
+) -> rocketpy.Flight:
+    rocket = rocketpy.Rocket(
+        radius=0.0508,
+        mass=15.0,
+        inertia=(6.0, 6.0, 0.035),
+        power_off_drag=0.5,
+        power_on_drag=0.5,
+        center_of_mass_without_motor=0.0,
+    )
+    rocket.add_motor(adapter, position=-0.6)
+    return rocketpy.Flight(
+        rocket=rocket,
+        environment=rocketpy.Environment(),
+        rail_length=RAIL_LENGTH,
+        inclination=85,
+        heading=0,
+        max_time=max_time,
+        equations_of_motion=equations_of_motion,
+    )
+
+
+def _build_stub_simulation_result(
+    propellant_inertia_tensor: np.ndarray,
+) -> types.SimpleNamespace:
+    """Return a stand-in result holding one inertia tensor at every time."""
+    return types.SimpleNamespace(
+        time=np.array([0.0, 1.0]),
+        thrust=np.array([100.0, 100.0]),
         thrust_time=1.0,
         exit_pressure=np.array([1e5, 1e5]),
+        propellant_moi=np.array([propellant_inertia_tensor] * 2),
     )
-
-
-def _build_adapter_without_init(motor) -> rocketpy_adapters.RocketPyMotorAdapter:
-    """Bypass __init__ so the test isolates the values passed to RocketPy."""
-    adapter = rocketpy_adapters.RocketPyMotorAdapter.__new__(
-        rocketpy_adapters.RocketPyMotorAdapter
-    )
-    adapter.motor = motor
-    adapter.simulation_result = _stub_simulation_result()
-    return adapter
 
 
 def test_missing_dry_mass_properties_raises_value_error() -> None:
     thrust_chamber = SolidMotorThrustChamberFactory.build(dry_mass_properties=None)
     motor = SolidMotorFactory.build(thrust_chamber=thrust_chamber)
-    adapter = _build_adapter_without_init(motor)
 
     with pytest.raises(ValueError, match="requires dry mass properties"):
-        adapter._get_rocketpy_attributes()
+        rocketpy_adapters.RocketPyMotorAdapter(
+            motor=motor, simulation_result=_build_stub_simulation_result(np.eye(3))
+        )
 
 
 def test_dry_mass_properties_are_forwarded() -> None:
@@ -75,13 +97,16 @@ def test_dry_mass_properties_are_forwarded() -> None:
         moment_of_inertia=(0.12, 0.12, 0.03),
     )
     motor = SolidMotorFactory.build(thrust_chamber=thrust_chamber)
-    adapter = _build_adapter_without_init(motor)
 
-    attrs = adapter._get_rocketpy_attributes()
+    adapter = rocketpy_adapters.RocketPyMotorAdapter(
+        motor=motor, simulation_result=_build_stub_simulation_result(np.eye(3))
+    )
 
-    assert attrs["dry_mass"] == pytest.approx(1.5)
-    assert attrs["center_of_dry_mass_position"] == pytest.approx(0.2)
-    assert attrs["dry_inertia"] == pytest.approx((0.12, 0.12, 0.03))
+    assert adapter.dry_mass == pytest.approx(1.5)
+    assert adapter.center_of_dry_mass_position == pytest.approx(0.2)
+    assert adapter.dry_I_11 == pytest.approx(0.12)
+    assert adapter.dry_I_22 == pytest.approx(0.12)
+    assert adapter.dry_I_33 == pytest.approx(0.03)
 
 
 def test_propellant_inertia_maps_machwave_axes_onto_rocketpy_axes() -> None:
@@ -93,8 +118,11 @@ def test_propellant_inertia_maps_machwave_axes_onto_rocketpy_axes() -> None:
             [5.0, 6.0, 3.0],
         ]
     )
-    adapter = _build_adapter_without_init(SolidMotorFactory.build())
-    adapter.simulation_result.propellant_moi = np.array([tensor, tensor])
+
+    adapter = rocketpy_adapters.RocketPyMotorAdapter(
+        motor=SolidMotorFactory.build(),
+        simulation_result=_build_stub_simulation_result(tensor),
+    )
 
     assert adapter.propellant_I_11(0.0) == pytest.approx(2.0)
     assert adapter.propellant_I_22(0.0) == pytest.approx(3.0)
@@ -160,32 +188,23 @@ def test_mass_properties_at_ignition_come_from_the_motor_and_result(
     ids=["identical_bates", "star", "mismatched_bates"],
 )
 @pytest.mark.parametrize("equations_of_motion", ["standard", "solid_propulsion"])
-def test_solid_motor_of_any_grain_flies(segments, equations_of_motion) -> None:
+def test_solid_motor_of_any_grain_flies_past_burnout(
+    segments, equations_of_motion
+) -> None:
     motor, params = motor_builders.build_rocketpy_example_motor(segments=segments)
     result = run_simulation(motor, params)
     adapter = rocketpy_adapters.RocketPyMotorAdapter(
         motor=motor, simulation_result=result
     )
 
-    rocket = rocketpy.Rocket(
-        radius=0.0508,
-        mass=15.0,
-        inertia=(6.0, 6.0, 0.035),
-        power_off_drag=0.5,
-        power_on_drag=0.5,
-        center_of_mass_without_motor=0.0,
-    )
-    rocket.add_motor(adapter, position=-0.6)
-    flight = rocketpy.Flight(
-        rocket=rocket,
-        environment=rocketpy.Environment(),
-        rail_length=RAIL_LENGTH,
-        inclination=85,
-        heading=0,
-        max_time=2.0,
+    flight = _fly(
+        adapter,
         equations_of_motion=equations_of_motion,
+        max_time=FLIGHT_TIME_PAST_BURNOUT,
     )
 
+    assert adapter.burn_out_time < FLIGHT_TIME_PAST_BURNOUT
+    assert flight.t_final == pytest.approx(FLIGHT_TIME_PAST_BURNOUT)
     assert flight.z(flight.t_final) > RAIL_LENGTH
 
 
@@ -195,15 +214,19 @@ def test_propellant_mass_matches_the_simulation(adapter) -> None:
     assert adapter.propellant_mass(result.time) == pytest.approx(result.propellant_mass)
 
 
-def test_mass_flow_rate_integrates_to_the_expelled_propellant_mass(adapter) -> None:
+def test_integrated_mass_flow_rate_follows_the_propellant_mass(adapter) -> None:
     result = adapter.simulation_result
+    mass_flow_rate = np.asarray(adapter.total_mass_flow_rate(result.time))
+    time_steps = np.diff(result.time)
 
-    expelled_mass = -adapter.total_mass_flow_rate.integral(
-        result.time[0], result.time[-1]
+    integrated_mass_flow_rate = np.concatenate(
+        ([0.0], np.cumsum((mass_flow_rate[1:] + mass_flow_rate[:-1]) / 2 * time_steps))
     )
 
-    assert expelled_mass == pytest.approx(
-        result.propellant_mass[0] - result.propellant_mass[-1]
+    # central differences stay within one time step of mass change
+    largest_mass_change_per_step = np.max(np.abs(np.diff(result.propellant_mass)))
+    assert result.propellant_mass[0] + integrated_mass_flow_rate == pytest.approx(
+        result.propellant_mass, abs=largest_mass_change_per_step
     )
 
 
@@ -218,28 +241,11 @@ def test_total_mass_at_burnout_equals_dry_mass(adapter) -> None:
 
 @pytest.mark.parametrize("equations_of_motion", ["standard", "solid_propulsion"])
 def test_flight_reaches_apogee(adapter, equations_of_motion) -> None:
-    rocket = rocketpy.Rocket(
-        radius=0.0508,
-        mass=15.0,
-        inertia=(6.0, 6.0, 0.035),
-        power_off_drag=0.5,
-        power_on_drag=0.5,
-        center_of_mass_without_motor=0.0,
-    )
-    rocket.add_motor(adapter, position=-0.6)
-    environment = rocketpy.Environment(
-        latitude=32.99, longitude=-106.975, elevation=1400
-    )
-    environment.set_atmospheric_model(type="standard_atmosphere")
-
-    flight = rocketpy.Flight(
-        rocket=rocket,
-        environment=environment,
-        rail_length=5.2,
-        inclination=85,
-        heading=0,
+    flight = _fly(
+        adapter,
         equations_of_motion=equations_of_motion,
+        max_time=FLIGHT_TIME_PAST_APOGEE,
     )
 
-    assert flight.apogee_time > adapter.burn_out_time
-    assert flight.apogee - environment.elevation > MIN_APOGEE_ABOVE_GROUND
+    assert adapter.burn_out_time < flight.apogee_time < FLIGHT_TIME_PAST_APOGEE
+    assert flight.apogee > MIN_APOGEE
