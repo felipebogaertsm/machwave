@@ -64,10 +64,10 @@ def main():
         fuel_tank=fuel_tank,
         piston_loss=1e5,
         # 2e5 Pa per line at the flows of 1 s, through 1/2 in tube (10.9 mm bore)
-        oxidizer_line_resistance=feed_systems.FeedlineResistance.from_design_point(
+        oxidizer_line_resistance=feed_systems.QuadraticLoss.from_design_point(
             pressure_drop=2e5, mass_flow=0.7976, density=724.7, flow_area=9.37e-5
         ),
-        fuel_line_resistance=feed_systems.FeedlineResistance.from_design_point(
+        fuel_line_resistance=feed_systems.QuadraticLoss.from_design_point(
             pressure_drop=2e5, mass_flow=0.3849, density=783.45, flow_area=9.37e-5
         ),
     )
