@@ -2,7 +2,7 @@ import dataclasses
 
 import machwave.montecarlo as montecarlo
 import machwave.simulation as simulation
-from tests.factories import PropellantLineFactory, TankFactory
+import tests.factories as factories
 
 
 class _Leaf:
@@ -12,7 +12,7 @@ class _Leaf:
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class _FrozenLeaf:
-    value: float
+    parameter: float
 
 
 class _Container:
@@ -48,7 +48,8 @@ def test_generate_scenario_randomizes_dictionary_values() -> None:
 
 def test_generate_scenario_randomizes_a_tank_behind_a_propellant_line() -> None:
     temperature = montecarlo.MonteCarloParameter(293.15, spread=10.0)
-    line = PropellantLineFactory.build(tank=TankFactory.build(temperature=temperature))
+    tank = factories.TankFactory.build(temperature=temperature)
+    line = factories.PropellantLineFactory.build(tank=tank)
 
     scenario = _generate(line)
 
@@ -57,12 +58,12 @@ def test_generate_scenario_randomizes_a_tank_behind_a_propellant_line() -> None:
 
 
 def test_generate_scenario_randomizes_a_frozen_slotted_dataclass() -> None:
-    leaf = _FrozenLeaf(value=montecarlo.MonteCarloParameter(1.0, spread=0.5))
+    leaf = _FrozenLeaf(parameter=montecarlo.MonteCarloParameter(1.0, spread=0.5))
 
     scenario = _generate(leaf)
 
-    assert not isinstance(scenario.value, montecarlo.MonteCarloParameter)
-    assert isinstance(leaf.value, montecarlo.MonteCarloParameter)
+    assert not isinstance(scenario.parameter, montecarlo.MonteCarloParameter)
+    assert isinstance(leaf.parameter, montecarlo.MonteCarloParameter)
 
 
 def test_generate_scenario_walks_dictionary_cycles_once() -> None:

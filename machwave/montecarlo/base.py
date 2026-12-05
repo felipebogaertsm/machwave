@@ -1,7 +1,7 @@
+import dataclasses
 import typing
 import uuid
 from copy import deepcopy
-from dataclasses import FrozenInstanceError, dataclass, fields, is_dataclass
 
 import numpy as np
 import scipy.stats as scipy_stats
@@ -25,7 +25,7 @@ def _get_kernel_density_peak(values: np.ndarray) -> float:
     return float(grid[np.argmax(kde(grid))])
 
 
-@dataclass(init=False, slots=True)
+@dataclasses.dataclass(init=False, slots=True)
 class MonteCarloParameter(float):
     """Float value annotated with a distribution and spread for sampling."""
 
@@ -66,8 +66,11 @@ def _get_children(obj: typing.Any) -> dict[typing.Any, typing.Any]:
     try:
         return vars(obj)
     except TypeError:
-        if is_dataclass(obj):
-            return {field.name: getattr(obj, field.name) for field in fields(obj)}
+        if dataclasses.is_dataclass(obj):
+            return {
+                field.name: getattr(obj, field.name)
+                for field in dataclasses.fields(obj)
+            }
         return {}
 
 
@@ -77,7 +80,7 @@ def _set_child(obj: typing.Any, key: typing.Any, value: typing.Any) -> None:
     else:
         try:
             setattr(obj, key, value)
-        except FrozenInstanceError:
+        except dataclasses.FrozenInstanceError:
             # the scenario owns a deep copy, so the write stays inside it
             object.__setattr__(obj, key, value)
 
