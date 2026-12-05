@@ -217,11 +217,14 @@ class FeedSystem(ABC):
             Head pressure less the line loss at zero flow [Pa], keyed by line name.
 
         Raises:
-            ValueError: If any head state names a line the system does not feed.
+            ValueError: If the head states do not name exactly the lines of the
+                system.
         """
-        unknown_lines = [name for name in head_states if name not in self.lines]
-        if unknown_lines:
-            raise ValueError(f"the feed system has no line for {unknown_lines}")
+        if set(head_states) != set(self.lines):
+            raise ValueError(
+                f"head states must name the lines {sorted(self.lines)}, "
+                f"got {sorted(head_states)}"
+            )
 
         return {
             name: head.pressure
