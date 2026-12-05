@@ -67,6 +67,22 @@ def test_boundary_layer_loss_requires_burn_time_with_transient_coefficient():
         spp1975.BoundaryLayerLoss(c_1=0.00365, c_2=0.000937)
 
 
+def test_boundary_layer_loss_requires_burn_time_when_transient_coefficient_set_later(
+    timestep_conditions,
+):
+    component = spp1975.BoundaryLayerLoss(c_1=0.00365)
+    component.c_2 = 0.000937
+
+    with pytest.raises(ValueError, match="burn_time"):
+        component.get_loss_fraction(timestep_conditions)
+
+
+@pytest.mark.parametrize("burn_time", [0.0, -1.0])
+def test_boundary_layer_loss_rejects_nonpositive_burn_time(burn_time):
+    with pytest.raises(ValueError, match="burn_time"):
+        spp1975.BoundaryLayerLoss(c_1=0.00365, c_2=0.000937, burn_time=burn_time)
+
+
 def test_boundary_layer_loss_defaults_to_thick_walled_steel_coefficients():
     component = spp1975.BoundaryLayerLoss()
     assert component.c_1 == pytest.approx(0.00506, rel=1e-3)

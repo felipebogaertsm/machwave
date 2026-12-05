@@ -121,20 +121,32 @@ class BoundaryLayerLoss(components_base.LossComponent):
             burn_time: Motor burn time [s]. Required when `c_2` is nonzero.
 
         Raises:
-            ValueError: If `c_2` is nonzero and `burn_time` is not given.
+            ValueError: If `c_2` is nonzero and `burn_time` is not given, or if
+                `burn_time` is not positive.
         """
-        if c_2 != 0.0 and burn_time is None:
-            raise ValueError(
-                f"burn_time is required when c_2 is nonzero (c_2 = {c_2})."
-            )
         self.c_1 = c_1
         self.c_2 = c_2
         self.burn_time = burn_time
+        self._validate_burn_time()
+
+    def _validate_burn_time(self) -> None:
+        """Raise if the burn time is missing with a nonzero `c_2` or is not positive."""
+        if self.burn_time is None:
+            if self.c_2 != 0.0:
+                raise ValueError(
+                    f"burn_time is required when c_2 is nonzero (c_2 = {self.c_2})."
+                )
+        elif self.burn_time <= 0.0:
+            raise ValueError(
+                f"burn_time = {self.burn_time} s is outside the allowed range "
+                "burn_time > 0 s."
+            )
 
     def _parse_compute_loss_fraction_arguments(
         self, timestep_conditions: simulation_states.TimestepConditions
     ) -> dict[str, typing.Any]:
         """Add the burn time and the coefficients to the arguments."""
+        self._validate_burn_time()
         arguments = super()._parse_compute_loss_fraction_arguments(timestep_conditions)
         # with c_2 = 0 the burn time drops out of the transient term
         arguments["burn_time"] = 0.0 if self.burn_time is None else self.burn_time
