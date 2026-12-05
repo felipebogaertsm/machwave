@@ -77,12 +77,11 @@ def test_time_step_longer_than_the_time_constant_matches_the_default_step(
         np.interp(1.0, simulation_result.time, simulation_result.chamber_pressure),
         rel=1e-9,
     )
-    # once the fuel liquid runs out, the ethanol vapor left in the tank drains for
-    # about 0.06 s at about 450 N. How much vapor is left depends on where the step
-    # falls, so burnout moves by up to 0.025 s with no trend. Measured relative
-    # difference: 2.8e-5, and up to 2.1e-3 for steps from 1.5e-4 s to 5e-4 s
+    # once the fuel liquid runs out, the ethanol vapor left in the tank drains at
+    # about 450 N, and how much vapor is left depends on where the step falls.
+    # Measured relative difference: 1.9e-5
     assert coarse_result.total_impulse == pytest.approx(
-        simulation_result.total_impulse, rel=3e-3
+        simulation_result.total_impulse, rel=1e-4
     )
 
 
