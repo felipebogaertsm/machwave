@@ -251,17 +251,15 @@ class BiliquidEngineState(simulation_states.MotorState):
             vapor_pressures=vapor_pressures,
         )
         mass_flows = injector_flows(chamber_pressure)
-        vapor_inlet_states = self._get_vapor_inlet_states(
+        vapor_head_states = self._get_vapor_head_states(
             fluid_masses=fluid_masses,
-            inlet_states=inlet_states,
+            head_states=head_states,
             mass_flows=mass_flows,
             time_step=d_t,
         )
-        if vapor_inlet_states:
-            inlet_states = {**inlet_states, **vapor_inlet_states}
-            injector_flows = functools.partial(
-                injector_flows, inlet_states=inlet_states
-            )
+        if vapor_head_states:
+            head_states = {**head_states, **vapor_head_states}
+            injector_flows = functools.partial(injector_flows, head_states=head_states)
             mass_flows = injector_flows(chamber_pressure)
         for name, mass_flow in mass_flows.items():
             self.mass_flow_rate_per_line[name].append(mass_flow)
@@ -371,16 +369,16 @@ class BiliquidEngineState(simulation_states.MotorState):
                 swept_volume=new_volumes[name] - volumes[name],
             )
 
-    def _get_vapor_inlet_states(
+    def _get_vapor_head_states(
         self,
         *,
         fluid_masses: Mapping[str, float],
-        inlet_states: Mapping[str, fluid_state_models.FluidState],
+        head_states: Mapping[str, fluid_state_models.FluidState],
         mass_flows: Mapping[str, float],
         time_step: float,
     ) -> dict[str, fluid_state_models.FluidState]:
         """
-        Feedline head states of the lines whose liquid runs out within the step.
+        Head states of the lines whose liquid runs out within the step.
 
         Such a line takes the tank vapor for the step. The check runs on every
         step, because a tank whose vapor condenses as it expands holds a little
@@ -388,8 +386,8 @@ class BiliquidEngineState(simulation_states.MotorState):
 
         Args:
             fluid_masses: Fluid mass of every line at the start of the step [kg].
-            inlet_states: Feedline head states at the liquid outlet, keyed by
-                line name.
+            head_states: Line head states at the liquid outlet, keyed by line
+                name.
             mass_flows: Line flows from those head states [kg/s].
             time_step: Time increment [s].
 
@@ -398,7 +396,7 @@ class BiliquidEngineState(simulation_states.MotorState):
             vapor, keyed by line name.
         """
         volumes = self.motor.feed_system.get_tank_volumes(fluid_masses)
-        vapor_inlet_states = {}
+        vapor_head_states = {}
         for name, line in self.lines.items():
             mass_drawn = mass_flows[name] * time_step
             if mass_drawn >= fluid_masses[name]:
@@ -409,13 +407,13 @@ class BiliquidEngineState(simulation_states.MotorState):
             )
             if liquid_mass <= 0.0 or liquid_mass >= mass_drawn:
                 continue
-            vapor_inlet_states[name] = dataclasses.replace(
-                inlet_states[name],
+            vapor_head_states[name] = dataclasses.replace(
+                head_states[name],
                 density=line.tank.get_vapor_density(
                     fluid_masses[name], internal_energy, volume=volumes[name]
                 ),
             )
-        return vapor_inlet_states
+        return vapor_head_states
 
     @staticmethod
     def _drain_internal_energy(

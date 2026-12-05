@@ -42,7 +42,7 @@ def build_state(liquid_mass):
 def get_oxidizer_flow_at_density(state, params, density):
     """Oxidizer line flow at ignition with the tank outlet at `density` [kg/s]."""
     motor = state.motor
-    inlet_states = motor.feed_system.get_inlet_states(
+    head_states = motor.feed_system.get_head_states(
         {
             name: line_models.LineState(
                 fluid_mass=state.fluid_mass_per_line[name][0],
@@ -51,19 +51,19 @@ def get_oxidizer_flow_at_density(state, params, density):
             for name in state.lines
         }
     )
-    inlet_states["oxidizer"] = dataclasses.replace(
-        inlet_states["oxidizer"], density=density
+    head_states["oxidizer"] = dataclasses.replace(
+        head_states["oxidizer"], density=density
     )
     return biliquid_states.get_injector_mass_flows(
         state.chamber_pressure[0],
+        feed_system=motor.feed_system,
         injector=motor.thrust_chamber.injector,
-        lines=state.lines,
-        inlet_states=inlet_states,
+        head_states=head_states,
         line_masses={
             name: series[0] for name, series in state.fluid_mass_per_line.items()
         },
         is_feeding=True,
-        d_t=params.d_t,
+        time_step=params.d_t,
     )["oxidizer"]
 
 
