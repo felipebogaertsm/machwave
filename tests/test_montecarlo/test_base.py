@@ -60,7 +60,8 @@ def test_generate_scenario_randomizes_a_tank_behind_a_propellant_line() -> None:
 
     scenario = _generate(line)
 
-    assert not isinstance(scenario.tank.temperature, montecarlo.MonteCarloParameter)
+    assert type(scenario.tank.temperature) is float
+    assert scenario.tank.temperature != 293.15
     assert isinstance(line.tank.temperature, montecarlo.MonteCarloParameter)
 
 
@@ -70,7 +71,8 @@ def test_generate_scenario_randomizes_a_frozen_dataclass(leaf_class: type) -> No
 
     scenario = _generate(leaf)
 
-    assert not isinstance(scenario.parameter, montecarlo.MonteCarloParameter)
+    assert type(scenario.parameter) is float
+    assert scenario.parameter != 1.0
     assert isinstance(leaf.parameter, montecarlo.MonteCarloParameter)
 
 
