@@ -27,10 +27,13 @@ class TestHeadState:
 
         head = feed_system.get_head_states(line_states(feed_system))["oxidizer"]
 
+        internal_energy = tank.initial_internal_energy
         assert head.fluid_name == "N2O"
-        assert head.pressure == pytest.approx(tank.get_pressure(5.0))
-        assert head.temperature == pytest.approx(tank.get_temperature(5.0))
-        assert head.density == pytest.approx(tank.get_density(5.0))
+        assert head.pressure == pytest.approx(tank.get_pressure(5.0, internal_energy))
+        assert head.temperature == pytest.approx(
+            tank.get_temperature(5.0, internal_energy)
+        )
+        assert head.density == pytest.approx(tank.get_density(5.0, internal_energy))
 
     def test_the_line_head_is_the_tank_pressure_whatever_the_resistance(self):
         """The line loss depends on the flow, so the cycle leaves it out."""
@@ -42,7 +45,7 @@ class TestHeadState:
         pressures = feed_system.get_head_pressures(line_states(feed_system))
 
         assert pressures["oxidizer"] == pytest.approx(
-            tank.get_pressure(tank.initial_fluid_mass)
+            tank.get_pressure(tank.initial_fluid_mass, tank.initial_internal_energy)
         )
 
     def test_an_empty_tank_delivers_no_pressure(self):
@@ -54,10 +57,12 @@ class TestHeadState:
 
         assert pressures["oxidizer"] == 0.0
 
-    def test_the_tank_blows_down_as_it_drains(self):
+    def test_an_isothermal_tank_blows_down_as_it_drains(self):
         feed_system = SingleLinePressureFedFeedSystemFactory.build(
             line=PropellantLineFactory.build(
-                tank=TankFactory.build(fluid_name="N2O", initial_fluid_mass=5.0)
+                tank=TankFactory.build(
+                    fluid_name="N2O", initial_fluid_mass=5.0, isothermal=True
+                )
             )
         )
 
