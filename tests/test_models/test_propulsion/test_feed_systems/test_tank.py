@@ -12,6 +12,8 @@ SAMPLED_TEMPERATURE = 298.56  # [K]
 TANK_VOLUME = 0.01  # [m^3]
 LOADED_FLUID_MASS = 5.0  # [kg]
 VAPOR_FLUID_MASS = 0.5  # [kg]
+# the tank makes the same CoolProp calls, so only round-off remains
+ROUND_OFF_RELATIVE_TOLERANCE = 1e-12
 
 # A few (fluid, temperature) pairs for running tests.
 # Adjust temperatures to ensure we stay within valid ranges for each fluid in CoolProp.
@@ -438,7 +440,7 @@ def test_init_accepts_temperature_inside_two_phase_range(fluid_name):
     )
 
 
-def _build_loaded_tank(isothermal):
+def _build_loaded_tank(*, isothermal):
     return factories.TankFactory.build(
         fluid_name=FLUID_NAME,
         volume=TANK_VOLUME,
@@ -453,14 +455,17 @@ def test_saturation_properties_follow_a_temperature_set_after_construction():
 
     tank.temperature = SAMPLED_TEMPERATURE
 
-    assert tank.saturation_pressure == CP.PropsSI(
-        "P", "T", SAMPLED_TEMPERATURE, "Q", 0, FLUID_NAME
+    assert tank.saturation_pressure == pytest.approx(
+        CP.PropsSI("P", "T", SAMPLED_TEMPERATURE, "Q", 0, FLUID_NAME),
+        rel=ROUND_OFF_RELATIVE_TOLERANCE,
     )
-    assert tank.saturated_liquid_density == CP.PropsSI(
-        "D", "T", SAMPLED_TEMPERATURE, "Q", 0, FLUID_NAME
+    assert tank.saturated_liquid_density == pytest.approx(
+        CP.PropsSI("D", "T", SAMPLED_TEMPERATURE, "Q", 0, FLUID_NAME),
+        rel=ROUND_OFF_RELATIVE_TOLERANCE,
     )
-    assert tank.saturated_vapor_density == CP.PropsSI(
-        "D", "T", SAMPLED_TEMPERATURE, "Q", 1, FLUID_NAME
+    assert tank.saturated_vapor_density == pytest.approx(
+        CP.PropsSI("D", "T", SAMPLED_TEMPERATURE, "Q", 1, FLUID_NAME),
+        rel=ROUND_OFF_RELATIVE_TOLERANCE,
     )
 
 
@@ -481,11 +486,13 @@ def test_isothermal_pressure_follows_a_temperature_set_after_construction(
 
     tank.temperature = SAMPLED_TEMPERATURE
 
-    assert pressure_at_loaded_temperature == CP.PropsSI(
-        "P", "T", LOADED_TEMPERATURE, *state_input, FLUID_NAME
+    assert pressure_at_loaded_temperature == pytest.approx(
+        CP.PropsSI("P", "T", LOADED_TEMPERATURE, *state_input, FLUID_NAME),
+        rel=ROUND_OFF_RELATIVE_TOLERANCE,
     )
-    assert tank.get_pressure(fluid_mass) == CP.PropsSI(
-        "P", "T", SAMPLED_TEMPERATURE, *state_input, FLUID_NAME
+    assert tank.get_pressure(fluid_mass) == pytest.approx(
+        CP.PropsSI("P", "T", SAMPLED_TEMPERATURE, *state_input, FLUID_NAME),
+        rel=ROUND_OFF_RELATIVE_TOLERANCE,
     )
 
 
@@ -496,13 +503,15 @@ def test_initial_internal_energy_follows_a_temperature_set_after_construction():
 
     tank.temperature = SAMPLED_TEMPERATURE
 
-    assert energy_at_loaded_temperature == (
+    assert energy_at_loaded_temperature == pytest.approx(
         CP.PropsSI("U", "T", LOADED_TEMPERATURE, "D", loaded_density, FLUID_NAME)
-        * LOADED_FLUID_MASS
+        * LOADED_FLUID_MASS,
+        rel=ROUND_OFF_RELATIVE_TOLERANCE,
     )
-    assert tank.initial_internal_energy == (
+    assert tank.initial_internal_energy == pytest.approx(
         CP.PropsSI("U", "T", SAMPLED_TEMPERATURE, "D", loaded_density, FLUID_NAME)
-        * LOADED_FLUID_MASS
+        * LOADED_FLUID_MASS,
+        rel=ROUND_OFF_RELATIVE_TOLERANCE,
     )
 
 
