@@ -8,18 +8,78 @@ import pytest
 import rocketpy
 
 import machwave.adapters.rocketpy as rocketpy_adapters
+import machwave.models.grain as grain_models
 from tests.factories import (
     BatesSegmentFactory,
+    ConicalGrainSegmentFactory,
+    DGrainSegmentFactory,
+    MultiPortGrainSegmentFactory,
+    RodAndTubeGrainSegmentFactory,
     SolidMotorFactory,
     SolidMotorThrustChamberFactory,
     StarGrainSegmentFactory,
+    WagonWheelGrainSegmentFactory,
 )
 from tests.test_simulations import motor_builders
 from tests.test_simulations.conftest import run_simulation
 
 RAIL_LENGTH = 5.2
+LAUNCH_INCLINATION = 85.0
+LAUNCH_HEADING = 0.0
+ROCKET_RADIUS = 0.0508
+ROCKET_DRY_MASS = 15.0
+ROCKET_INERTIA = (6.0, 6.0, 0.035)
+ROCKET_DRAG_COEFFICIENT = 0.5
+MOTOR_POSITION = -0.6
 # past the burnout of every example motor
 FLIGHT_TIME_PAST_BURNOUT = 5.0
+# the adapter passes values through, so only round-off separates them
+ROUND_OFF_TOLERANCE = 1e-12
+
+SEGMENT_OUTER_DIAMETER = 0.085
+SEGMENT_LENGTH = 0.150
+# short, so the three-dimensional fast marching map stays cheap
+FAST_MARCHING_SEGMENT_LENGTH = 0.05
+
+any_grain = pytest.mark.parametrize(
+    "segments",
+    [
+        None,
+        [
+            StarGrainSegmentFactory.build(
+                outer_diameter=SEGMENT_OUTER_DIAMETER,
+                length=SEGMENT_LENGTH,
+                number_of_points=5,
+                point_length=0.03,
+                point_width=0.01,
+            )
+        ]
+        * 4,
+        [
+            BatesSegmentFactory.build(
+                outer_diameter=SEGMENT_OUTER_DIAMETER,
+                core_diameter=0.035,
+                length=SEGMENT_LENGTH,
+            ),
+            BatesSegmentFactory.build(
+                outer_diameter=SEGMENT_OUTER_DIAMETER,
+                core_diameter=0.045,
+                length=SEGMENT_LENGTH,
+            ),
+        ],
+    ],
+    ids=["identical_bates", "star", "mismatched_bates"],
+)
+fast_marching_grain = pytest.mark.parametrize(
+    "segment_factory",
+    [
+        WagonWheelGrainSegmentFactory,
+        ConicalGrainSegmentFactory,
+        DGrainSegmentFactory,
+        MultiPortGrainSegmentFactory,
+        RodAndTubeGrainSegmentFactory,
+    ],
+)
 
 
 def _fly(
@@ -29,20 +89,20 @@ def _fly(
     max_time: float,
 ) -> rocketpy.Flight:
     rocket = rocketpy.Rocket(
-        radius=0.0508,
-        mass=15.0,
-        inertia=(6.0, 6.0, 0.035),
-        power_off_drag=0.5,
-        power_on_drag=0.5,
+        radius=ROCKET_RADIUS,
+        mass=ROCKET_DRY_MASS,
+        inertia=ROCKET_INERTIA,
+        power_off_drag=ROCKET_DRAG_COEFFICIENT,
+        power_on_drag=ROCKET_DRAG_COEFFICIENT,
         center_of_mass_without_motor=0.0,
     )
-    rocket.add_motor(adapter, position=-0.6)
+    rocket.add_motor(adapter, position=MOTOR_POSITION)
     return rocketpy.Flight(
         rocket=rocket,
         environment=rocketpy.Environment(),
         rail_length=RAIL_LENGTH,
-        inclination=85,
-        heading=0,
+        inclination=LAUNCH_INCLINATION,
+        heading=LAUNCH_HEADING,
         max_time=max_time,
         equations_of_motion=equations_of_motion,
     )
@@ -61,11 +121,39 @@ def _build_stub_simulation_result(
     )
 
 
+def _assert_propellant_center_of_mass_and_inertia_come_from_the_result(
+    segments: list[grain_models.GrainSegment] | None,
+) -> None:
+    motor, params = motor_builders.build_rocketpy_example_motor(segments=segments)
+    result = run_simulation(motor, params)
+    adapter = rocketpy_adapters.RocketPyMotorAdapter(
+        motor=motor, simulation_result=result
+    )
+    mid_burn = len(result.time) // 2
+    time = result.time[mid_burn]
+
+    assert adapter.center_of_propellant_mass(time) == pytest.approx(
+        result.propellant_cog[mid_burn, 0],
+        rel=ROUND_OFF_TOLERANCE,
+    )
+    # RocketPy's e_3 is the motor axis, machwave's x
+    assert adapter.propellant_I_33(time) == pytest.approx(
+        result.propellant_moi[mid_burn, 0, 0],
+        rel=ROUND_OFF_TOLERANCE,
+    )
+    assert adapter.propellant_I_11(time) == pytest.approx(
+        result.propellant_moi[mid_burn, 1, 1],
+        rel=ROUND_OFF_TOLERANCE,
+    )
+
+
 def test_missing_dry_mass_properties_raises_value_error() -> None:
     thrust_chamber = SolidMotorThrustChamberFactory.build(dry_mass_properties=None)
     motor = SolidMotorFactory.build(thrust_chamber=thrust_chamber)
 
-    with pytest.raises(ValueError, match="requires dry mass properties"):
+    with pytest.raises(
+        ValueError, match="requires the thrust chamber's dry mass properties"
+    ):
         rocketpy_adapters.RocketPyMotorAdapter(
             motor=motor, simulation_result=_build_stub_simulation_result(np.eye(3))
         )
@@ -83,11 +171,13 @@ def test_dry_mass_properties_are_forwarded() -> None:
         motor=motor, simulation_result=_build_stub_simulation_result(np.eye(3))
     )
 
-    assert adapter.dry_mass == pytest.approx(1.5)
-    assert adapter.center_of_dry_mass_position == pytest.approx(0.2)
-    assert adapter.dry_I_11 == pytest.approx(0.12)
-    assert adapter.dry_I_22 == pytest.approx(0.12)
-    assert adapter.dry_I_33 == pytest.approx(0.03)
+    assert adapter.dry_mass == pytest.approx(1.5, rel=ROUND_OFF_TOLERANCE)
+    assert adapter.center_of_dry_mass_position == pytest.approx(
+        0.2, rel=ROUND_OFF_TOLERANCE
+    )
+    assert adapter.dry_I_11 == pytest.approx(0.12, rel=ROUND_OFF_TOLERANCE)
+    assert adapter.dry_I_22 == pytest.approx(0.12, rel=ROUND_OFF_TOLERANCE)
+    assert adapter.dry_I_33 == pytest.approx(0.03, rel=ROUND_OFF_TOLERANCE)
 
 
 def test_propellant_inertia_maps_machwave_axes_onto_rocketpy_axes() -> None:
@@ -105,12 +195,12 @@ def test_propellant_inertia_maps_machwave_axes_onto_rocketpy_axes() -> None:
         simulation_result=_build_stub_simulation_result(tensor),
     )
 
-    assert adapter.propellant_I_11(0.0) == pytest.approx(2.0)
-    assert adapter.propellant_I_22(0.0) == pytest.approx(3.0)
-    assert adapter.propellant_I_33(0.0) == pytest.approx(1.0)
-    assert adapter.propellant_I_12(0.0) == pytest.approx(6.0)
-    assert adapter.propellant_I_13(0.0) == pytest.approx(4.0)
-    assert adapter.propellant_I_23(0.0) == pytest.approx(5.0)
+    assert adapter.propellant_I_11(0.0) == pytest.approx(2.0, rel=ROUND_OFF_TOLERANCE)
+    assert adapter.propellant_I_22(0.0) == pytest.approx(3.0, rel=ROUND_OFF_TOLERANCE)
+    assert adapter.propellant_I_33(0.0) == pytest.approx(1.0, rel=ROUND_OFF_TOLERANCE)
+    assert adapter.propellant_I_12(0.0) == pytest.approx(6.0, rel=ROUND_OFF_TOLERANCE)
+    assert adapter.propellant_I_13(0.0) == pytest.approx(4.0, rel=ROUND_OFF_TOLERANCE)
+    assert adapter.propellant_I_23(0.0) == pytest.approx(5.0, rel=ROUND_OFF_TOLERANCE)
 
 
 @pytest.mark.parametrize("dry_center_of_gravity", [0.35, 0.0])
@@ -128,18 +218,26 @@ def test_mass_properties_at_ignition_come_from_the_motor_and_result(
     propellant_mass = result.initial_propellant_mass
     propellant_center_of_gravity = result.propellant_cog[0, 0]
 
-    assert adapter.center_of_dry_mass_position == pytest.approx(dry_center_of_gravity)
-    assert adapter.propellant_initial_mass == pytest.approx(propellant_mass)
-    assert adapter.total_mass(0.0) == pytest.approx(dry_mass + propellant_mass)
+    assert adapter.center_of_dry_mass_position == pytest.approx(
+        dry_center_of_gravity, rel=ROUND_OFF_TOLERANCE
+    )
+    assert adapter.propellant_initial_mass == pytest.approx(
+        propellant_mass, rel=ROUND_OFF_TOLERANCE
+    )
+    assert adapter.total_mass(0.0) == pytest.approx(
+        dry_mass + propellant_mass, rel=ROUND_OFF_TOLERANCE
+    )
     assert adapter.center_of_propellant_mass(0.0) == pytest.approx(
-        propellant_center_of_gravity
+        propellant_center_of_gravity,
+        rel=ROUND_OFF_TOLERANCE,
     )
     assert adapter.center_of_mass(0.0) == pytest.approx(
         (
             dry_mass * dry_center_of_gravity
             + propellant_mass * propellant_center_of_gravity
         )
-        / (dry_mass + propellant_mass)
+        / (dry_mass + propellant_mass),
+        rel=ROUND_OFF_TOLERANCE,
     )
 
 
@@ -155,53 +253,19 @@ def test_thrust_is_unchanged_at_the_simulated_external_pressure() -> None:
     assert adapter.pressure_thrust(sea_level_pressure) == 0.0
 
 
-any_grain = pytest.mark.parametrize(
-    "segments",
-    [
-        None,
-        [
-            StarGrainSegmentFactory.build(
-                outer_diameter=0.085,
-                length=0.150,
-                number_of_points=5,
-                point_length=0.03,
-                point_width=0.01,
-            )
-        ]
-        * 4,
-        [
-            BatesSegmentFactory.build(
-                outer_diameter=0.085, core_diameter=0.035, length=0.150
-            ),
-            BatesSegmentFactory.build(
-                outer_diameter=0.085, core_diameter=0.045, length=0.150
-            ),
-        ],
-    ],
-    ids=["identical_bates", "star", "mismatched_bates"],
-)
-
-
 @any_grain
 def test_propellant_center_of_mass_and_inertia_come_from_the_result(segments) -> None:
-    motor, params = motor_builders.build_rocketpy_example_motor(segments=segments)
-    result = run_simulation(motor, params)
-    adapter = rocketpy_adapters.RocketPyMotorAdapter(
-        motor=motor, simulation_result=result
-    )
-    mid_burn = len(result.time) // 2
-    time = result.time[mid_burn]
+    _assert_propellant_center_of_mass_and_inertia_come_from_the_result(segments)
 
-    assert adapter.center_of_propellant_mass(time) == pytest.approx(
-        result.propellant_cog[mid_burn, 0]
+
+@fast_marching_grain
+def test_fast_marching_grain_propellant_mass_properties_come_from_the_result(
+    segment_factory,
+) -> None:
+    segment = segment_factory.build(
+        outer_diameter=SEGMENT_OUTER_DIAMETER, length=FAST_MARCHING_SEGMENT_LENGTH
     )
-    # RocketPy's e_3 is the motor axis, machwave's x
-    assert adapter.propellant_I_33(time) == pytest.approx(
-        result.propellant_moi[mid_burn, 0, 0]
-    )
-    assert adapter.propellant_I_11(time) == pytest.approx(
-        result.propellant_moi[mid_burn, 1, 1]
-    )
+    _assert_propellant_center_of_mass_and_inertia_come_from_the_result([segment])
 
 
 @any_grain

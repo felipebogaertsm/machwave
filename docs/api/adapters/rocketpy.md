@@ -130,9 +130,10 @@ and its simulation result. The adapter currently provides:
 ## Current Scope And Limitations
 
 - `RocketPyMotorAdapter` subclasses RocketPy's `Motor` and accepts a solid motor of any grain geometry.
-- RocketPy models no grain, so `rocket.draw()` shows only the nozzle and RocketPy's grain outputs, such as the burn area, are not available.
+- RocketPy models no grain, so `rocket.draw()` shows only the nozzle.
+- RocketPy's grain outputs, such as the burn area, are not available.
 - RocketPy must be installed, otherwise adapter import or initialization raises `ImportError`.
-- The thrust chamber must define `dry_mass_properties`; the adapter raises `ValueError` otherwise.
+- The thrust chamber must define `dry_mass_properties`. The adapter raises `ValueError` otherwise.
 - The coordinate system orientation is `nozzle_to_combustion_chamber`, and `nozzle_position` is zero, so RocketPy measures from the nozzle exit. Machwave's motor frame shares that origin, so the propellant and dry mass positions pass through unchanged.
 
 ## API Reference
