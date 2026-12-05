@@ -28,7 +28,9 @@ def _get_critical_temperature(fluid_name: str) -> float:
 @dataclasses.dataclass(frozen=True, slots=True)
 class EquilibriumState:
     """
-    A single fluid in equilibrium at one density and internal energy.
+    A single fluid in equilibrium.
+
+    Either at one density and internal energy, or saturated at one temperature.
 
     Attributes:
         temperature: Fluid temperature [K].

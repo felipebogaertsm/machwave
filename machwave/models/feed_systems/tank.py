@@ -167,7 +167,7 @@ class Tank:
 
     @property
     def _temperature_key(self) -> float:
-        """Tank temperature as a memo key. A Monte Carlo parameter is unhashable."""
+        """Tank temperature as a memo key. A float subclass may be unhashable."""
         return float(self.temperature)
 
     def _get_saturation_state(self) -> "coolprop_service.EquilibriumState":
@@ -384,11 +384,12 @@ class Tank:
         if self.is_delivering_liquid(fluid_mass, volume=volume):
             return self.saturation_pressure
 
-        memo_key = (fluid_mass, volume, self._temperature_key)
+        temperature = self._temperature_key
+        memo_key = (fluid_mass, volume, temperature)
         if memo_key not in self._pressure_by_mass_volume_temperature:
             self._pressure_by_mass_volume_temperature[memo_key] = (
                 self._coolprop.get_pressure_at_temperature_density(
-                    self.temperature, fluid_mass / volume
+                    temperature, fluid_mass / volume
                 )
             )
         return self._pressure_by_mass_volume_temperature[memo_key]

@@ -8,6 +8,9 @@ from tests.factories import TankFactory
 
 LOADED_TEMPERATURE = 293.15  # [K]
 SAMPLED_TEMPERATURE = 298.56  # [K]
+TANK_VOLUME = 0.01  # [m^3]
+LOADED_FLUID_MASS = 5.0  # [kg]
+VAPOR_FLUID_MASS = 0.5  # [kg]
 
 # A few (fluid, temperature) pairs for running tests.
 # Adjust temperatures to ensure we stay within valid ranges for each fluid in CoolProp.
@@ -435,7 +438,12 @@ def test_init_accepts_temperature_inside_two_phase_range(fluid_name):
 
 
 def test_saturation_properties_follow_a_temperature_set_after_construction():
-    tank = TankFactory.build(temperature=LOADED_TEMPERATURE, isothermal=True)
+    tank = TankFactory.build(
+        volume=TANK_VOLUME,
+        temperature=LOADED_TEMPERATURE,
+        initial_fluid_mass=LOADED_FLUID_MASS,
+        isothermal=True,
+    )
 
     tank.temperature = SAMPLED_TEMPERATURE
 
@@ -454,13 +462,20 @@ def test_saturation_properties_follow_a_temperature_set_after_construction():
     "fluid_mass, expected_pressure",
     [
         pytest.param(
-            5.0,
+            LOADED_FLUID_MASS,
             CP.PropsSI("P", "T", SAMPLED_TEMPERATURE, "Q", 0, "N2O"),
             id="two-phase",
         ),
         pytest.param(
-            0.5,
-            CP.PropsSI("P", "T", SAMPLED_TEMPERATURE, "D", 0.5 / 0.01, "N2O"),
+            VAPOR_FLUID_MASS,
+            CP.PropsSI(
+                "P",
+                "T",
+                SAMPLED_TEMPERATURE,
+                "D",
+                VAPOR_FLUID_MASS / TANK_VOLUME,
+                "N2O",
+            ),
             id="vapor",
         ),
     ],
@@ -468,7 +483,12 @@ def test_saturation_properties_follow_a_temperature_set_after_construction():
 def test_isothermal_pressure_follows_a_temperature_set_after_construction(
     fluid_mass, expected_pressure
 ):
-    tank = TankFactory.build(temperature=LOADED_TEMPERATURE, isothermal=True)
+    tank = TankFactory.build(
+        volume=TANK_VOLUME,
+        temperature=LOADED_TEMPERATURE,
+        initial_fluid_mass=LOADED_FLUID_MASS,
+        isothermal=True,
+    )
     tank.get_pressure(fluid_mass)
 
     tank.temperature = SAMPLED_TEMPERATURE
@@ -477,13 +497,21 @@ def test_isothermal_pressure_follows_a_temperature_set_after_construction(
 
 
 def test_initial_internal_energy_follows_a_temperature_set_after_construction():
-    tank = TankFactory.build(temperature=LOADED_TEMPERATURE, isothermal=False)
+    tank = TankFactory.build(
+        volume=TANK_VOLUME,
+        temperature=LOADED_TEMPERATURE,
+        initial_fluid_mass=LOADED_FLUID_MASS,
+        isothermal=False,
+    )
     tank.initial_internal_energy
 
     tank.temperature = SAMPLED_TEMPERATURE
 
     assert tank.initial_internal_energy == pytest.approx(
-        CP.PropsSI("U", "T", SAMPLED_TEMPERATURE, "D", 5.0 / 0.01, "N2O") * 5.0
+        CP.PropsSI(
+            "U", "T", SAMPLED_TEMPERATURE, "D", LOADED_FLUID_MASS / TANK_VOLUME, "N2O"
+        )
+        * LOADED_FLUID_MASS
     )
 
 
