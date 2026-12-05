@@ -97,7 +97,9 @@ class TestInputValidation:
     def test_invalid_qsi_raises_error(self):
         """Test that qsi outside valid range raises ValueError."""
         base_data = SolidPropellantPropertiesFactory.build().__dict__
-        base_data["qsi_chamber"] = 11.0  # Above maximum
+        base_data["qsi_chamber"] = (
+            propellant_properties.VALIDATION_BOUNDS["qsi_chamber"][1] + 1.0
+        )
 
         with pytest.raises(ValueError, match="outside valid range"):
             propellant_properties.ThermochemicalProperties(**base_data)
