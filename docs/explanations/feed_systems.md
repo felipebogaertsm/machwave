@@ -153,7 +153,17 @@ The orifice is choked when the maximum lies above the chamber pressure, and then
 ## Coupling with the Chamber
 
 Each timestep, the line head state of every line is read once.
-At each chamber pressure the Runge–Kutta solver tries, the flow of every line is the flow at which its injector element, fed the head pressure less the line loss at that same flow, passes that flow.
+At each chamber pressure the Runge–Kutta solver tries, the flow of every line satisfies:
+
+$$
+\dot m = \dot m_\text{element}\left(P_\text{head} - \Delta P_\text{line}(\dot m),\, P_c\right)
+$$
+
+where:
+
+- $\dot m$ is the line mass flow [kg/s]
+- $\dot m_\text{element}$ is the flow the injector element passes from a given inlet pressure into the chamber [kg/s]
+- $P_c$ is the chamber pressure [Pa]
 
 The model has these consequences:
 
@@ -204,7 +214,8 @@ The thermochemistry of a three-propellant mixture is a separate problem: the equ
 
 ## Implementation
 
-A line is a [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine], with its role given by [`ComponentRole`][machwave.models.propellants.components.ComponentRole], its tank by [`Tank`][machwave.models.feed_systems.tank.Tank] and its line loss by a [`LineResistance`][machwave.models.feed_systems.lines.LineResistance]: [`FixedPressureDrop`][machwave.models.feed_systems.lines.FixedPressureDrop] or [`QuadraticLoss`][machwave.models.feed_systems.lines.QuadraticLoss].
+A line is a [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine], with its role given by [`ComponentRole`][machwave.models.propellants.components.ComponentRole], its tank by [`Tank`][machwave.models.feed_systems.tank.Tank] and its line loss by a [`LineResistance`][machwave.models.feed_systems.lines.LineResistance].
+The two loss models are [`FixedPressureDrop`][machwave.models.feed_systems.lines.FixedPressureDrop] and [`QuadraticLoss`][machwave.models.feed_systems.lines.QuadraticLoss].
 The state each line contributes per timestep is a [`LineState`][machwave.models.feed_systems.lines.LineState], and the state at the injector face is a [`FluidState`][machwave.common.fluid_state.FluidState].
 
 Every cycle derives from [`FeedSystem`][machwave.models.feed_systems.base.FeedSystem].
