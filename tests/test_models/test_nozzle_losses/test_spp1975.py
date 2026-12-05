@@ -30,12 +30,15 @@ def test_kinetics_loss_fraction(
 
 
 @pytest.mark.parametrize(
-    "chamber_pressure_psi, throat_diam_in, expansion_ratio, time_s, c1, c2, expected_loss_fraction",
+    "chamber_pressure_psi, throat_diam_in, expansion_ratio, burn_time_s, c1, c2, expected_loss_fraction",
     [
         # Ordinary nozzle, t = 0, maximal transient term
         (1000.0, 1.0, 9.0, 0.0, 0.00365, 0.000937, 0.0275051564250),
         # Ordinary nozzle, t = 2 s, exponential decay kicks in
         (1000.0, 1.0, 9.0, 2.0, 0.00365, 0.000937, 0.0206205742153),
+        # Ordinary nozzle, 3 s and 10 s burns, hand evaluation of SPP eq. 5.1-4
+        (1000.0, 1.0, 9.0, 3.0, 0.00365, 0.000937, 0.0182188592707),
+        (1000.0, 1.0, 9.0, 10.0, 0.00365, 0.000937, 0.0109107982396),
         # Ordinary nozzle, expansion ratio = 15 increases wall area
         (1000.0, 1.0, 15.0, 0.0, 0.00365, 0.000937, 0.0301456514418),
         # Steel nozzle, higher pressure, smaller throat, C2 = 0
@@ -48,7 +51,7 @@ def test_boundary_layer_loss_fraction(
     chamber_pressure_psi,
     throat_diam_in,
     expansion_ratio,
-    time_s,
+    burn_time_s,
     c1,
     c2,
     expected_loss_fraction,
@@ -57,7 +60,7 @@ def test_boundary_layer_loss_fraction(
         chamber_pressure=conversions.convert_psi_to_pa(chamber_pressure_psi),
         throat_diameter=conversions.convert_inch_to_meter(throat_diam_in),
         expansion_ratio=expansion_ratio,
-        time=time_s,
+        burn_time=burn_time_s,
         c_1=c1,
         c_2=c2,
     )

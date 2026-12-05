@@ -39,17 +39,32 @@ def test_kinetics_loss_resolves_timestep_conditions(timestep_conditions):
 
 
 def test_boundary_layer_loss_resolves_timestep_conditions(timestep_conditions):
-    component = spp1975.BoundaryLayerLoss(c_1=0.00365, c_2=0.000937)
+    component = spp1975.BoundaryLayerLoss(c_1=0.00365, c_2=0.000937, burn_time=3.0)
     assert component.get_loss_fraction(
         timestep_conditions
     ) == spp1975.BoundaryLayerLoss.compute_loss_fraction(
         chamber_pressure=timestep_conditions.chamber_pressure,
         throat_diameter=timestep_conditions.nozzle.throat_diameter,
         expansion_ratio=timestep_conditions.nozzle.expansion_ratio,
-        time=timestep_conditions.time,
+        burn_time=3.0,
         c_1=0.00365,
         c_2=0.000937,
     )
+
+
+def test_boundary_layer_loss_does_not_depend_on_step_time(timestep_conditions):
+    component = spp1975.BoundaryLayerLoss(c_1=0.00365, c_2=0.000937, burn_time=3.0)
+    early_conditions = dataclasses.replace(timestep_conditions, time=0.1)
+    late_conditions = dataclasses.replace(timestep_conditions, time=2.9)
+
+    assert component.get_loss_fraction(early_conditions) == (
+        component.get_loss_fraction(late_conditions)
+    )
+
+
+def test_boundary_layer_loss_requires_burn_time_with_transient_coefficient():
+    with pytest.raises(ValueError, match="burn_time"):
+        spp1975.BoundaryLayerLoss(c_1=0.00365, c_2=0.000937)
 
 
 def test_boundary_layer_loss_defaults_to_thick_walled_steel_coefficients():
