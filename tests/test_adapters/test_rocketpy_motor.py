@@ -23,7 +23,7 @@ from tests.test_simulations import motor_builders
 from tests.test_simulations.conftest import run_simulation
 
 RAIL_LENGTH = 5.2
-# past the burnout of the example motors, at about 3.2 s
+# past the burnout of the example motor and engine, both before 3.3 s
 FLIGHT_TIME_PAST_BURNOUT = 5.0
 # past the apogee of the example motor, at about 22 s
 FLIGHT_TIME_PAST_APOGEE = 60.0
@@ -45,6 +45,16 @@ def simulated_biliquid_engine() -> tuple[
 ]:
     engine, params = motor_builders.build_1kn_biliquid_engine()
     return engine, run_simulation(engine, params)
+
+
+@pytest.fixture(scope="module")
+def biliquid_adapter(
+    simulated_biliquid_engine,
+) -> rocketpy_adapters.RocketPyMotorAdapter:
+    engine, result = simulated_biliquid_engine
+    return rocketpy_adapters.RocketPyMotorAdapter(
+        motor=engine, simulation_result=result
+    )
 
 
 @pytest.fixture(scope="module")
@@ -174,7 +184,7 @@ def test_mass_properties_at_ignition_come_from_the_motor_and_result(
     )
 
 
-@pytest.mark.parametrize(
+any_grain = pytest.mark.parametrize(
     "segments",
     [
         None,
@@ -199,6 +209,31 @@ def test_mass_properties_at_ignition_come_from_the_motor_and_result(
     ],
     ids=["identical_bates", "star", "mismatched_bates"],
 )
+
+
+@any_grain
+def test_propellant_center_of_mass_and_inertia_come_from_the_result(segments) -> None:
+    motor, params = motor_builders.build_rocketpy_example_motor(segments=segments)
+    result = run_simulation(motor, params)
+    adapter = rocketpy_adapters.RocketPyMotorAdapter(
+        motor=motor, simulation_result=result
+    )
+    mid_burn = len(result.time) // 2
+    time = result.time[mid_burn]
+
+    assert adapter.center_of_propellant_mass(time) == pytest.approx(
+        result.propellant_cog[mid_burn, 0]
+    )
+    # RocketPy's e_3 is the motor axis, machwave's x
+    assert adapter.propellant_I_33(time) == pytest.approx(
+        result.propellant_moi[mid_burn, 0, 0]
+    )
+    assert adapter.propellant_I_11(time) == pytest.approx(
+        result.propellant_moi[mid_burn, 1, 1]
+    )
+
+
+@any_grain
 @pytest.mark.parametrize("equations_of_motion", ["standard", "solid_propulsion"])
 def test_solid_motor_of_any_grain_flies_past_burnout(
     segments, equations_of_motion
@@ -276,18 +311,15 @@ def test_a_tank_without_placement_raises(simulated_biliquid_engine) -> None:
         )
 
 
-def test_biliquid_engine_center_of_mass_at_ignition_includes_the_tanks(
-    simulated_biliquid_engine,
+def test_biliquid_engine_center_of_mass_at_ignition_weighs_dry_and_propellant_mass(
+    simulated_biliquid_engine, biliquid_adapter
 ) -> None:
     engine, result = simulated_biliquid_engine
-    adapter = rocketpy_adapters.RocketPyMotorAdapter(
-        motor=engine, simulation_result=result
-    )
     dry_mass_properties = engine.thrust_chamber.dry_mass_properties
     dry_mass = dry_mass_properties.dry_mass
     propellant_mass = result.initial_propellant_mass
 
-    assert adapter.center_of_mass(0.0) == pytest.approx(
+    assert biliquid_adapter.center_of_mass(0.0) == pytest.approx(
         (
             dry_mass * dry_mass_properties.center_of_gravity_coordinate[0]
             + propellant_mass * result.propellant_cog[0, 0]
@@ -296,37 +328,33 @@ def test_biliquid_engine_center_of_mass_at_ignition_includes_the_tanks(
     )
 
 
-def test_biliquid_engine_flies_past_burnout(simulated_biliquid_engine) -> None:
-    engine, result = simulated_biliquid_engine
-    adapter = rocketpy_adapters.RocketPyMotorAdapter(
-        motor=engine, simulation_result=result
-    )
-
+def test_biliquid_engine_flies_past_burnout(biliquid_adapter) -> None:
     flight = _fly(
-        adapter, equations_of_motion="standard", max_time=FLIGHT_TIME_PAST_BURNOUT
+        biliquid_adapter,
+        equations_of_motion="standard",
+        max_time=FLIGHT_TIME_PAST_BURNOUT,
     )
 
-    assert adapter.burn_out_time < FLIGHT_TIME_PAST_BURNOUT
+    assert biliquid_adapter.burn_out_time < FLIGHT_TIME_PAST_BURNOUT
     assert flight.t_final == pytest.approx(FLIGHT_TIME_PAST_BURNOUT)
     assert flight.z(flight.t_final) > RAIL_LENGTH
 
 
 def test_biliquid_engine_propellant_mass_ends_at_the_residual(
-    simulated_biliquid_engine,
+    simulated_biliquid_engine, biliquid_adapter
 ) -> None:
     engine, result = simulated_biliquid_engine
-    adapter = rocketpy_adapters.RocketPyMotorAdapter(
-        motor=engine, simulation_result=result
-    )
     residual_propellant_mass = result.propellant_mass[-1]
     dry_mass = engine.thrust_chamber.dry_mass_properties.dry_mass
-    burn_out_time = adapter.burn_out_time
+    burn_out_time = biliquid_adapter.burn_out_time
 
     assert residual_propellant_mass > 0.0
-    assert adapter.propellant_mass(burn_out_time) == pytest.approx(
+    assert biliquid_adapter.propellant_mass(burn_out_time) == pytest.approx(
         residual_propellant_mass
     )
-    assert adapter.total_mass(burn_out_time + 1.0) == pytest.approx(
+    assert biliquid_adapter.total_mass(burn_out_time + 1.0) == pytest.approx(
         dry_mass + residual_propellant_mass
     )
-    assert adapter.total_mass_flow_rate(burn_out_time + 1.0) == pytest.approx(0.0)
+    assert biliquid_adapter.total_mass_flow_rate(burn_out_time + 1.0) == pytest.approx(
+        0.0
+    )
