@@ -14,6 +14,7 @@ import warnings
 import pytest
 from rocketcea.cea_obj import CEA_Obj
 
+import machwave.core.conversions as conversions
 import machwave.services.cea as cea_service
 
 
@@ -359,28 +360,37 @@ class FakeSpecificImpulseCEA:
         return self.shifting_specific_impulse
 
 
+def _service_with_fake_cea(
+    frozen_specific_impulse: float, shifting_specific_impulse: float
+) -> tuple[cea_service.RocketCEAService, FakeSpecificImpulseCEA]:
+    fake_cea = FakeSpecificImpulseCEA(
+        frozen_specific_impulse, shifting_specific_impulse
+    )
+    return cea_service.RocketCEAService(fake_cea), fake_cea  # type: ignore[arg-type]
+
+
 class TestFrozenSpecificImpulse:
     def test_solid_requests_frozen_composition_expansion(self):
-        fake_cea = FakeSpecificImpulseCEA(240.0, 250.0)
-        service = cea_service.RocketCEAService(fake_cea)  # type: ignore[arg-type]
+        service, fake_cea = _service_with_fake_cea(240.0, 250.0)
 
         service.get_specific_impulse(5e6, 8.0)
 
-        assert {request.get("frozen") for request in fake_cea.requests} == {0, 1}
+        chamber_pressure_psi = conversions.convert_pa_to_psi(5e6)
+        assert {
+            "Pc": chamber_pressure_psi,
+            "eps": 8.0,
+            "frozen": 1,
+        } in fake_cea.requests
 
     def test_positive_frozen_value_is_returned_without_warning(self):
-        service = cea_service.RocketCEAService(
-            FakeSpecificImpulseCEA(240.0, 250.0)  # type: ignore[arg-type]
-        )
+        service, _ = _service_with_fake_cea(240.0, 250.0)
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             assert service.get_specific_impulse(5e6, 8.0) == (240.0, 250.0)
 
     def test_missing_frozen_value_falls_back_to_shifting_and_warns(self):
-        service = cea_service.RocketCEAService(
-            FakeSpecificImpulseCEA(0.0, 164.9)  # type: ignore[arg-type]
-        )
+        service, _ = _service_with_fake_cea(0.0, 164.9)
 
         with pytest.warns(UserWarning, match="no frozen specific impulse"):
             assert service.get_specific_impulse(5e6, 8.0) == (164.9, 164.9)

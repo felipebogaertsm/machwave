@@ -351,9 +351,8 @@ class RocketCEAService:
 
         if isp_frozen <= 0.0:
             warnings.warn(
-                "CEA returned no frozen specific impulse, which happens with "
-                "condensed products in the chamber. The shifting value is used "
-                "instead, so the kinetics loss is zero.",
+                "CEA returned no frozen specific impulse. The shifting value is "
+                "used instead, so the kinetics loss is zero.",
                 stacklevel=2,
             )
             isp_frozen = isp_shifting
