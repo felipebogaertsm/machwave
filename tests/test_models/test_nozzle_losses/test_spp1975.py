@@ -100,8 +100,8 @@ def test_two_phase_flow_loss_fraction_low_condensed_phase_large_throat_fine_part
     )
 
     two_phase_loss = spp1975.TwoPhaseFlowLoss.compute_loss_fraction(
-        chamber_pressure,
-        condensed_phase_content,
+        chamber_pressure=chamber_pressure,
+        mass_fraction_of_condensed_phase=condensed_phase_content,
         expansion_ratio=10.0,
         throat_diameter=throat_diameter,
         free_chamber_volume=free_chamber_volume,
