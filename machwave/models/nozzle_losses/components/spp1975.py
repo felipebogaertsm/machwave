@@ -86,7 +86,7 @@ class BoundaryLayerLoss(components_base.LossComponent):
     on the nozzle walls.
 
     The exponential transient is evaluated at the motor burn time and is important in
-    motors with short burn durations (under 4 s).
+    motors with short burn times (under 4 s).
 
     Typical values for `c_1` and `c_2` are:
     - Ordinary nozzle: `c_1 = 0.003650`, `c_2 = 0.000937`.
