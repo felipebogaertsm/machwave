@@ -137,7 +137,6 @@ feed_system = StackedTankPressureFedFeedSystem.from_oxidizer_and_fuel(
 
 Simulate and adapt the engine like a solid motor, with `RocketPyMotorAdapter(motor=engine, simulation_result=result)`.
 See `examples/1kn_biliquid_engine.py` for the engine definition.
-That example sets no `dry_mass_properties` on its thrust chamber, which the adapter also needs.
 
 ## Data Passed To RocketPy
 
