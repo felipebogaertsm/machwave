@@ -158,7 +158,7 @@ and its simulation result. The adapter currently provides:
 
 - `RocketPyMotorAdapter` subclasses RocketPy's `Motor` and accepts a solid motor of any grain geometry, or a biliquid engine.
 - RocketPy models no grain and no tank, so `rocket.draw()` shows only the nozzle and RocketPy's grain outputs, such as the burn area, are not available.
-- RocketPy's `solid_propulsion` equations of motion set the propellant mass to zero at burnout, so they drop the propellant a biliquid engine leaves in its tanks.
+- RocketPy's `solid_propulsion` equations of motion set the propellant mass to zero at burnout, so they drop any propellant left at burnout, such as the residual in the tanks of a biliquid engine.
   The default `standard` equations keep it.
 - RocketPy must be installed, otherwise adapter import or initialization raises `ImportError`.
 - The thrust chamber must define `dry_mass_properties`; the adapter raises `ValueError` otherwise.

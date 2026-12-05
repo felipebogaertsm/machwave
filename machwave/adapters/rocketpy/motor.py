@@ -29,7 +29,7 @@ MASS_FLOW_RATE_EXTRAPOLATION = "zero"
 
 ROCKETPY_TO_MACHWAVE_AXIS = (1, 2, 0)
 
-_SimulationResult: typing.TypeAlias = (
+AdaptedSimulationResult: typing.TypeAlias = (
     "solid_results.SolidSimulationResult | biliquid_results.BiliquidSimulationResult"
 )
 
@@ -46,7 +46,7 @@ class RocketPyMotorAdapter(rocketpy.Motor):
     def __init__(
         self,
         motor: motors_models.Motor,
-        simulation_result: _SimulationResult,
+        simulation_result: AdaptedSimulationResult,
     ) -> None:
         """
         Initialize the adapter.
