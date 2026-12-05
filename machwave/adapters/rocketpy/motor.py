@@ -121,7 +121,7 @@ class RocketPyMotorAdapter(rocketpy.Motor):
         Returns:
             Time derivative of the propellant mass [kg/s] as a function of time.
         """
-        return self.total_mass_flow_rate
+        return typing.cast("rocketpy.Function", self.total_mass_flow_rate)
 
     @property
     def center_of_propellant_mass(self) -> rocketpy.Function:
