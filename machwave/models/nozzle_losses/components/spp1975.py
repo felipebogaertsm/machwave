@@ -25,6 +25,7 @@ if typing.TYPE_CHECKING:
     import machwave.simulation.states as simulation_states
 
 KINETICS_LOSS_PRESSURE_THRESHOLD_PSI = 200
+TWO_PHASE_HIGH_CONTENT_THRESHOLD_MOL_PER_100_G = 0.09
 
 
 class KineticsLoss(components_base.LossComponent):
@@ -217,7 +218,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
             characteristic_length_inch,
         )
 
-        if condensed_phase_content >= 0.09:
+        if condensed_phase_content >= TWO_PHASE_HIGH_CONTENT_THRESHOLD_MOL_PER_100_G:
             c_4 = 0.5
             if throat_diameter_inch < 1.0:
                 c_3, c_5, c_6 = 9.0, 1.0, 1.0
@@ -230,7 +231,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
                     c_3, c_5, c_6 = 10.2, 0.8, 0.4
                 else:
                     c_3, c_5, c_6 = 7.58, 0.8, 0.33
-        else:  # condensed_phase_content < 0.09
+        else:
             c_4 = 1.0
             if throat_diameter_inch < 1.0:
                 c_3, c_5, c_6 = 30.0, 1.0, 1.0

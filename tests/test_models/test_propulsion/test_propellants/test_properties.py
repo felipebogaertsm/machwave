@@ -105,7 +105,9 @@ class TestInputValidation:
             propellant_properties.ThermochemicalProperties(**base_data)
 
     @pytest.mark.parametrize("field_name", ["qsi_chamber", "qsi_exhaust"])
-    def test_qsi_above_one_mole_per_100_grams_is_valid(self, field_name):
+    def test_condensed_phase_content_above_one_mole_per_100_grams_is_valid(
+        self, field_name
+    ):
         # CEA, 50/50 ammonium perchlorate and magnesium at 1000 psi
         magnesium_oxide_content = 1.2328  # [mol/100 g]
         props = SolidPropellantPropertiesFactory.build(
