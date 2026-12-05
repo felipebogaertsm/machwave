@@ -118,7 +118,7 @@ class RocketPyMotorAdapter(rocketpy.Motor):
         return self.simulation_result.initial_propellant_mass
 
     @functools.cached_property
-    def propellant_mass(self) -> rocketpy.Function:
+    def propellant_mass(self) -> rocketpy.Function:  # pyright: ignore[reportIncompatibleMethodOverride]
         """
         Return the simulated propellant mass over time.
 
@@ -138,7 +138,7 @@ class RocketPyMotorAdapter(rocketpy.Motor):
         )
 
     @functools.cached_property
-    def total_mass_flow_rate(self) -> rocketpy.Function:
+    def total_mass_flow_rate(self) -> rocketpy.Function:  # pyright: ignore[reportIncompatibleMethodOverride]
         """
         Return the propellant mass flow rate over time.
 
