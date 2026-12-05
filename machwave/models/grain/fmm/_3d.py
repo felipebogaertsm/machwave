@@ -43,10 +43,18 @@ def _compute_iso_surface_area(
 ) -> float:
     """Marching-cubes area [m^2] of one regression iso-level, 0 if empty."""
     measure = extras.require("skimage.measure", extras.FMM)
+    # repeated end slices carry the surface past the slice centres at an inhibited end
+    end_slice_padding = ((1, 1), (0, 0), (0, 0))
+    padded_distance_field = np.pad(distance_field, end_slice_padding, mode="edge")
+    padded_inhibited_mask = np.pad(inhibited_mask, end_slice_padding, mode="edge")
     try:
-        vertices, faces, _, _ = measure.marching_cubes(distance_field, level=level)
+        vertices, faces, _, _ = measure.marching_cubes(
+            padded_distance_field, level=level
+        )
     except (ValueError, RuntimeError):
         return 0.0
+    # up to the end face, half a slice past the end slice centre
+    vertices[:, 0] = np.clip(vertices[:, 0], 0.5, distance_field.shape[0] + 0.5)
     centroids = vertices[faces].mean(axis=1)
     axis_index = (distance_field.shape[1] - 1) / 2
     outside_casing = (
@@ -54,7 +62,7 @@ def _compute_iso_surface_area(
         > axis_index
     )
     centroid_cells = np.rint(centroids).astype(np.intp)
-    on_inhibited_cell = inhibited_mask[
+    on_inhibited_cell = padded_inhibited_mask[
         centroid_cells[:, 0], centroid_cells[:, 1], centroid_cells[:, 2]
     ]
     burning = ~(outside_casing | on_inhibited_cell)
