@@ -81,7 +81,7 @@ class TestLineState:
 
 class TestQuadraticLoss:
     def test_drops_the_loss_coefficient_times_the_dynamic_pressure(self):
-        """0.8 kg/s at 800 kg/m^3 through 1 cm^2 is a 40 kPa dynamic pressure."""
+        """K times the dynamic pressure, 40 kPa for 0.8 kg/s of 800 kg/m^3 in 1 cm^2."""
         assert RESISTANCE.get_pressure_drop(0.8, 800.0) == pytest.approx(1.6e5)
 
     @pytest.mark.parametrize("flow_ratio", [0.5, 2.0, 3.0])

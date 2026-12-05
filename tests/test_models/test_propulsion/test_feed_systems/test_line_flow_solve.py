@@ -42,7 +42,7 @@ def get_solve_tolerance(element, head_state, chamber_pressure=CHAMBER_PRESSURE):
 
 
 class TestIncompressibleSeriesResistances:
-    """The orifice and the line act as two quadratic resistances in series."""
+    """Two quadratic resistances in series add (Idelchik 1996, Chapter 1)."""
 
     @pytest.mark.parametrize("loss_coefficient", [0.5, 5.0, 50.0])
     def test_matches_the_closed_form(self, loss_coefficient):
@@ -191,3 +191,25 @@ def test_rejects_an_element_with_no_line_in_the_system():
             ),
             head_states={"fuel": ETHANOL_HEAD},
         )
+
+
+@pytest.mark.parametrize(
+    "resistance, expected",
+    [
+        (feed_systems_models.FixedPressureDrop(pressure_drop=2e5), HEAD_PRESSURE - 2e5),
+        (
+            feed_systems_models.QuadraticLoss(loss_coefficient=5.0, flow_area=3.0e-5),
+            HEAD_PRESSURE,
+        ),
+    ],
+)
+def test_the_zero_flow_inlet_pressure_is_the_head_less_the_loss_at_no_flow(
+    resistance, expected
+):
+    feed_system = SingleLinePressureFedFeedSystemFactory.build(
+        line=PropellantLineFactory.build(name="fuel", resistance=resistance)
+    )
+
+    assert feed_system.get_zero_flow_inlet_pressures({"fuel": ETHANOL_HEAD}) == {
+        "fuel": pytest.approx(expected)
+    }
