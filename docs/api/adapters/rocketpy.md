@@ -158,6 +158,8 @@ and its simulation result. The adapter currently provides:
 - `RocketPyMotorAdapter` subclasses RocketPy's `Motor` and accepts a solid motor of any grain geometry, or a biliquid engine.
 - RocketPy models no grain and no tank, so `rocket.draw()` shows only the nozzle and RocketPy's grain outputs, such as the burn area, are not available.
 - For a biliquid engine, `RocketPyMotorAdapter` raises `ValueError` if a propellant line has no `tank_placement`.
+- RocketPy's `solid_propulsion` equations of motion set the propellant mass to zero at burnout, so they drop the propellant a biliquid engine leaves in its tanks.
+  On the 1 kN example the apogee is 16 m (0.6%) lower than with the default `standard` equations, which keep it.
 - RocketPy must be installed, otherwise adapter import or initialization raises `ImportError`.
 - The thrust chamber must define `dry_mass_properties`; the adapter raises `ValueError` otherwise.
 - The coordinate system orientation is `nozzle_to_combustion_chamber`, and `nozzle_position` is zero, so RocketPy measures from the nozzle exit. Machwave's motor frame shares that origin, so the propellant and dry mass positions pass through unchanged.

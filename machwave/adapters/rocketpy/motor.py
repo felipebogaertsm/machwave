@@ -60,7 +60,7 @@ class RocketPyMotorAdapter(rocketpy.Motor):
             for line in motor.feed_system.lines.values():
                 if line.tank_placement is None:
                     raise ValueError(
-                        "RocketPy's 6DOF simulation requires a tank placement on "
+                        "RocketPy's flight simulation requires a tank placement on "
                         f"every propellant line, got none on {line.name!r}"
                     )
 
@@ -81,7 +81,9 @@ class RocketPyMotorAdapter(rocketpy.Motor):
 
         dry_mass_properties = thrust_chamber.dry_mass_properties
         if dry_mass_properties is None:
-            raise ValueError("RocketPy's 6DOF simulation requires dry mass properties")
+            raise ValueError(
+                "RocketPy's flight simulation requires dry mass properties"
+            )
 
         # Both machwave and RocketPy use nozzle exit as origin, positive toward the
         # bulkhead ("nozzle_to_combustion_chamber" orientation).
@@ -152,8 +154,8 @@ class RocketPyMotorAdapter(rocketpy.Motor):
         """
         Return the propellant mass flow rate over time.
 
-        Time derivative of the simulated propellant mass. It is negative while the
-        propellant burns, as RocketPy expects.
+        Central differences of the simulated propellant mass. It is negative while
+        the propellant burns, as RocketPy expects.
 
         Returns:
             `rocketpy.Function` with (time, mass flow rate) data [kg/s].
