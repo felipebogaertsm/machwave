@@ -1,6 +1,7 @@
 import pytest
 
 import machwave.core.conversions as conversions
+import machwave.core.geometric as geometric
 import machwave.models.nozzle_losses.components.spp1975 as spp1975
 
 
@@ -89,6 +90,24 @@ def test_two_phase_average_particle_size(P_psi, xi, d_throat_in, L_c_in, expecte
     assert size_um == pytest.approx(expected_um, abs=1e-6)
 
 
+def test_two_phase_flow_loss_fraction_lean_large_throat_fine_particles():
+    throat_diameter = conversions.convert_inch_to_meter(2.5)
+    free_chamber_volume = conversions.convert_inch_to_meter(
+        40.0
+    ) * geometric.get_circle_area(throat_diameter)
+
+    two_phase_loss = spp1975.TwoPhaseFlowLoss.compute_loss_fraction(
+        conversions.convert_psi_to_pa(1000.0),
+        0.05,
+        expansion_ratio=10.0,
+        throat_diameter=throat_diameter,
+        free_chamber_volume=free_chamber_volume,
+    )
+
+    # hand value from SPP 1975 Volume II eqs. 5.1-5 and 5.1-6 with C_3 = 44.6
+    assert two_phase_loss == pytest.approx(0.0011260764606998788, rel=1e-12)
+
+
 @pytest.mark.parametrize(
     (
         "chamber_psi",
@@ -119,7 +138,7 @@ def test_two_phase_average_particle_size(P_psi, xi, d_throat_in, L_c_in, expecte
         # 1 in <= throat < 2 in
         (200.0, 0.05, 10.0, 1.5, 6.0, 0.024446405026319503),
         # throat >= 2 in, particle < 4 um
-        (250.0, 0.05, 12.0, 3.0, 3.0, 0.007967177893556986),
+        (250.0, 0.05, 12.0, 3.0, 3.0, 0.007985081664104306),
         # throat >= 2 in, 4 um <= particle <= 8 um
         (250.0, 0.05, 12.0, 3.0, 6.0, 0.01644734941282387),
         # throat >= 2 in, particle > 8 um

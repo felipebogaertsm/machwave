@@ -238,7 +238,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
                 c_3, c_5, c_6 = 30.0, 1.0, 0.8
             else:
                 if particle_size_um < 4.0:
-                    c_3, c_5, c_6 = 44.5, 0.8, 0.8
+                    c_3, c_5, c_6 = 44.6, 0.8, 0.8
                 elif particle_size_um <= 8.0:
                     c_3, c_5, c_6 = 34.0, 0.8, 0.4
                 else:
