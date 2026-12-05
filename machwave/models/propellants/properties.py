@@ -36,8 +36,8 @@ class ThermochemicalProperties:
         molecular_weight_exhaust: Molecular weight at exit [kg/mol].
         i_sp_frozen: Frozen flow specific impulse [s].
         i_sp_shifting: Shifting equilibrium specific impulse [s].
-        qsi_chamber: Condensed phase species content in chamber [mol/100 g].
-        qsi_exhaust: Condensed phase species content at exit [mol/100 g].
+        qsi_chamber: Condensed phase content in chamber [mol/100 g].
+        qsi_exhaust: Condensed phase content at exit [mol/100 g].
 
     Raises:
         ValueError: If any parameter is outside a valid range.

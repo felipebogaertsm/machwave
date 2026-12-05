@@ -3,6 +3,8 @@ import pytest
 
 import machwave.core.conversions as conversions
 
+FOUR_DECIMAL_REFERENCE_TOLERANCE = 5e-5
+
 
 @pytest.mark.parametrize(
     "pa, expected_psi",
@@ -226,4 +228,4 @@ def test_convert_mass_fraction_to_mol_per_100_g(
 ):
     assert conversions.convert_mass_fraction_to_mol_per_100_g(
         mass_fraction, molar_mass_g_per_mol
-    ) == pytest.approx(expected_mol_per_100_g, abs=5e-5)
+    ) == pytest.approx(expected_mol_per_100_g, abs=FOUR_DECIMAL_REFERENCE_TOLERANCE)

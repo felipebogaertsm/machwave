@@ -17,6 +17,8 @@ from rocketcea.cea_obj import CEA_Obj
 import machwave.core.conversions as conversions
 import machwave.services.cea as cea_service
 
+FOUR_DECIMAL_REFERENCE_TOLERANCE = 5e-5
+
 
 class TestCreateCEAServiceSolidPropellant:
     """Test creating service via factory with solid propellant."""
@@ -52,8 +54,8 @@ class TestCreateCEAServiceSolidPropellant:
         qsi_c, qsi_e = service.get_condensed_phase_content(
             chamber_pressure, expansion_ratio
         )
-        assert qsi_c >= 0, f"Unexpected chamber qsi: {qsi_c}"
-        assert qsi_e >= 0, f"Unexpected exhaust qsi: {qsi_e}"
+        assert 0 <= qsi_c <= 10, f"Unexpected chamber qsi: {qsi_c}"
+        assert 0 <= qsi_e <= 10, f"Unexpected exhaust qsi: {qsi_e}"
 
     def test_custom_solid_propellant(self):
         """Test factory with custom solid propellant card."""
@@ -587,8 +589,8 @@ class TestCondensedPhaseContent:
             conversions.convert_psi_to_pa(1000.0), 8.0
         )
 
-        assert chamber == pytest.approx(0.3158, abs=5e-5)
-        assert exhaust == pytest.approx(0.3181, abs=5e-5)
+        assert chamber == pytest.approx(0.3158, abs=FOUR_DECIMAL_REFERENCE_TOLERANCE)
+        assert exhaust == pytest.approx(0.3181, abs=FOUR_DECIMAL_REFERENCE_TOLERANCE)
 
 
 class TestMixtureRatioOverride:
