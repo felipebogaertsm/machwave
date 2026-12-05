@@ -34,7 +34,10 @@ from machwave.models.feed_systems.tank import Tank
 
 feed_system = StackedTankPressureFedFeedSystem.from_oxidizer_and_fuel(
     oxidizer_tank=Tank("N2O", volume=0.010, temperature=298.0, initial_fluid_mass=5.0),
-    fuel_tank=Tank("Ethanol", volume=0.008, temperature=298.0, initial_fluid_mass=3.0),
+    fuel_tank=Tank(
+        "Ethanol", volume=0.008, temperature=298.0, initial_fluid_mass=3.0,
+        isothermal=True,
+    ),
     piston_loss=0.0,  # Pa
     oxidizer_line_resistance=QuadraticLoss.from_design_point(
         pressure_drop=2e5, mass_flow=0.83, density=725.0, flow_area=9.37e-5
