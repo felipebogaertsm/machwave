@@ -251,7 +251,7 @@ class TestPistonVolume:
 
         assert masses["fuel"] == FUEL_MASS
         assert internal_energy == fixed_internal_energy
-        assert feed_system.get_inlet_pressures(
+        assert feed_system.get_head_pressures(
             {
                 "oxidizer": feed_systems_models.LineState(
                     fluid_mass=masses["oxidizer"], internal_energy=internal_energy

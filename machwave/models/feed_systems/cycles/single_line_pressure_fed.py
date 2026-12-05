@@ -31,15 +31,15 @@ class SingleLinePressureFedFeedSystem(feed_system_base.FeedSystem):
         cls,
         *,
         oxidizer_tank: tank.Tank,
-        line_resistance: line_models.FeedlineResistance | None = None,
+        line_resistance: line_models.LineResistance = line_models.LOSSLESS_LINE,
     ) -> "SingleLinePressureFedFeedSystem":
         """
         Build the oxidizer-only system a hybrid motor runs on.
 
         Args:
             oxidizer_tank: Tank the oxidizer line draws from.
-            line_resistance: Hydraulic resistance of the oxidizer feedline. None for
-                a line that loses nothing.
+            line_resistance: Hydraulic resistance of the oxidizer line. Defaults to
+                a zero fixed pressure drop.
         """
         return cls(
             line=line_models.PropellantLine(
@@ -55,7 +55,7 @@ class SingleLinePressureFedFeedSystem(feed_system_base.FeedSystem):
         """The one line the system feeds."""
         return next(iter(self.lines.values()))
 
-    def get_inlet_pressures(
+    def get_head_pressures(
         self, line_states: Mapping[str, line_models.LineState]
     ) -> dict[str, float]:
         """
