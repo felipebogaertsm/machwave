@@ -84,15 +84,16 @@ class Tank:
         self._saturation_state_by_temperature: dict[
             float, coolprop_service.EquilibriumState
         ] = {}
+        self._initial_internal_energy_by_temperature: dict[float, float] = {}
         self._pressure_by_mass_volume_temperature: dict[
             tuple[float, float, float], float
         ] = {}
-        # keyed by (fluid mass, internal energy, volume)
-        self._fluid_state_by_state: dict[
+        self._fluid_state_by_mass_energy_volume: dict[
             tuple[float, float, float], coolprop_service.EquilibriumState
         ] = {}
 
-        self._check_not_overfilled()
+        # checks the loaded temperature and fill
+        self._get_saturation_state()
 
     def _validate(self) -> None:
         """
@@ -117,8 +118,6 @@ class Tank:
                 "overfill_tolerance must be non-negative, got "
                 f"{self.overfill_tolerance}"
             )
-
-        self._validate_temperature_range()
 
     def _validate_temperature_range(self) -> None:
         """
@@ -149,31 +148,54 @@ class Tank:
                 f"(critical point)"
             )
 
-    def _check_not_overfilled(self) -> None:
+    def _check_not_overfilled(self, saturated_liquid_density: float) -> None:
         """
         Check whether the tank is overfilled within the `overfill_tolerance` threshold.
+
+        Args:
+            saturated_liquid_density: Saturated liquid density at the tank
+                temperature [kg/m^3].
 
         Raises:
             ValueError: If the bulk density exceeds the saturated liquid density.
         """
         bulk_density = self.initial_fluid_mass / self.volume
 
-        if bulk_density > self.saturated_liquid_density * (1 + self.overfill_tolerance):
+        if bulk_density > saturated_liquid_density * (1 + self.overfill_tolerance):
             raise ValueError(
                 f"Tank overfilled: bulk density {bulk_density:.1f} kg/m^3 exceeds "
-                f"liquid density {self.saturated_liquid_density:.1f} kg/m^3 for "
+                f"liquid density {saturated_liquid_density:.1f} kg/m^3 for "
                 f"{self.fluid_name} at {self.temperature} K"
             )
 
+    @property
+    def _temperature_key(self) -> float:
+        """Tank temperature as a hashable float [K]."""
+        return float(self.temperature)
+
     def _get_saturation_state(self) -> "coolprop_service.EquilibriumState":
-        """Return the saturation state at the tank temperature, memoized by it."""
-        # a Monte Carlo parameter is unhashable
-        temperature = float(self.temperature)
-        if temperature not in self._saturation_state_by_temperature:
-            self._saturation_state_by_temperature[temperature] = (
-                self._coolprop.get_saturation_state(temperature)
-            )
-        return self._saturation_state_by_temperature[temperature]
+        """
+        Return the saturation state at the tank temperature, memoized by it.
+
+        Each new temperature is checked against the two-phase range and the
+        loading before its state is kept.
+
+        Raises:
+            ValueError: If the temperature lies outside the two-phase range of
+                the fluid, or if the loading is denser than the saturated liquid
+                at that temperature.
+        """
+        temperature = self._temperature_key
+        saturation_state = self._saturation_state_by_temperature.get(temperature)
+        if saturation_state is not None:
+            return saturation_state
+
+        self._validate_temperature_range()
+        saturation_state = self._coolprop.get_saturation_state(temperature)
+        self._check_not_overfilled(saturation_state.saturated_liquid_density)
+
+        self._saturation_state_by_temperature[temperature] = saturation_state
+        return saturation_state
 
     @property
     def saturation_pressure(self) -> float:
@@ -201,12 +223,23 @@ class Tank:
         if self.initial_fluid_mass <= 0.0:
             return 0.0
 
-        return (
+        temperature = self._temperature_key
+        initial_internal_energy = self._initial_internal_energy_by_temperature.get(
+            temperature
+        )
+        if initial_internal_energy is not None:
+            return initial_internal_energy
+
+        initial_internal_energy = (
             self._coolprop.get_internal_energy_at_temperature_density(
-                self.temperature, self.initial_fluid_mass / self.volume
+                temperature, self.initial_fluid_mass / self.volume
             )
             * self.initial_fluid_mass
         )
+        self._initial_internal_energy_by_temperature[temperature] = (
+            initial_internal_energy
+        )
+        return initial_internal_energy
 
     def _get_volume(self, volume: float | None) -> float:
         """
@@ -243,7 +276,7 @@ class Tank:
             )
 
         memo_key = (fluid_mass, internal_energy, volume)
-        fluid_state = self._fluid_state_by_state.get(memo_key)
+        fluid_state = self._fluid_state_by_mass_energy_volume.get(memo_key)
         if fluid_state is not None:
             return fluid_state
 
@@ -261,7 +294,7 @@ class Tank:
                 "what the two-phase model covers."
             ) from error
 
-        self._fluid_state_by_state[memo_key] = fluid_state
+        self._fluid_state_by_mass_energy_volume[memo_key] = fluid_state
         return fluid_state
 
     def get_temperature(
@@ -369,16 +402,17 @@ class Tank:
         if self.is_delivering_liquid(fluid_mass, volume=volume):
             return self.saturation_pressure
 
-        # a Monte Carlo parameter is unhashable
-        temperature = float(self.temperature)
+        temperature = self._temperature_key
         memo_key = (fluid_mass, volume, temperature)
-        if memo_key not in self._pressure_by_mass_volume_temperature:
-            self._pressure_by_mass_volume_temperature[memo_key] = (
-                self._coolprop.get_pressure_at_temperature_density(
-                    temperature, fluid_mass / volume
-                )
-            )
-        return self._pressure_by_mass_volume_temperature[memo_key]
+        pressure = self._pressure_by_mass_volume_temperature.get(memo_key)
+        if pressure is not None:
+            return pressure
+
+        pressure = self._coolprop.get_pressure_at_temperature_density(
+            temperature, fluid_mass / volume
+        )
+        self._pressure_by_mass_volume_temperature[memo_key] = pressure
+        return pressure
 
     def get_liquid_mass(
         self,
