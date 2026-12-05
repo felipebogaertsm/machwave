@@ -18,6 +18,7 @@ __all__ = [
     "FuelComponentFactory",
     "InjectorElementFactory",
     "InjectorFactory",
+    "LiquidOxygenComponentFactory",
     "MultiPortGrainSegmentFactory",
     "NozzleFactory",
     "OxidizerComponentFactory",
@@ -58,6 +59,7 @@ from tests.factories.propellants import (
     BiliquidPropellantFactory,
     BiliquidPropellantPropertiesFactory,
     FuelComponentFactory,
+    LiquidOxygenComponentFactory,
     OxidizerComponentFactory,
     SolidPropellantPropertiesFactory,
 )

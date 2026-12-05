@@ -13,24 +13,30 @@ import machwave.simulation as simulation_module
 
 FUEL_NAME = "Ethanol"
 OXIDIZER_NAME = "N2O"
+OXIDIZER_TANK_TEMPERATURE = 300.0  # [K]
+# CEA thermo library value for gaseous nitrous oxide
+OXIDIZER_GAS_HEAT_OF_FORMATION = 81600.0  # [J/mol]
+FUEL_TANK_TEMPERATURE = 298.15  # [K]
+# liquid ethanol at 298.15 K, as in RocketCEA's built-in "Ethanol" card
+FUEL_ENTHALPY = -277692.1  # [J/mol]
 
 
 def main():
-    oxidizer = propellants.PropellantComponent(
-        name=OXIDIZER_NAME,
+    oxidizer = propellants.PropellantComponent.from_saturated_liquid(
+        name="N2O(L)",
         role=propellants.ComponentRole.OXIDIZER,
-        density=745.0,
         chemical_formula={"N": 2, "O": 1},
-        enthalpy=0.0,
-        initial_temperature=300.0,
+        fluid_name="NitrousOxide",
+        gas_heat_of_formation=OXIDIZER_GAS_HEAT_OF_FORMATION,
+        initial_temperature=OXIDIZER_TANK_TEMPERATURE,
     )
     fuel = propellants.PropellantComponent(
         name=FUEL_NAME,
         role=propellants.ComponentRole.FUEL,
         density=789.0,
         chemical_formula={"C": 2, "H": 6, "O": 1},
-        enthalpy=0.0,
-        initial_temperature=300.0,
+        enthalpy=FUEL_ENTHALPY,
+        initial_temperature=FUEL_TANK_TEMPERATURE,
     )
 
     propellant = propellants.BiliquidPropellant(
@@ -40,18 +46,29 @@ def main():
     )
 
     fuel_tank = tank.Tank(
-        FUEL_NAME.upper(), volume=2.0e-3, temperature=300, initial_fluid_mass=1.55
+        FUEL_NAME.upper(),
+        volume=2.0e-3,
+        temperature=FUEL_TANK_TEMPERATURE,
+        initial_fluid_mass=1.55,
+        isothermal=True,
     )
     oxidizer_tank = tank.Tank(
-        OXIDIZER_NAME, volume=3.80e-3, temperature=300, initial_fluid_mass=2.78
+        OXIDIZER_NAME,
+        volume=3.80e-3,
+        temperature=OXIDIZER_TANK_TEMPERATURE,
+        initial_fluid_mass=2.78,
     )
 
     feed_system = feed_systems.StackedTankPressureFedFeedSystem.from_oxidizer_and_fuel(
         oxidizer_tank=oxidizer_tank,
         fuel_tank=fuel_tank,
         piston_loss=1e5,
-        oxidizer_line_loss=2e5,
-        fuel_line_loss=2e5,
+        oxidizer_line_resistance=feed_systems.QuadraticLoss.from_design_point(
+            pressure_drop=2e5, mass_flow=0.7976, density=724.7, flow_area=9.37e-5
+        ),
+        fuel_line_resistance=feed_systems.QuadraticLoss.from_design_point(
+            pressure_drop=2e5, mass_flow=0.3849, density=783.45, flow_area=9.37e-5
+        ),
     )
 
     nozzle = thrust_chamber_models.Nozzle(
@@ -63,7 +80,9 @@ def main():
     injector = thrust_chamber_models.Injector(
         elements={
             "oxidizer": thrust_chamber_models.InjectorElement(
-                discharge_coefficient=0.48, area=1.4e-5 / 0.48
+                discharge_coefficient=0.48,
+                # sized for an oxidizer-to-fuel ratio of 1.95 at 0.1 s
+                area=2.097e-5 / 0.48,
             ),
             "fuel": thrust_chamber_models.InjectorElement(
                 discharge_coefficient=0.48, area=8.2e-6 / 0.48
@@ -85,7 +104,7 @@ def main():
         propellant=propellant,
         feed_system=feed_system,
         thrust_chamber=thrust_chamber,
-        combustion_efficiency=0.98,
+        characteristic_velocity_efficiency=0.98,
         nozzle_loss_model=nozzle_losses.presets.constant_efficiency_loss_model(
             efficiency=0.88, mixture_type=propellants.MixtureType.BILIQUID
         ),

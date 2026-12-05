@@ -7,8 +7,11 @@ carries the tank's internal energy alongside its mass and takes out the
 enthalpy of whatever leaves.
 """
 
+import math
+
 import CoolProp.CoolProp as CP
 import pytest
+import scipy.integrate
 
 import machwave.models.feed_systems.tank as tank_models
 
@@ -148,6 +151,29 @@ class TestEnergyBalanceTank:
         with pytest.raises(ValueError, match="outside the range CoolProp"):
             tank.get_pressure(FLUID_MASS, -1e12)
 
+    def test_a_mid_burn_state_the_flash_gets_wrong_stays_on_the_dome(self):
+        # CoolProp 6.8 flashes this two-phase state to a single-phase 270.37 K
+        density = 454.50072100174214
+        specific_internal_energy = 228590.2487156092
+        reference_temperature = 291.03099264302705
+        reference_quality = 0.17165274259158367
+        assert CP.PropsSI(
+            "D", "T", reference_temperature, "Q", reference_quality, FLUID
+        ) == pytest.approx(density, rel=1e-12)
+        tank = build(isothermal=False)
+        fluid_mass = density * VOLUME
+        internal_energy = specific_internal_energy * fluid_mass
+
+        # 1e-6 K leaves room for round-off in the reference state
+        assert tank.get_temperature(fluid_mass, internal_energy) == pytest.approx(
+            reference_temperature, abs=1e-6
+        )
+        # a 1e-6 K error moves the saturation pressure by about 1e-8 relative
+        assert tank.get_pressure(fluid_mass, internal_energy) == pytest.approx(
+            CP.PropsSI("P", "T", reference_temperature, "Q", 0, FLUID), rel=1e-7
+        )
+        assert tank.is_delivering_liquid(fluid_mass, internal_energy)
+
 
 class TestOutflowEnthalpy:
     def test_liquid_leaves_at_the_saturated_liquid_enthalpy(self):
@@ -205,3 +231,103 @@ class TestOutflowEnthalpy:
         tank = build(isothermal=False)
 
         assert tank.get_outflow_specific_enthalpy(0.0, 0.0, mass_drained=0.0) == 0.0
+
+
+class TestAgainstTheIsentropicDrain:
+    """A slow adiabatic drain is isentropic, giving an independent reference."""
+
+    FINAL_FLUID_MASS = 1.6  # above the 1.57 kg of saturated vapor at 293 K
+    MASS_STEPS = (2e-2, 1e-2, 5e-3)
+    TEMPERATURE_STEP = 1e-3
+
+    @staticmethod
+    def get_saturation_properties(temperature):
+        return [
+            CP.PropsSI(key, "T", temperature, "Q", quality, FLUID)
+            for key, quality in (("D", 0), ("D", 1), ("S", 0), ("S", 1))
+        ]
+
+    @classmethod
+    def get_entropy(cls, temperature, fluid_mass):
+        liquid_density, vapor_density, liquid_entropy, vapor_entropy = (
+            cls.get_saturation_properties(temperature)
+        )
+        latent_entropy_per_volume = (vapor_entropy - liquid_entropy) / (
+            1.0 / vapor_density - 1.0 / liquid_density
+        )
+        return (
+            fluid_mass * liquid_entropy
+            + (VOLUME - fluid_mass / liquid_density) * latent_entropy_per_volume
+        )
+
+    @classmethod
+    def get_isentropic_temperature(cls):
+        def get_temperature_slope(fluid_mass, state):
+            temperature = state[0]
+            liquid_density, vapor_density, liquid_entropy, vapor_entropy = (
+                cls.get_saturation_properties(temperature)
+            )
+            entropy_slope = (
+                cls.get_entropy(temperature + cls.TEMPERATURE_STEP, fluid_mass)
+                - cls.get_entropy(temperature - cls.TEMPERATURE_STEP, fluid_mass)
+            ) / (2 * cls.TEMPERATURE_STEP)
+            # the outflow leaves at the liquid entropy
+            return [
+                (vapor_entropy - liquid_entropy)
+                / liquid_density
+                / (1.0 / vapor_density - 1.0 / liquid_density)
+                / entropy_slope
+            ]
+
+        solution = scipy.integrate.solve_ivp(
+            get_temperature_slope,
+            (FLUID_MASS, cls.FINAL_FLUID_MASS),
+            [TEMPERATURE],
+            rtol=1e-10,
+            atol=1e-8,
+        )
+        return solution.y[0, -1]
+
+    @classmethod
+    def drain_to_the_final_mass(cls, mass_step):
+        tank = build(isothermal=False)
+        fluid_mass, internal_energy = FLUID_MASS, tank.initial_internal_energy
+        steps = round((FLUID_MASS - cls.FINAL_FLUID_MASS) / mass_step)
+        for _ in range(steps):
+            fluid_mass, internal_energy = drain(
+                tank, mass_step, fluid_mass, internal_energy
+            )
+        return tank, fluid_mass, internal_energy
+
+    def test_the_drain_follows_the_isentrope(self):
+        tank, fluid_mass, internal_energy = self.drain_to_the_final_mass(
+            self.MASS_STEPS[-1]
+        )
+
+        reference_temperature = self.get_isentropic_temperature()
+
+        # about 12 K of decay. Measured within 0.01 K and 2e-4 of the pressure
+        assert reference_temperature < TEMPERATURE - 12.0
+        assert tank.get_temperature(fluid_mass, internal_energy) == pytest.approx(
+            reference_temperature, abs=0.05
+        )
+        assert tank.get_pressure(fluid_mass, internal_energy) == pytest.approx(
+            CP.PropsSI("P", "T", reference_temperature, "Q", 0, FLUID), rel=5e-4
+        )
+
+    def test_the_explicit_drain_is_first_order(self):
+        reference_temperature = self.get_isentropic_temperature()
+        errors = []
+        for mass_step in self.MASS_STEPS:
+            tank, fluid_mass, internal_energy = self.drain_to_the_final_mass(mass_step)
+            errors.append(
+                tank.get_temperature(fluid_mass, internal_energy)
+                - reference_temperature
+            )
+
+        observed_orders = [
+            math.log2(coarse / fine) for coarse, fine in zip(errors, errors[1:])
+        ]
+
+        # measured 1.0016 and 1.0008
+        assert observed_orders == pytest.approx([1.0, 1.0], abs=0.05)
