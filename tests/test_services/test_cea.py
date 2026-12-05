@@ -52,8 +52,8 @@ class TestCreateCEAServiceSolidPropellant:
         qsi_c, qsi_e = service.get_condensed_phase_content(
             chamber_pressure, expansion_ratio
         )
-        assert 0 <= qsi_c <= 1, f"Unexpected chamber qsi: {qsi_c}"
-        assert 0 <= qsi_e <= 1, f"Unexpected exhaust qsi: {qsi_e}"
+        assert qsi_c >= 0, f"Unexpected chamber qsi: {qsi_c}"
+        assert qsi_e >= 0, f"Unexpected exhaust qsi: {qsi_e}"
 
     def test_custom_solid_propellant(self):
         """Test factory with custom solid propellant card."""
@@ -573,6 +573,7 @@ class TestCondensedPhaseShortCircuit:
 class TestCondensedPhaseContent:
     def test_condensed_species_are_counted_in_moles_per_100_grams(self):
         cea_obj = mock.Mock(spec=CEA_Obj)
+        # knsb chamber and throat at 1000 psi, throat value repeated in the exit slot
         cea_obj.get_SpeciesMassFractions.return_value = (
             {"K2CO3(L)": 138.2055, "CO2": 44.0095},
             {
@@ -586,7 +587,6 @@ class TestCondensedPhaseContent:
             conversions.convert_psi_to_pa(1000.0), 8.0
         )
 
-        # knsb at 1000 psi, quoted to four digits
         assert chamber == pytest.approx(0.3158, abs=5e-5)
         assert exhaust == pytest.approx(0.3181, abs=5e-5)
 

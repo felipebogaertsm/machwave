@@ -71,7 +71,8 @@ Since the properties depend on $P_0$ (mainly through dissociation), they are eva
 The specific gas constant is $R = R_u / M$.
 
 The ratio $I_{sp,\,frozen} / I_{sp,\,shifting}$ bounds the effect of finite-rate recombination in the nozzle and drives the kinetics loss.
-The condensed phase content drives the two-phase flow loss; KNSB, for example, has $\xi_e \approx 0.32$ (potassium salts).
+The condensed phase content drives the two-phase flow loss.
+KNSB, for example, has $\xi_e \approx 0.32$ mol/100 g (potassium salts).
 Propellants made only of H, C, N, O, halogens and noble gases cannot form condensed species at chamber conditions, so no condensed-phase evaluation is made for them.
 
 ### Fixed Properties

@@ -17,8 +17,6 @@ try:
 except ImportError as e:  # pragma: no cover - exercised only without rocketcea
     raise extras.MissingOptionalDependencyError("rocketcea", extras.CEA) from e
 
-_CONDENSED_PHASE_BASIS_MASS_GRAMS = 100.0
-
 
 class ReactantType(enum.StrEnum):
     """CEA keyword that opens a reactant card."""
@@ -342,7 +340,18 @@ class RocketCEAService:
         expansion_ratio: float,
         mixture_ratio: float | None = None,
     ) -> tuple[float, float]:
-        """Get condensed phase content [mol/100 g]: (chamber, exhaust)."""
+        """
+        Get the condensed phase content of the combustion products.
+
+        Args:
+            chamber_pressure: Chamber pressure [Pa].
+            expansion_ratio: Nozzle expansion ratio.
+            mixture_ratio: Oxidizer to fuel mass ratio. None uses
+                `oxidizer_to_fuel_ratio`.
+
+        Returns:
+            Chamber and exhaust condensed phase content [mol/100 g].
+        """
         if not self.has_condensed_phase:
             return 0.0, 0.0
 
@@ -361,12 +370,12 @@ class RocketCEAService:
             )
             for species_name, fractions in mass_fractions.items():
                 if any(phase in species_name for phase in ["(cr)", "(L)", "(s)"]):
-                    molar_mass = molar_masses_g_per_mol[species_name]
-                    qsi_chamber += (
-                        _CONDENSED_PHASE_BASIS_MASS_GRAMS * fractions[0] / molar_mass
+                    molar_mass_g_per_mol = molar_masses_g_per_mol[species_name]
+                    qsi_chamber += conversions.convert_mass_fraction_to_mol_per_100_g(
+                        fractions[0], molar_mass_g_per_mol
                     )
-                    qsi_exhaust += (
-                        _CONDENSED_PHASE_BASIS_MASS_GRAMS * fractions[2] / molar_mass
+                    qsi_exhaust += conversions.convert_mass_fraction_to_mol_per_100_g(
+                        fractions[2], molar_mass_g_per_mol
                     )
         except Exception:
             pass

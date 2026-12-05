@@ -211,3 +211,19 @@ def test_convert_kgm3_to_gcc(kgm3, expected_gcc):
     assert conversions.convert_kgm3_to_gcc(kgm3) == pytest.approx(
         expected_gcc, rel=1e-2
     )
+
+
+@pytest.mark.parametrize(
+    "mass_fraction, molar_mass_g_per_mol, expected_mol_per_100_g",
+    [
+        (0.0, 138.2055, 0.0),
+        (0.4364, 138.2055, 0.3158),  # K2CO3 in KNSB at 1000 psi
+        (0.5, 50.0, 1.0),
+    ],
+)
+def test_convert_mass_fraction_to_mol_per_100_g(
+    mass_fraction, molar_mass_g_per_mol, expected_mol_per_100_g
+):
+    assert conversions.convert_mass_fraction_to_mol_per_100_g(
+        mass_fraction, molar_mass_g_per_mol
+    ) == pytest.approx(expected_mol_per_100_g, abs=5e-5)
