@@ -1,10 +1,14 @@
 import dataclasses
+import functools
+import importlib
 import inspect
+import pkgutil
 import warnings
 
 import pytest
 
 import machwave.models.nozzle_losses as nozzle_losses
+import machwave.models.nozzle_losses.components as components
 import machwave.models.nozzle_losses.components.base as components_base
 import machwave.models.nozzle_losses.components.constant as constant
 import machwave.models.nozzle_losses.components.divergent as divergent
@@ -14,6 +18,73 @@ import machwave.models.thrust_chamber as thrust_chamber
 
 BOTH = nozzle_losses.ThrustCoefficientTermTarget.BOTH
 SOLID = propellants.MixtureType.SOLID
+CONDITIONS_FIXTURE_BY_MIXTURE_TYPE = {
+    propellants.MixtureType.SOLID: "timestep_conditions",
+    propellants.MixtureType.BILIQUID: "biliquid_timestep_conditions",
+}
+
+
+def _built_in_component_classes() -> list[type[components_base.LossComponent]]:
+    package_prefix = f"{components.__name__}."
+    for module in pkgutil.walk_packages(components.__path__, prefix=package_prefix):
+        importlib.import_module(module.name)
+    pending = list(components_base.LossComponent.__subclasses__())
+    found = []
+    while pending:
+        component_class = pending.pop()
+        pending.extend(component_class.__subclasses__())
+        if component_class.__module__.startswith(package_prefix):
+            found.append(component_class)
+    return sorted(found, key=lambda component_class: component_class.__qualname__)
+
+
+BUILT_IN_COMPONENT_MIXTURE_TYPES = [
+    (component_class, mixture_type)
+    for component_class in _built_in_component_classes()
+    for mixture_type in sorted(component_class.applicable_mixture_types)
+]
+
+
+@pytest.mark.parametrize(
+    "component_class, mixture_type",
+    BUILT_IN_COMPONENT_MIXTURE_TYPES,
+    ids=[
+        f"{component_class.__name__}-{mixture_type}"
+        for component_class, mixture_type in BUILT_IN_COMPONENT_MIXTURE_TYPES
+    ],
+)
+def test_built_in_parameter_paths_resolve_for_applicable_mixture_types(
+    component_class, mixture_type, request
+):
+    conditions = request.getfixturevalue(
+        CONDITIONS_FIXTURE_BY_MIXTURE_TYPE[mixture_type]
+    )
+    for path in component_class.timestep_parameter_map.values():
+        functools.reduce(getattr, path.split("."), conditions)
+
+
+def test_unresolvable_parameter_path_names_component_parameter_and_path(
+    biliquid_timestep_conditions,
+):
+    class BurnAreaLoss(components_base.LossComponent):
+        name = "burn_area"
+        label = "burn area"
+        applicable_mixture_types = frozenset({propellants.MixtureType.BILIQUID})
+        target = BOTH
+        timestep_parameter_map = {"area": "burn_area"}
+
+        @staticmethod
+        def compute_loss_fraction(area: float) -> float:
+            return 0.0
+
+    with pytest.raises(
+        AttributeError,
+        match=(
+            "BurnAreaLoss parameter `area` maps to `burn_area`, which does not "
+            "resolve on BiliquidTimestepConditions"
+        ),
+    ):
+        BurnAreaLoss().get_loss_fraction(biliquid_timestep_conditions)
 
 
 def test_divergent_loss_resolves_timestep_conditions(timestep_conditions):

@@ -62,11 +62,25 @@ class LossComponent(abc.ABC):
     def _parse_compute_loss_fraction_arguments(
         self, timestep_conditions: simulation_states.TimestepConditions
     ) -> dict[str, typing.Any]:
-        """Resolve the keyword arguments of `compute_loss_fraction` for a timestep."""
-        return {
-            argument: functools.reduce(getattr, path.split("."), timestep_conditions)
-            for argument, path in self.timestep_parameter_map.items()
-        }
+        """
+        Resolve the keyword arguments of `compute_loss_fraction` for a timestep.
+
+        Raises:
+            AttributeError: If a path in `timestep_parameter_map` does not resolve on
+                the timestep conditions.
+        """
+        arguments = {}
+        for argument, path in self.timestep_parameter_map.items():
+            try:
+                arguments[argument] = functools.reduce(
+                    getattr, path.split("."), timestep_conditions
+                )
+            except AttributeError as error:
+                raise AttributeError(
+                    f"{type(self).__name__} parameter `{argument}` maps to `{path}`, "
+                    f"which does not resolve on {type(timestep_conditions).__name__}."
+                ) from error
+        return arguments
 
     def get_loss_fraction(
         self, timestep_conditions: simulation_states.TimestepConditions
