@@ -39,6 +39,17 @@ def test_get_saturated_liquid_density(service):
     )
 
 
+def test_get_saturation_state(service):
+    assert service.get_saturation_state(
+        TEMPERATURE
+    ) == coolprop_service.EquilibriumState(
+        temperature=TEMPERATURE,
+        pressure=CP.PropsSI("P", "T", TEMPERATURE, "Q", 0, FLUID_NAME),
+        saturated_liquid_density=CP.PropsSI("D", "T", TEMPERATURE, "Q", 0, FLUID_NAME),
+        saturated_vapor_density=CP.PropsSI("D", "T", TEMPERATURE, "Q", 1, FLUID_NAME),
+    )
+
+
 def test_get_saturated_liquid_enthalpy(service):
     assert service.get_saturated_liquid_enthalpy(TEMPERATURE) == CP.PropsSI(
         "H", "T", TEMPERATURE, "Q", 0, FLUID_NAME
