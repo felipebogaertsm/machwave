@@ -9,6 +9,7 @@ Tests all three ways of creating/using the service:
 Also validates that returned parameter values are physically reasonable.
 """
 
+import warnings
 from unittest import mock
 
 import pytest
@@ -19,6 +20,7 @@ import machwave.models.propellants.properties as propellant_properties
 import machwave.services.cea as cea_service
 
 FOUR_DECIMAL_REFERENCE_TOLERANCE = 5e-5
+MISSING_FROZEN_SPECIFIC_IMPULSE_WARNING = "no frozen specific impulse"
 
 
 class TestCreateCEAServiceSolidPropellant:
@@ -106,7 +108,10 @@ class TestCreateCEAServiceSolidPropellant:
         assert 0.035 < mw_c < 0.045, f"KNSU MW out of range: {mw_c} kg/mol"
         assert 1.1 < k_c < 1.2, f"KNSU k out of range: {k_c}"
 
-        isp_f, isp_s = service.get_specific_impulse(chamber_pressure, expansion_ratio)
+        with pytest.warns(UserWarning, match=MISSING_FROZEN_SPECIFIC_IMPULSE_WARNING):
+            isp_f, isp_s = service.get_specific_impulse(
+                chamber_pressure, expansion_ratio
+            )
         # KNSU typical Isp 150-170 s
         assert 140 < isp_f < 180, f"KNSU Isp out of range: {isp_f} s"
 
@@ -351,6 +356,75 @@ class TestServiceParameterValidation:
         assert all(abs(t - temps[0]) < 0.01 for t in temps), "Results not consistent"
 
 
+class FakeSpecificImpulseCEA:
+    def __init__(
+        self, frozen_specific_impulse: float, shifting_specific_impulse: float
+    ):
+        self.frozen_specific_impulse = frozen_specific_impulse
+        self.shifting_specific_impulse = shifting_specific_impulse
+        self.requests: list[dict] = []
+
+    def get_Isp(self, **kwargs) -> float:
+        self.requests.append(kwargs)
+        if kwargs.get("frozen") == 1:
+            return self.frozen_specific_impulse
+        return self.shifting_specific_impulse
+
+
+def _build_service_with_fake_cea(
+    frozen_specific_impulse: float, shifting_specific_impulse: float
+) -> tuple[cea_service.RocketCEAService, FakeSpecificImpulseCEA]:
+    fake_cea = FakeSpecificImpulseCEA(
+        frozen_specific_impulse, shifting_specific_impulse
+    )
+    return cea_service.RocketCEAService(fake_cea), fake_cea  # type: ignore[arg-type]
+
+
+class TestFrozenSpecificImpulse:
+    chamber_pressure = 5e6
+    expansion_ratio = 8.0
+
+    def test_solid_requests_frozen_composition_expansion(self):
+        service, fake_cea = _build_service_with_fake_cea(240.0, 250.0)
+
+        service.get_specific_impulse(self.chamber_pressure, self.expansion_ratio)
+
+        chamber_pressure_psi = conversions.convert_pa_to_psi(self.chamber_pressure)
+        assert {
+            "Pc": chamber_pressure_psi,
+            "eps": self.expansion_ratio,
+            "frozen": 1,
+        } in fake_cea.requests
+
+    def test_positive_frozen_value_is_returned_without_warning(self):
+        service, _ = _build_service_with_fake_cea(240.0, 250.0)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert service.get_specific_impulse(
+                self.chamber_pressure, self.expansion_ratio
+            ) == (240.0, 250.0)
+
+    def test_missing_frozen_value_falls_back_to_shifting_and_warns(self):
+        service, _ = _build_service_with_fake_cea(0.0, 164.9)
+
+        with pytest.warns(UserWarning, match=MISSING_FROZEN_SPECIFIC_IMPULSE_WARNING):
+            assert service.get_specific_impulse(
+                self.chamber_pressure, self.expansion_ratio
+            ) == (164.9, 164.9)
+
+    def test_missing_frozen_value_with_a_mixture_ratio_is_returned_without_warning(
+        self,
+    ):
+        service, _ = _build_service_with_fake_cea(0.0, 250.0)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert service.get_specific_impulse(
+                self.chamber_pressure, self.expansion_ratio, mixture_ratio=2.3
+            ) == (0.0, 250.0)
+
+
 class TestServiceEdgeCases:
     """Test service behavior at extreme conditions."""
 
@@ -440,7 +514,8 @@ class TestRegistryIsolation:
 
         temp_a = service_a.get_adiabatic_flame_temperature(chamber_pressure)
         temp_b = service_b.get_adiabatic_flame_temperature(chamber_pressure)
-        isp_a, _ = service_a.get_specific_impulse(chamber_pressure, expansion_ratio)
+        with pytest.warns(UserWarning, match=MISSING_FROZEN_SPECIFIC_IMPULSE_WARNING):
+            isp_a, _ = service_a.get_specific_impulse(chamber_pressure, expansion_ratio)
         isp_b, _ = service_b.get_specific_impulse(chamber_pressure, expansion_ratio)
 
         assert abs(temp_a - temp_b) > 5.0, (

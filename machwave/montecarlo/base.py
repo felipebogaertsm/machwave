@@ -1,7 +1,7 @@
+import copy
+import dataclasses
 import typing
 import uuid
-from copy import deepcopy
-from dataclasses import dataclass
 
 import numpy as np
 import scipy.stats as scipy_stats
@@ -11,6 +11,7 @@ import machwave.simulation as machwave_simulation
 
 SEARCH_TREE_DEPTH_LIMIT = 20
 MODE_GRID_POINTS = 512
+_UNASSIGNED = object()
 
 
 def _get_kernel_density_peak(values: np.ndarray) -> float:
@@ -25,7 +26,7 @@ def _get_kernel_density_peak(values: np.ndarray) -> float:
     return float(grid[np.argmax(kde(grid))])
 
 
-@dataclass(init=False, slots=True)
+@dataclasses.dataclass(init=False, slots=True)
 class MonteCarloParameter(float):
     """Float value annotated with a distribution and spread for sampling."""
 
@@ -64,16 +65,29 @@ def _get_children(obj: typing.Any) -> dict[typing.Any, typing.Any]:
     if isinstance(obj, dict):
         return dict(obj)
     try:
-        return vars(obj)
+        children = dict(vars(obj))
     except TypeError:
-        return {}
+        children = {}
+    if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+        for field in dataclasses.fields(obj):
+            field_value = getattr(obj, field.name, _UNASSIGNED)
+            if field_value is not _UNASSIGNED:
+                children[field.name] = field_value
+    return children
 
 
 def _set_child(obj: typing.Any, key: typing.Any, value: typing.Any) -> None:
     if isinstance(obj, (list, dict)):
         obj[key] = value
     else:
-        setattr(obj, key, value)
+        try:
+            setattr(obj, key, value)
+        except dataclasses.FrozenInstanceError:
+            # the scenario owns a deep copy, so the write stays inside it
+            object.__setattr__(obj, key, value)
+            validate = getattr(obj, "__post_init__", None)
+            if validate is not None:
+                validate()
 
 
 class MonteCarloSimulation:
@@ -111,7 +125,7 @@ class MonteCarloSimulation:
     def generate_scenario(self) -> list[typing.Any]:
         """Generates a Monte Carlo scenario in the form of a list of parameters."""
         new_scenario = []
-        parameters_copy = deepcopy(self.parameters)
+        parameters_copy = copy.deepcopy(self.parameters)
 
         for parameter in parameters_copy:
             if isinstance(parameter, MonteCarloParameter):

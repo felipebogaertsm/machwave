@@ -2,6 +2,7 @@
 
 import enum
 import re
+import warnings
 from uuid import uuid4
 
 import machwave.common.extras as extras
@@ -314,7 +315,24 @@ class RocketCEAService:
         expansion_ratio: float,
         mixture_ratio: float | None = None,
     ) -> tuple[float, float]:
-        """Get specific impulse [s]: (frozen, shifting)."""
+        """
+        Get the frozen and shifting specific impulse.
+
+        The frozen value keeps the chamber composition through the whole expansion.
+
+        Args:
+            chamber_pressure: Chamber pressure [Pa].
+            expansion_ratio: Nozzle expansion ratio.
+            mixture_ratio: Oxidizer to fuel mass ratio. Defaults to the ratio given
+                to the service, or none for a solid propellant.
+
+        Returns:
+            Frozen and shifting specific impulse [s].
+
+        Warns:
+            UserWarning: If CEA returns a frozen specific impulse of zero or less for
+                a solid propellant. The shifting value is returned as the frozen one.
+        """
         chamber_pressure_psi = conversions.convert_pa_to_psi(chamber_pressure)
         mr = self._resolve_mixture_ratio(mixture_ratio)
 
@@ -333,11 +351,18 @@ class RocketCEAService:
             )
         else:
             isp_frozen = self.cea_obj.get_Isp(
-                Pc=chamber_pressure_psi, eps=expansion_ratio, frozenAtThroat=1
+                Pc=chamber_pressure_psi, eps=expansion_ratio, frozen=1
             )
             isp_shifting = self.cea_obj.get_Isp(
                 Pc=chamber_pressure_psi, eps=expansion_ratio, frozen=0
             )
+            if isp_frozen <= 0.0:
+                warnings.warn(
+                    "CEA returned no frozen specific impulse. The shifting value is "
+                    "used instead.",
+                    stacklevel=2,
+                )
+                isp_frozen = isp_shifting
         return isp_frozen, isp_shifting
 
     def get_condensed_phase_content(
