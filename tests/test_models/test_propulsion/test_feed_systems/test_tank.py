@@ -4,6 +4,20 @@ import pytest
 import scipy.constants
 
 import machwave.models.feed_systems.tank as tank_models
+import machwave.montecarlo as montecarlo
+import tests.factories as factories
+
+FLUID_NAME = "N2O"
+LOADED_TEMPERATURE = 293.15  # [K]
+SAMPLED_TEMPERATURE = 298.56  # [K]
+TANK_VOLUME = 0.01  # [m^3]
+LOADED_FLUID_MASS = 5.0  # [kg]
+VAPOR_FLUID_MASS = 0.5  # [kg]
+# round-off between the tank's CoolProp calls and the ones the tests make
+ROUND_OFF_RELATIVE_TOLERANCE = 1e-12
+# liquid fills the tank at the loaded temperature, overfills it at the sampled one
+FULL_FLUID_MASS = 7.6  # [kg]
+SAMPLED_TEMPERATURE_SPREAD = (SAMPLED_TEMPERATURE - 1.0, SAMPLED_TEMPERATURE)  # [K]
 
 # A few (fluid, temperature) pairs for running tests.
 # Adjust temperatures to ensure we stay within valid ranges for each fluid in CoolProp.
@@ -427,6 +441,122 @@ def test_init_accepts_temperature_inside_two_phase_range(fluid_name):
 
     assert tank.saturation_pressure == pytest.approx(
         CP.PropsSI("P", "T", temperature, "Q", 0, fluid_name)
+    )
+
+
+def _build_loaded_tank(
+    *, isothermal, temperature=LOADED_TEMPERATURE, fluid_mass=LOADED_FLUID_MASS
+):
+    return factories.TankFactory.build(
+        fluid_name=FLUID_NAME,
+        volume=TANK_VOLUME,
+        temperature=temperature,
+        initial_fluid_mass=fluid_mass,
+        isothermal=isothermal,
+    )
+
+
+def test_saturation_properties_follow_a_temperature_set_after_construction():
+    tank = _build_loaded_tank(isothermal=True)
+
+    tank.temperature = SAMPLED_TEMPERATURE
+
+    assert tank.saturation_pressure == pytest.approx(
+        CP.PropsSI("P", "T", SAMPLED_TEMPERATURE, "Q", 0, FLUID_NAME),
+        rel=ROUND_OFF_RELATIVE_TOLERANCE,
+    )
+    assert tank.saturated_liquid_density == pytest.approx(
+        CP.PropsSI("D", "T", SAMPLED_TEMPERATURE, "Q", 0, FLUID_NAME),
+        rel=ROUND_OFF_RELATIVE_TOLERANCE,
+    )
+    assert tank.saturated_vapor_density == pytest.approx(
+        CP.PropsSI("D", "T", SAMPLED_TEMPERATURE, "Q", 1, FLUID_NAME),
+        rel=ROUND_OFF_RELATIVE_TOLERANCE,
+    )
+
+
+@pytest.mark.parametrize(
+    "fluid_mass, state_input",
+    [
+        pytest.param(LOADED_FLUID_MASS, ("Q", 0), id="two-phase"),
+        pytest.param(
+            VAPOR_FLUID_MASS, ("D", VAPOR_FLUID_MASS / TANK_VOLUME), id="vapor"
+        ),
+    ],
+)
+def test_isothermal_pressure_follows_a_temperature_set_after_construction(
+    fluid_mass, state_input
+):
+    tank = _build_loaded_tank(isothermal=True)
+    pressure_at_loaded_temperature = tank.get_pressure(fluid_mass)
+
+    tank.temperature = SAMPLED_TEMPERATURE
+
+    assert pressure_at_loaded_temperature == pytest.approx(
+        CP.PropsSI("P", "T", LOADED_TEMPERATURE, *state_input, FLUID_NAME),
+        rel=ROUND_OFF_RELATIVE_TOLERANCE,
+    )
+    assert tank.get_pressure(fluid_mass) == pytest.approx(
+        CP.PropsSI("P", "T", SAMPLED_TEMPERATURE, *state_input, FLUID_NAME),
+        rel=ROUND_OFF_RELATIVE_TOLERANCE,
+    )
+
+
+def test_saturation_pressure_follows_a_monte_carlo_sampled_temperature():
+    tank = _build_loaded_tank(
+        isothermal=True,
+        temperature=montecarlo.MonteCarloParameter(
+            LOADED_TEMPERATURE,
+            spread=SAMPLED_TEMPERATURE_SPREAD,
+            distribution="uniform",
+        ),
+    )
+
+    (sampled_tank,) = montecarlo.MonteCarloSimulation(
+        [tank], 1, object
+    ).generate_scenario()
+
+    assert sampled_tank.temperature >= SAMPLED_TEMPERATURE_SPREAD[0]
+    assert sampled_tank.saturation_pressure == pytest.approx(
+        CP.PropsSI("P", "T", sampled_tank.temperature, "Q", 0, FLUID_NAME),
+        rel=ROUND_OFF_RELATIVE_TOLERANCE,
+    )
+
+
+def test_temperature_set_past_the_critical_point_is_rejected():
+    tank = _build_loaded_tank(isothermal=True)
+
+    tank.temperature = CP.PropsSI("Tcrit", FLUID_NAME)
+
+    with pytest.raises(ValueError, match="outside the two-phase range"):
+        tank.get_pressure(LOADED_FLUID_MASS)
+
+
+def test_temperature_set_where_the_loading_overfills_the_tank_is_rejected():
+    tank = _build_loaded_tank(isothermal=True, fluid_mass=FULL_FLUID_MASS)
+
+    tank.temperature = SAMPLED_TEMPERATURE
+
+    with pytest.raises(ValueError, match="Tank overfilled"):
+        tank.get_pressure(FULL_FLUID_MASS)
+
+
+def test_initial_internal_energy_follows_a_temperature_set_after_construction():
+    tank = _build_loaded_tank(isothermal=False)
+    energy_at_loaded_temperature = tank.initial_internal_energy
+    loaded_density = LOADED_FLUID_MASS / TANK_VOLUME
+
+    tank.temperature = SAMPLED_TEMPERATURE
+
+    assert energy_at_loaded_temperature == pytest.approx(
+        CP.PropsSI("U", "T", LOADED_TEMPERATURE, "D", loaded_density, FLUID_NAME)
+        * LOADED_FLUID_MASS,
+        rel=ROUND_OFF_RELATIVE_TOLERANCE,
+    )
+    assert tank.initial_internal_energy == pytest.approx(
+        CP.PropsSI("U", "T", SAMPLED_TEMPERATURE, "D", loaded_density, FLUID_NAME)
+        * LOADED_FLUID_MASS,
+        rel=ROUND_OFF_RELATIVE_TOLERANCE,
     )
 
 

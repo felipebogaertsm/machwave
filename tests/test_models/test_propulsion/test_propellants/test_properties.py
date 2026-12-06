@@ -97,10 +97,24 @@ class TestInputValidation:
     def test_invalid_qsi_raises_error(self):
         """Test that qsi outside valid range raises ValueError."""
         base_data = SolidPropellantPropertiesFactory.build().__dict__
-        base_data["qsi_chamber"] = 1.5  # Above maximum
+        base_data["qsi_chamber"] = (
+            propellant_properties.VALIDATION_BOUNDS["qsi_chamber"][1] + 1.0
+        )
 
         with pytest.raises(ValueError, match="outside valid range"):
             propellant_properties.ThermochemicalProperties(**base_data)
+
+    @pytest.mark.parametrize("field_name", ["qsi_chamber", "qsi_exhaust"])
+    def test_condensed_phase_content_above_one_mole_per_100_grams_is_valid(
+        self, field_name
+    ):
+        # CEA, 50/50 ammonium perchlorate and magnesium at 1000 psi
+        magnesium_oxide_content = 1.2328  # [mol/100 g]
+        props = SolidPropellantPropertiesFactory.build(
+            **{field_name: magnesium_oxide_content}
+        )
+
+        assert getattr(props, field_name) == magnesium_oxide_content
 
     def test_shifting_less_than_frozen_raises_error(self):
         """Test that i_sp_shifting < i_sp_frozen raises ValueError."""

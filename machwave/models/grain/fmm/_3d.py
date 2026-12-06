@@ -30,6 +30,11 @@ ISO_LEVEL_COUNT = 80
 FORK_PARALLEL_CELL_COUNT = 2_000_000
 SPAWN_PARALLEL_CELL_COUNT = 12_000_000
 
+# one repeated slice past each end carries the surface beyond the end slice centers
+END_PAD_WIDTH = ((1, 1), (0, 0), (0, 0))
+# in the padded field, an end face lies half a slice from the first or last index
+END_FACE_INDEX = 0.5
+
 _worker_distance_field: NDArray[np.float64] | None = None
 _worker_inhibited_mask: NDArray[np.bool_] | None = None
 _worker_grid_spacing: tuple[float, float, float] | None = None
@@ -43,10 +48,15 @@ def _compute_iso_surface_area(
 ) -> float:
     """Marching-cubes area [m^2] of one regression iso-level, 0 if empty."""
     measure = extras.require("skimage.measure", extras.FMM)
+    distance_field = np.pad(distance_field, END_PAD_WIDTH, mode="edge")
+    inhibited_mask = np.pad(inhibited_mask, END_PAD_WIDTH, mode="edge")
     try:
         vertices, faces, _, _ = measure.marching_cubes(distance_field, level=level)
     except (ValueError, RuntimeError):
         return 0.0
+    vertices[:, 0] = np.clip(
+        vertices[:, 0], END_FACE_INDEX, distance_field.shape[0] - 1 - END_FACE_INDEX
+    )
     centroids = vertices[faces].mean(axis=1)
     axis_index = (distance_field.shape[1] - 1) / 2
     outside_casing = (

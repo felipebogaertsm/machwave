@@ -1,6 +1,7 @@
 import pytest
 
 import machwave.core.conversions as conversions
+import machwave.core.geometric as geometric
 import machwave.models.nozzle_losses.components.spp1975 as spp1975
 
 
@@ -30,12 +31,24 @@ def test_kinetics_loss_fraction(
 
 
 @pytest.mark.parametrize(
-    "chamber_pressure_psi, throat_diam_in, expansion_ratio, time_s, c1, c2, expected_loss_fraction",
+    (
+        "chamber_pressure_psi",
+        "throat_diameter_inch",
+        "expansion_ratio",
+        "burn_time_s",
+        "c_1",
+        "c_2",
+        "expected_loss_fraction",
+    ),
     [
-        # Ordinary nozzle, t = 0, maximal transient term
+        # ordinary nozzle, zero burn time, maximal transient term
         (1000.0, 1.0, 9.0, 0.0, 0.00365, 0.000937, 0.0275051564250),
-        # Ordinary nozzle, t = 2 s, exponential decay kicks in
+        # ordinary nozzle, 2 s burn time, transient term partly decayed
         (1000.0, 1.0, 9.0, 2.0, 0.00365, 0.000937, 0.0206205742153),
+        # 3 s and 10 s burns, by hand from equation 5.1-4 of the Solid Performance
+        # Program, Volume II
+        (1000.0, 1.0, 9.0, 3.0, 0.00365, 0.000937, 0.0182188592707),
+        (1000.0, 1.0, 9.0, 10.0, 0.00365, 0.000937, 0.0109107982396),
         # Ordinary nozzle, expansion ratio = 15 increases wall area
         (1000.0, 1.0, 15.0, 0.0, 0.00365, 0.000937, 0.0301456514418),
         # Steel nozzle, higher pressure, smaller throat, C2 = 0
@@ -46,20 +59,20 @@ def test_kinetics_loss_fraction(
 )
 def test_boundary_layer_loss_fraction(
     chamber_pressure_psi,
-    throat_diam_in,
+    throat_diameter_inch,
     expansion_ratio,
-    time_s,
-    c1,
-    c2,
+    burn_time_s,
+    c_1,
+    c_2,
     expected_loss_fraction,
 ):
     boundary_layer_loss = spp1975.BoundaryLayerLoss.compute_loss_fraction(
         chamber_pressure=conversions.convert_psi_to_pa(chamber_pressure_psi),
-        throat_diameter=conversions.convert_inch_to_meter(throat_diam_in),
+        throat_diameter=conversions.convert_inch_to_meter(throat_diameter_inch),
         expansion_ratio=expansion_ratio,
-        time=time_s,
-        c_1=c1,
-        c_2=c2,
+        burn_time=burn_time_s,
+        c_1=c_1,
+        c_2=c_2,
     )
 
     assert boundary_layer_loss == pytest.approx(expected_loss_fraction, abs=1e-11)
@@ -73,7 +86,7 @@ def test_boundary_layer_loss_fraction(
         (200.0, 0.05, 1.0, 1000.0, 1.003407514404),  # Large L_c (saturation)
         # Normal operating regime (L_c = 10 in)
         (200.0, 0.05, 1.0, 10.0, 4.007822978255e-2),  # Baseline
-        (200.0, 0.10, 1.0, 10.0, 5.049540534555e-2),  # High condensed phase fraction
+        (200.0, 0.10, 1.0, 10.0, 5.049540534555e-2),  # High condensed phase content
         (200.0, 0.05, 2.0, 10.0, 4.180408656744e-2),  # Large throat
         (1000.0, 0.05, 1.0, 10.0, 6.853280891354e-2),  # High chamber pressure
     ],
@@ -81,12 +94,32 @@ def test_boundary_layer_loss_fraction(
 def test_two_phase_average_particle_size(P_psi, xi, d_throat_in, L_c_in, expected_um):
     size_um = spp1975.TwoPhaseFlowLoss._average_particle_size(
         chamber_pressure_psi=P_psi,
-        mass_fraction_of_condensed_phase=xi,
+        condensed_phase_content=xi,
         throat_diameter_inch=d_throat_in,
         characteristic_length_inch=L_c_in,
     )
 
     assert size_um == pytest.approx(expected_um, abs=1e-6)
+
+
+def test_two_phase_flow_loss_fraction_low_condensed_phase_large_throat_fine_particles():
+    chamber_pressure = conversions.convert_psi_to_pa(1000.0)
+    condensed_phase_content = 0.05
+    throat_diameter = conversions.convert_inch_to_meter(2.5)
+    characteristic_length = conversions.convert_inch_to_meter(40.0)
+    free_chamber_volume = characteristic_length * geometric.get_circle_area(
+        throat_diameter
+    )
+
+    two_phase_loss = spp1975.TwoPhaseFlowLoss.compute_loss_fraction(
+        chamber_pressure=chamber_pressure,
+        condensed_phase_content=condensed_phase_content,
+        expansion_ratio=10.0,
+        throat_diameter=throat_diameter,
+        free_chamber_volume=free_chamber_volume,
+    )
+
+    assert two_phase_loss == pytest.approx(0.0011260764606998788, rel=1e-12)
 
 
 @pytest.mark.parametrize(
@@ -119,7 +152,7 @@ def test_two_phase_average_particle_size(P_psi, xi, d_throat_in, L_c_in, expecte
         # 1 in <= throat < 2 in
         (200.0, 0.05, 10.0, 1.5, 6.0, 0.024446405026319503),
         # throat >= 2 in, particle < 4 um
-        (250.0, 0.05, 12.0, 3.0, 3.0, 0.007967177893556986),
+        (250.0, 0.05, 12.0, 3.0, 3.0, 0.007985081664104306),
         # throat >= 2 in, 4 um <= particle <= 8 um
         (250.0, 0.05, 12.0, 3.0, 6.0, 0.01644734941282387),
         # throat >= 2 in, particle > 8 um
@@ -145,7 +178,7 @@ def test_two_phase_flow_loss_fraction(
 
     two_phase_loss = spp1975.TwoPhaseFlowLoss.compute_loss_fraction(
         chamber_pressure=conversions.convert_psi_to_pa(chamber_psi),
-        mass_fraction_of_condensed_phase=xi,
+        condensed_phase_content=xi,
         expansion_ratio=eps,
         throat_diameter=conversions.convert_inch_to_meter(d_throat_in),
         free_chamber_volume=1e-3,
