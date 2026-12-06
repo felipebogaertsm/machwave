@@ -7,6 +7,7 @@ __all__ = [
     "QuadraticLoss",
     "SingleLinePressureFedFeedSystem",
     "StackedTankPressureFedFeedSystem",
+    "TankPlacement",
     "components",
 ]
 
@@ -24,4 +25,5 @@ from machwave.models.feed_systems.lines import (
     LineState,
     PropellantLine,
     QuadraticLoss,
+    TankPlacement,
 )

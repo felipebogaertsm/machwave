@@ -3,6 +3,11 @@
 import abc
 import dataclasses
 
+import numpy as np
+import numpy.typing as npt
+
+import machwave.core.geometric as geometric
+import machwave.core.mechanics as mechanics
 import machwave.models.feed_systems.tank as tank_models
 import machwave.models.propellants.components as propellant_components
 
@@ -193,6 +198,33 @@ class QuadraticLoss(LineResistance):
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
+class TankPlacement:
+    """
+    The cylinder a tank spans and where it sits along the engine axis.
+
+    Attributes:
+        inner_diameter: Tank inner diameter [m]. The tank length follows from the
+            tank volume.
+        nozzle_exit_to_aft_end_distance: Axial distance from the nozzle exit plane to
+            the aft end of the tank, the end nearest the nozzle [m].
+    """
+
+    inner_diameter: float
+    nozzle_exit_to_aft_end_distance: float
+
+    def __post_init__(self) -> None:
+        if self.inner_diameter <= 0.0:
+            raise ValueError(
+                f"inner_diameter must be strictly positive, got {self.inner_diameter}"
+            )
+        if self.nozzle_exit_to_aft_end_distance < 0.0:
+            raise ValueError(
+                "nozzle_exit_to_aft_end_distance must be non-negative, got "
+                f"{self.nozzle_exit_to_aft_end_distance}"
+            )
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
 class PropellantLine:
     """
     One propellant on its way from a tank to the injector.
@@ -205,12 +237,15 @@ class PropellantLine:
         tank: Tank the line draws from.
         resistance: Hydraulic resistance of the line from the tank to the
             injector. Defaults to a zero fixed pressure drop.
+        tank_placement: Geometry and position of the tank in the engine. Optional.
+            The internal ballistics simulation does not use it.
     """
 
     name: str
     role: propellant_components.ComponentRole
     tank: tank_models.Tank
     resistance: LineResistance = LOSSLESS_LINE
+    tank_placement: TankPlacement | None = None
 
     def __post_init__(self) -> None:
         if not self.name:
@@ -225,5 +260,77 @@ class PropellantLine:
             fluid_mass=self.tank.initial_fluid_mass,
             internal_energy=(
                 None if self.tank.isothermal else self.tank.initial_internal_energy
+            ),
+        )
+
+    def get_mass_properties(
+        self,
+        line_state: LineState,
+        *,
+        placement: TankPlacement,
+        volume: float | None = None,
+    ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """
+        Return the center of gravity and inertia of the propellant in the tank.
+
+        The fluid fills a cylinder of the placement bore, starting at its aft end and
+        as long as the fluid volume over the bore area. Each phase is a uniform
+        cylinder spanning the bore, with the liquid aft and the vapor ahead of it.
+        Tank walls are not included.
+
+        Args:
+            line_state: Fluid mass and internal energy of the line.
+            placement: Bore and aft end of the volume the fluid fills.
+            volume: Volume the fluid fills [m^3]. None for the tank volume.
+
+        Returns:
+            The center of gravity [m] in the engine frame, measured from the nozzle
+            exit with positive x pointing toward the injector, and the 3x3 inertia
+            tensor about it [kg-m^2]. An empty tank gives a NaN center of gravity
+            and zero inertia.
+
+        References:
+            Meriam, J. L., & Kraige, L. G. (2012). Engineering Mechanics: Dynamics,
+            7th ed., Appendix B and Appendix D, Table D/4.
+        """
+        fluid_mass = line_state.fluid_mass
+        if fluid_mass <= 0.0:
+            return np.full(3, np.nan), np.zeros((3, 3), dtype=np.float64)
+
+        internal_energy = line_state.internal_energy
+        fluid_volume = self.tank.volume if volume is None else volume
+        bore_area = geometric.get_circle_area(placement.inner_diameter)
+        fill_length = fluid_volume / bore_area
+
+        # the tank rejects a loading beyond its overfill tolerance; one within it is
+        # all liquid
+        liquid_mass = min(
+            self.tank.get_liquid_mass(fluid_mass, internal_energy, volume=fluid_volume),
+            fluid_mass,
+        )
+        liquid_length = 0.0
+        if liquid_mass > 0.0:
+            liquid_density = self.tank.get_density(
+                fluid_mass, internal_energy, volume=fluid_volume
+            )
+            liquid_length = min(liquid_mass / liquid_density / bore_area, fill_length)
+
+        radius = placement.inner_diameter / 2
+        aft_end = placement.nozzle_exit_to_aft_end_distance
+        vapor_mass = fluid_mass - liquid_mass
+        vapor_length = fill_length - liquid_length
+        return mechanics.get_combined_mass_properties(
+            masses=(liquid_mass, vapor_mass),
+            centers_of_gravity=(
+                np.array([aft_end + liquid_length / 2, 0.0, 0.0]),
+                np.array([aft_end + liquid_length + vapor_length / 2, 0.0, 0.0]),
+            ),
+            moments_of_inertia=(
+                mechanics.get_solid_cylinder_moment_of_inertia(
+                    liquid_mass, liquid_length, radius
+                ),
+                mechanics.get_solid_cylinder_moment_of_inertia(
+                    vapor_mass, vapor_length, radius
+                ),
             ),
         )

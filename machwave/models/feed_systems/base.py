@@ -3,9 +3,12 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from typing import cast
 
+import numpy as np
+import numpy.typing as npt
 import scipy.optimize
 
 import machwave.common.fluid_state as fluid_state_models
+import machwave.core.mechanics as mechanics
 import machwave.models.feed_systems.lines as line_models
 import machwave.models.propellants.components as propellant_components
 import machwave.models.thrust_chamber.injector as injector_models
@@ -141,6 +144,61 @@ class FeedSystem(ABC):
     ) -> tuple[line_models.PropellantLine, ...]:
         """Return every line carrying the given role, in the order they were given."""
         return tuple(line for line in self.lines.values() if line.role == role)
+
+    def get_propellant_mass_properties(
+        self, line_states: Mapping[str, line_models.LineState]
+    ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """
+        Return the center of gravity and inertia of the propellant in every tank.
+
+        Each line's fluid fills the volume `get_tank_volumes` gives, from the aft end
+        of its tank placement. A cycle whose tank boundaries move overrides this.
+
+        Args:
+            line_states: Fluid mass and internal energy of every line, keyed by
+                line name.
+
+        Returns:
+            The center of gravity [m] in the engine frame, measured from the nozzle
+            exit with positive x pointing toward the injector, and the 3x3 inertia
+            tensor about it [kg-m^2]. With no tank placed or every tank empty, the
+            center of gravity is NaN and the inertia zero.
+        """
+        placements = {
+            name: line.tank_placement
+            for name, line in self.lines.items()
+            if line.tank_placement is not None
+        }
+        if not placements:
+            return np.full(3, np.nan), np.zeros((3, 3), dtype=np.float64)
+
+        volumes = self.get_tank_volumes(
+            {name: state.fluid_mass for name, state in line_states.items()}
+        )
+        return self._combine_line_mass_properties(line_states, placements, volumes)
+
+    def _combine_line_mass_properties(
+        self,
+        line_states: Mapping[str, line_models.LineState],
+        placements: Mapping[str, line_models.TankPlacement],
+        volumes: Mapping[str, float],
+    ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """Combine every line's fluid, each filling its volume from its placement."""
+        line_mass_properties = [
+            line.get_mass_properties(
+                line_states[name], placement=placements[name], volume=volumes[name]
+            )
+            for name, line in self.lines.items()
+        ]
+        return mechanics.get_combined_mass_properties(
+            masses=[line_states[name].fluid_mass for name in self.lines],
+            centers_of_gravity=[
+                center_of_gravity for center_of_gravity, _ in line_mass_properties
+            ],
+            moments_of_inertia=[
+                moment_of_inertia for _, moment_of_inertia in line_mass_properties
+            ],
+        )
 
     def get_head_states(
         self, line_states: Mapping[str, line_models.LineState]

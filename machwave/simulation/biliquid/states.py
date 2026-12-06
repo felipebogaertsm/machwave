@@ -6,6 +6,9 @@ import math
 from collections.abc import Mapping
 from typing import Callable
 
+import numpy as np
+import numpy.typing as npt
+
 import machwave.common.fluid_state as fluid_state_models
 import machwave.core.mass_balance as mass_balance
 import machwave.core.solvers.rk4 as rk4
@@ -151,6 +154,9 @@ class BiliquidEngineState(simulation_states.MotorState):
         ] = {name: [] for name in self.lines}
         self.oxidizer_to_fuel_ratio: simulation_states.SimulationStateArray = []
 
+        self.propellant_cog: list[npt.NDArray[np.float64]] = []
+        self.propellant_moi: list[npt.NDArray[np.float64]] = []
+
     def _evaluate_propellant_properties(
         self,
         chamber_pressure: float,
@@ -199,18 +205,24 @@ class BiliquidEngineState(simulation_states.MotorState):
             name: series[-1] for name, series in self.fluid_mass_per_line.items()
         }
 
+        line_states = {
+            name: line_models.LineState(
+                fluid_mass=fluid_masses[name],
+                internal_energy=self.internal_energy_per_line[name],
+            )
+            for name in self.lines
+        }
+
         propellant_mass = sum(fluid_masses.values())
         self.propellant_mass.append(propellant_mass)
 
-        head_states = feed_system.get_head_states(
-            {
-                name: line_models.LineState(
-                    fluid_mass=fluid_masses[name],
-                    internal_energy=self.internal_energy_per_line[name],
-                )
-                for name in self.lines
-            }
+        propellant_cog, propellant_moi = feed_system.get_propellant_mass_properties(
+            line_states
         )
+        self.propellant_cog.append(propellant_cog)
+        self.propellant_moi.append(propellant_moi)
+
+        head_states = feed_system.get_head_states(line_states)
 
         head_pressures = {name: head.pressure for name, head in head_states.items()}
         tank_temperatures = {
