@@ -3,7 +3,11 @@
 !!! note "Requires the `liquid` extra"
     `pip install machwave[liquid]`. Constructing a `Tank` without it raises an `ImportError` naming that command.
 
-Stateless two-phase propellant tank model backed by CoolProp. The `Tank` carries no propellant state: `get_state(line_state)` resolves the fluid at the line state supplied by the caller and returns a frozen `TankFluidState`. It holds the temperature, the pressure from two-phase equilibrium (saturation pressure while liquid is present, single-phase vapour from the real-gas equation of state otherwise), the saturated densities, the density the tank delivers, the liquid mass and whether liquid is still delivered.
+Stateless two-phase propellant tank model backed by CoolProp.
+The `Tank` carries no propellant state.
+`get_state(line_state)` resolves the fluid at the line state the caller supplies and returns a frozen `TankFluidState`.
+While liquid is present the pressure is the saturation pressure.
+Once vapour alone remains it follows the real-gas equation of state.
 
 A tank runs an energy balance by default.
 Its internal energy is a second state variable that the integrator carries beside the mass.

@@ -413,8 +413,7 @@ class BiliquidEngineState(simulation_states.MotorState):
             mass_drawn = mass_flows[name] * time_step
             if mass_drawn >= tank_state.fluid_mass:
                 continue
-            liquid_mass = tank_state.liquid_mass
-            if liquid_mass <= 0.0 or liquid_mass >= mass_drawn:
+            if tank_state.liquid_mass <= 0.0 or tank_state.liquid_mass >= mass_drawn:
                 continue
             vapor_head_states[name] = dataclasses.replace(
                 head_states[name], density=tank_state.vapor_density

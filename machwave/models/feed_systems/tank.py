@@ -13,7 +13,7 @@ DEPRECATED_QUERY_REMOVAL_VERSION = "0.12.0"
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class TankFluidState:
     """
-    The fluid in a tank at one mass, internal energy and volume.
+    The fluid in a tank at one line state and volume.
 
     Attributes:
         fluid_mass: Total mass of fluid in the tank [kg].
@@ -24,7 +24,7 @@ class TankFluidState:
             [kg/m^3].
         saturated_vapor_density: Saturated vapor density at the temperature
             [kg/m^3].
-        density: Density of the fluid the tank delivers [kg/m^3]: the saturated
+        density: Density of the fluid the tank delivers [kg/m^3]. The saturated
             liquid while liquid remains, the bulk density once vapor alone does.
         liquid_mass: Mass of liquid in the tank [kg].
         is_delivering_liquid: Whether the tank still holds liquid to feed, which
@@ -43,7 +43,7 @@ class TankFluidState:
 
     @property
     def vapor_density(self) -> float:
-        """Vapor density [kg/m^3]: saturated while liquid remains, bulk after."""
+        """Vapor density [kg/m^3]. Saturated while liquid remains, bulk after."""
         if self.is_delivering_liquid:
             return self.saturated_vapor_density
         return self.density
@@ -373,12 +373,9 @@ class Tank:
         """
         Resolve the fluid in the tank at a line state.
 
-        An isothermal tank stays at the temperature it was loaded at. A tank
-        running an energy balance reads the temperature and pressure off the state
-        its mass and internal energy fix. While liquid remains, the pressure is the
-        saturation pressure. Once vapor alone remains, it follows the real-gas
-        equation of state at the bulk density, which keeps it continuous at the
-        phase boundary.
+        The pressure is the saturation pressure while liquid remains. Once vapor
+        alone remains, it follows the real-gas equation of state at the bulk
+        density, which keeps it continuous at the phase boundary.
 
         Args:
             line_state: Fluid mass and internal energy of the line. The internal
