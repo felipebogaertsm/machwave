@@ -214,3 +214,19 @@ def convert_kgm3_to_gcc(density_kgm3: float) -> float:
         Density in g/cc.
     """
     return density_kgm3 / 1000.0
+
+
+def convert_mass_fraction_to_mol_per_100_g(
+    mass_fraction: float, molar_mass_g_per_mol: float
+) -> float:
+    """
+    Converts the mass fraction of a species to moles per 100 g of mixture.
+
+    Args:
+        mass_fraction: Mass fraction of the species.
+        molar_mass_g_per_mol: Molar mass of the species [g/mol].
+
+    Returns:
+        Species content [mol/100 g].
+    """
+    return 100.0 * mass_fraction / molar_mass_g_per_mol

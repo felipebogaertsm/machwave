@@ -156,7 +156,7 @@ class SolidPropellant(propellant_base.Propellant):
         Pre-defined properties are a fixed override: they are returned as given
         for every chamber pressure, so a propellant carrying them holds the same
         flame temperature, isentropic exponents, molecular weights and condensed
-        phase fractions for a whole burn. Without them the thermochemical
+        phase content for a whole burn. Without them the thermochemical
         service is queried at the chamber pressure through the parent class, and
         the properties follow it.
 
