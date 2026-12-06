@@ -40,6 +40,10 @@ def build_engine_with_a_diluent_line():
             volume=1.0e-3,
             temperature=300.0,
             initial_fluid_mass=0.5,
+            isothermal=True,
+        ),
+        resistance=feed_systems_models.QuadraticLoss.from_design_point(
+            pressure_drop=2e5, mass_flow=0.13, density=997.0, flow_area=9.37e-5
         ),
         tank_placement=TankPlacementFactory.build(
             inner_diameter=0.1, nozzle_exit_to_aft_end_distance=0.1
@@ -49,7 +53,6 @@ def build_engine_with_a_diluent_line():
         lines=[*feed_system.lines.values(), diluent_line],
         pressurizing_line="oxidizer",
         piston_loss=feed_system.piston_loss,
-        line_losses={**feed_system.line_losses, DILUENT_LINE_NAME: 2e5},
     )
     motor.thrust_chamber.injector = thrust_chamber_models.Injector(
         elements={

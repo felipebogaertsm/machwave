@@ -8,8 +8,10 @@ it can be reused by benchmarks under tests/benchmarks/.
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import io
+import math
 import warnings
 
 import numpy as np
@@ -19,6 +21,7 @@ import scipy.constants
 import machwave.core.geometric as geometric
 import machwave.models.feed_systems as feed_systems_models
 import machwave.models.motors as motors_models
+import machwave.models.thrust_chamber as thrust_chamber_models
 import machwave.simulation.biliquid as biliquid_simulation
 import machwave.simulation.states as simulation_states
 from tests.test_simulations import motor_builders
@@ -77,10 +80,9 @@ def test_time_step_longer_than_the_time_constant_matches_the_default_step(
         np.interp(1.0, simulation_result.time, simulation_result.chamber_pressure),
         rel=1e-9,
     )
-    # the lines drain with first-order accuracy in time, so burnout shifts with the
-    # step. Measured relative difference: 2.1e-5
+    # burnout lands on a step and the impulse sum is trapezoidal. Measured 1.5e-5
     assert coarse_result.total_impulse == pytest.approx(
-        simulation_result.total_impulse, rel=1e-3
+        simulation_result.total_impulse, rel=1e-4
     )
 
 
@@ -217,6 +219,33 @@ def test_exit_pressure_is_finite_and_positive(
     assert np.all(simulation_result.exit_pressure > 0.0)
 
 
+def test_the_oxidizer_element_flows_less_than_its_incompressible_limit() -> None:
+    first_oxidizer_flows = {}
+    for non_equilibrium_factor in (1.0, math.inf):
+        motor, params = motor_builders.build_1kn_biliquid_engine(dyer_oxidizer=True)
+        elements = motor.thrust_chamber.injector.elements
+        motor.thrust_chamber.injector = thrust_chamber_models.Injector(
+            elements={
+                **elements,
+                "oxidizer": dataclasses.replace(
+                    elements["oxidizer"],
+                    non_equilibrium_factor=non_equilibrium_factor,
+                ),
+            }
+        )
+        state = biliquid_simulation.BiliquidEngineState(
+            motor=motor,
+            igniter_pressure=params.igniter_pressure,
+            external_pressure=params.external_pressure,
+        )
+        state.run_timestep(d_t=params.d_t, external_pressure=params.external_pressure)
+        first_oxidizer_flows[non_equilibrium_factor] = state.mass_flow_rate_per_line[
+            "oxidizer"
+        ][-1]
+
+    assert 0.0 < first_oxidizer_flows[1.0] < first_oxidizer_flows[math.inf]
+
+
 def test_propellant_mass_properties_are_recorded_every_timestep(
     simulation_result: biliquid_simulation.BiliquidSimulationResult,
 ) -> None:
@@ -279,7 +308,6 @@ def test_unplaced_tanks_leave_no_center_of_gravity_and_zero_inertia() -> None:
         ],
         pressurizing_line=feed_system.pressurizing_line,
         piston_loss=feed_system.piston_loss,
-        line_losses=feed_system.line_losses,
     )
     state = biliquid_simulation.BiliquidEngineState(
         motor=motor,
@@ -320,6 +348,57 @@ def test_run_timestep_sets_end_burn_when_oxidizer_exhausts() -> None:
 
     assert state.end_burn is True
     assert state.burn_time == pytest.approx(state.time[-1])
+
+
+def test_run_timestep_sets_end_burn_when_a_fixed_line_drop_reaches_the_chamber() -> (
+    None
+):
+    motor, params = motor_builders.build_1kn_biliquid_engine()
+    lines = motor.feed_system.lines
+    oxidizer_tank = lines["oxidizer"].tank
+    head_pressure = oxidizer_tank.get_pressure(oxidizer_tank.initial_fluid_mass)
+    fixed_drop_motor = copy.copy(motor)
+    fixed_drop_motor.feed_system = feed_systems_models.StackedTankPressureFedFeedSystem(
+        lines=[
+            lines["oxidizer"],
+            dataclasses.replace(
+                lines["fuel"],
+                resistance=feed_systems_models.FixedPressureDrop(
+                    pressure_drop=head_pressure
+                ),
+            ),
+        ],
+        pressurizing_line="oxidizer",
+        piston_loss=1e5,
+    )
+    state = biliquid_simulation.BiliquidEngineState(
+        motor=fixed_drop_motor,
+        igniter_pressure=params.igniter_pressure,
+        external_pressure=params.external_pressure,
+    )
+
+    state.run_timestep(d_t=1e-4, external_pressure=1e5)
+
+    assert state.mass_flow_rate_per_line["fuel"][-1] == 0.0
+    assert state.end_burn is True
+    assert state.burn_time == pytest.approx(state.time[-1])
+
+
+def test_a_quadratic_line_loss_feeds_within_its_design_drop_of_the_head() -> None:
+    """A fixed 2 bar line loss would have ended the burn this close to the head."""
+    state = _build_state_for_burnout_test()
+    feed_system = state.motor.feed_system
+    head_states = feed_system.get_head_states(
+        {name: line.initial_state for name, line in feed_system.lines.items()}
+    )
+    state.chamber_pressure[-1] = (
+        min(head.pressure for head in head_states.values()) - 1e4
+    )
+
+    state.run_timestep(d_t=1e-4, external_pressure=1e5)
+
+    assert state.end_burn is False
+    assert all(series[-1] > 0.0 for series in state.mass_flow_rate_per_line.values())
 
 
 def test_a_line_capped_at_its_remaining_mass_drains_to_zero() -> None:
@@ -483,20 +562,20 @@ def test_simulation_runs_through_burnout_without_crashing(
     assert simulation_result.propellant_mass[-1] <= simulation_result.propellant_mass[0]
 
 
-def test_combustion_efficiency_derates_chamber_not_thrust_coefficient() -> None:
-    """Combustion efficiency acts on the chamber side, not the thrust coefficient.
+def test_efficiency_derates_the_chamber_not_the_thrust_coefficient() -> None:
+    """The efficiency acts on the chamber side, not the thrust coefficient.
 
     The nozzle efficiency applied to the thrust coefficient depends only on
-    geometry and nozzle losses, so it is independent of the motor's combustion
-    efficiency. Combustion efficiency instead derates the flame temperature fed
-    to the chamber-pressure solver, so the chamber-pressure path responds to it.
+    geometry and nozzle losses, so it does not depend on the characteristic
+    velocity efficiency. That efficiency derates the characteristic velocity of
+    the chamber, so the chamber-pressure path responds to it.
     """
 
     def first_step(
-        combustion_efficiency: float,
+        characteristic_velocity_efficiency: float,
     ) -> biliquid_simulation.BiliquidEngineState:
         motor, params = motor_builders.build_1kn_biliquid_engine()
-        motor.combustion_efficiency = combustion_efficiency
+        motor.characteristic_velocity_efficiency = characteristic_velocity_efficiency
         state = biliquid_simulation.BiliquidEngineState(
             motor=motor,
             igniter_pressure=params.igniter_pressure,
@@ -510,3 +589,51 @@ def test_combustion_efficiency_derates_chamber_not_thrust_coefficient() -> None:
 
     assert derated.nozzle_efficiency[-1] == pytest.approx(full.nozzle_efficiency[-1])
     assert derated.chamber_pressure[-1] != pytest.approx(full.chamber_pressure[-1])
+
+
+@pytest.mark.parametrize(
+    "characteristic_velocity_efficiency, discharge_coefficient",
+    [(1.0, 1.0), (0.9, 1.0), (0.9, 0.9)],
+)
+def test_the_steady_state_delivers_the_recorded_characteristic_velocity(
+    characteristic_velocity_efficiency: float, discharge_coefficient: float
+) -> None:
+    """At steady state, pressure times throat area over mass flow is the real c*."""
+    motor, params = motor_builders.build_1kn_biliquid_engine()
+    motor.characteristic_velocity_efficiency = characteristic_velocity_efficiency
+    motor.thrust_chamber.nozzle.discharge_coefficient = discharge_coefficient
+    state = biliquid_simulation.BiliquidEngineState(
+        motor=motor,
+        igniter_pressure=params.igniter_pressure,
+        external_pressure=params.external_pressure,
+    )
+    while not state.end_thrust:
+        state.run_timestep(d_t=params.d_t, external_pressure=params.external_pressure)
+    result = state.result_class.from_state(state)
+    steady_state_index = 199
+
+    # the step computed its flows at the pressure it started from
+    chamber_pressure = result.chamber_pressure[steady_state_index]
+    # steady to round-off, so the stored gas term is negligible
+    assert result.chamber_pressure[steady_state_index + 1] == pytest.approx(
+        chamber_pressure, rel=1e-12
+    )
+    mass_flow = sum(
+        series[steady_state_index] for series in result.mass_flow_rate_per_line.values()
+    )
+    throat_area = motor.thrust_chamber.nozzle.get_throat_area()
+    delivered_characteristic_velocity = (
+        chamber_pressure * discharge_coefficient * throat_area / mass_flow
+    )
+
+    # the pressure change allowed above leaves an inflow-outflow imbalance of at most
+    # 1e-12 times the residence time over the step, far inside this tolerance
+    assert delivered_characteristic_velocity == pytest.approx(
+        result.characteristic_velocity[steady_state_index], rel=1e-9
+    )
+    # one multiplication, so only round-off separates them
+    assert result.characteristic_velocity[steady_state_index] == pytest.approx(
+        characteristic_velocity_efficiency
+        * result.ideal_characteristic_velocity[steady_state_index],
+        rel=1e-12,
+    )
