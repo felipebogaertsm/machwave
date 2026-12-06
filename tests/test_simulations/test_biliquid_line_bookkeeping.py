@@ -49,6 +49,7 @@ def build_engine_with_a_diluent_line():
         lines=[*feed_system.lines.values(), diluent_line],
         pressurizing_line="oxidizer",
         piston_loss=feed_system.piston_loss,
+        stack_placement=feed_system.stack_placement,
     )
     motor.thrust_chamber.injector = thrust_chamber_models.Injector(
         elements={

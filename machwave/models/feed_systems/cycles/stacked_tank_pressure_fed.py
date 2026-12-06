@@ -1,5 +1,9 @@
 from collections.abc import Mapping, Sequence
 
+import numpy as np
+import numpy.typing as npt
+
+import machwave.core.geometric as geometric
 import machwave.models.feed_systems.base as feed_system_base
 import machwave.models.feed_systems.lines as line_models
 import machwave.models.feed_systems.tank as tank
@@ -18,6 +22,9 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
     work on the piston. Tanks below the piston must be isothermal, because they stay
     liquid-full at their loading temperature.
 
+    The stack is one bore. The lines below the piston fill it from its aft end, each
+    a liquid column, and the top of the stack fills it from the piston forward.
+
     References:
         Cengel, Y. A., & Boles, M. A. (2015). Thermodynamics: An Engineering
         Approach, 8th ed., Ch. 5.
@@ -28,6 +35,7 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
         lines: Sequence[line_models.PropellantLine],
         pressurizing_line: str,
         piston_loss: float = 0.0,
+        stack_placement: line_models.TankPlacement | None = None,
     ):
         """
         Initialize the StackedTankPressureFedFeedSystem.
@@ -38,16 +46,26 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
                 tank pressure drives every line.
             piston_loss: Pressure loss across the piston [Pa], taken by every
                 line below the top of the stack.
+            stack_placement: Bore of the stack and the position of its aft end.
+                Optional. The internal ballistics simulation does not use it.
 
         Raises:
             ValueError: If the pressurizing line is not one of the lines, if the
-                piston loss is negative, or if a tank below the piston is not
-                isothermal.
+                piston loss is negative, if a tank below the piston is not
+                isothermal, or if a line has a tank placement of its own.
         """
         super().__init__(lines)
 
         self.pressurizing_line = pressurizing_line
         self.piston_loss = piston_loss
+        self.stack_placement = stack_placement
+
+        placed_lines = [line.name for line in lines if line.tank_placement is not None]
+        if placed_lines:
+            raise ValueError(
+                f"lines {placed_lines} have a tank_placement, but the tanks of a "
+                "stack share one bore; place it with stack_placement"
+            )
 
         self._validate_pressure_losses()
 
@@ -70,6 +88,7 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
             line_models.LOSSLESS_LINE
         ),
         fuel_line_resistance: line_models.LineResistance = line_models.LOSSLESS_LINE,
+        stack_placement: line_models.TankPlacement | None = None,
     ) -> "StackedTankPressureFedFeedSystem":
         """
         Build the two-line system a biliquid engine runs on.
@@ -86,6 +105,8 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
                 Defaults to a zero fixed pressure drop.
             fuel_line_resistance: Hydraulic resistance of the fuel line. Defaults to
                 a zero fixed pressure drop.
+            stack_placement: Bore of the stack and the position of its aft end,
+                where the fuel sits.
 
         Raises:
             ValueError: If the piston loss is negative.
@@ -107,6 +128,7 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
             ],
             pressurizing_line="oxidizer",
             piston_loss=piston_loss,
+            stack_placement=stack_placement,
         )
 
     def _validate_pressure_losses(self) -> None:
@@ -153,6 +175,44 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
             self.lines[self.pressurizing_line].tank.volume + swept_volume
         )
         return volumes
+
+    def get_propellant_mass_properties(
+        self, line_states: Mapping[str, line_models.LineState]
+    ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """
+        Return the center of gravity and inertia of the propellant in the stack.
+
+        The lines below the piston stack up from the aft end of the bore in the order
+        they were given, each filling the volume of its liquid. The piston sits ahead
+        of them, and the top of the stack fills the bore forward of it.
+
+        Args:
+            line_states: Fluid mass and internal energy of every line, keyed by
+                line name.
+
+        Returns:
+            The center of gravity [m] in the engine frame, measured from the nozzle
+            exit with positive x pointing toward the injector, and the 3x3 inertia
+            tensor about it [kg-m^2]. With no stack placement or every tank empty,
+            the center of gravity is NaN and the inertia zero.
+        """
+        stack_placement = self.stack_placement
+        if stack_placement is None:
+            return np.full(3, np.nan), np.zeros((3, 3), dtype=np.float64)
+
+        volumes = self.get_tank_volumes(
+            {name: state.fluid_mass for name, state in line_states.items()}
+        )
+        bore_area = geometric.get_circle_area(stack_placement.inner_diameter)
+        aft_end = stack_placement.nozzle_exit_to_aft_end_distance
+        placements = {}
+        for name in (*self._lower_line_names, self.pressurizing_line):
+            placements[name] = line_models.TankPlacement(
+                inner_diameter=stack_placement.inner_diameter,
+                nozzle_exit_to_aft_end_distance=aft_end,
+            )
+            aft_end += volumes[name] / bore_area
+        return self._combine_line_mass_properties(line_states, placements, volumes)
 
     def get_head_pressures(
         self, line_states: Mapping[str, line_models.LineState]

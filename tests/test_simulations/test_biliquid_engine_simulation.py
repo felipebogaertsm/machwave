@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 import scipy.constants
 
+import machwave.core.geometric as geometric
 import machwave.models.feed_systems as feed_systems_models
 import machwave.models.motors as motors_models
 import machwave.models.thrust_chamber as thrust_chamber_models
@@ -243,6 +244,56 @@ def test_the_oxidizer_element_flows_less_than_its_incompressible_limit() -> None
         ][-1]
 
     assert 0.0 < first_oxidizer_flows[1.0] < first_oxidizer_flows[math.inf]
+
+
+def test_propellant_mass_properties_are_recorded_every_timestep(
+    simulation_result: biliquid_simulation.BiliquidSimulationResult,
+) -> None:
+    assert simulation_result.propellant_cog.shape == (simulation_result.time.size, 3)
+    assert simulation_result.propellant_moi.shape == (
+        simulation_result.time.size,
+        3,
+        3,
+    )
+    assert np.all(np.isfinite(simulation_result.propellant_moi))
+
+
+def test_initial_propellant_mass_properties_are_the_loaded_tanks(
+    simulated_motor_and_result: tuple[
+        motors_models.BiliquidEngine, biliquid_simulation.BiliquidSimulationResult
+    ],
+) -> None:
+    motor, result = simulated_motor_and_result
+    feed_system = motor.feed_system
+
+    loaded_center_of_gravity, loaded_moment_of_inertia = (
+        feed_system.get_propellant_mass_properties(
+            {name: line.initial_state for name, line in feed_system.lines.items()}
+        )
+    )
+
+    np.testing.assert_allclose(result.propellant_cog[0], loaded_center_of_gravity)
+    np.testing.assert_allclose(result.propellant_moi[0], loaded_moment_of_inertia)
+
+
+def test_unplaced_tanks_leave_no_center_of_gravity_and_zero_inertia() -> None:
+    motor, params = motor_builders.build_1kn_biliquid_engine()
+    feed_system = motor.feed_system
+    motor.feed_system = feed_systems_models.StackedTankPressureFedFeedSystem(
+        lines=list(feed_system.lines.values()),
+        pressurizing_line=feed_system.pressurizing_line,
+        piston_loss=feed_system.piston_loss,
+    )
+    state = biliquid_simulation.BiliquidEngineState(
+        motor=motor,
+        igniter_pressure=params.igniter_pressure,
+        external_pressure=params.external_pressure,
+    )
+
+    state.run_timestep(d_t=params.d_t, external_pressure=params.external_pressure)
+
+    assert np.isnan(state.propellant_cog[-1]).all()
+    np.testing.assert_array_equal(state.propellant_moi[-1], np.zeros((3, 3)))
 
 
 def _build_state_for_burnout_test() -> biliquid_simulation.BiliquidEngineState:

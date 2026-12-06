@@ -35,6 +35,7 @@ from tests.factories import (
     SolidMotorThrustChamberFactory,
     StackedTankPressureFedFeedSystemFactory,
     TankFactory,
+    TankPlacementFactory,
 )
 
 
@@ -319,6 +320,9 @@ def build_1kn_biliquid_engine(
             mass_flow=fuel_line_flow,
             density=783.45,
             flow_area=9.37e-5,
+        ),
+        stack_placement=TankPlacementFactory.build(
+            inner_diameter=0.1, nozzle_exit_to_aft_end_distance=0.25
         ),
     )
 

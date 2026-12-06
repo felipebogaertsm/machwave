@@ -1,10 +1,17 @@
 import dataclasses
+import math
 
+import numpy as np
 import pytest
 
 import machwave.models.feed_systems.lines as line_models
 import machwave.models.propellants as propellants_models
-from tests.factories import PropellantLineFactory, TankFactory
+from tests.factories import PropellantLineFactory, TankFactory, TankPlacementFactory
+
+TANK_VOLUME = 0.01
+TANK_INNER_RADIUS = 0.1
+TANK_LENGTH = TANK_VOLUME / (math.pi * TANK_INNER_RADIUS**2)
+TANK_AFT_END = 0.3
 
 RESISTANCE = line_models.QuadraticLoss(loss_coefficient=4.0, flow_area=1.0e-4)
 
@@ -166,3 +173,128 @@ def test_only_the_fixed_drop_is_independent_of_the_flow():
     assert not line_models.FixedPressureDrop(pressure_drop=2e5).depends_on_flow
     assert RESISTANCE.depends_on_flow
     assert LinearLoss().depends_on_flow
+
+
+class TestTankPlacement:
+    def test_a_tank_at_the_nozzle_exit_is_valid(self):
+        placement = TankPlacementFactory.build(nozzle_exit_to_aft_end_distance=0.0)
+
+        assert placement.nozzle_exit_to_aft_end_distance == 0.0
+
+    @pytest.mark.parametrize("inner_diameter", [0.0, -0.1])
+    def test_rejects_a_non_positive_inner_diameter(self, inner_diameter):
+        with pytest.raises(ValueError, match="inner_diameter"):
+            TankPlacementFactory.build(inner_diameter=inner_diameter)
+
+    def test_rejects_a_negative_nozzle_exit_to_aft_end_distance(self):
+        with pytest.raises(ValueError, match="nozzle_exit_to_aft_end_distance"):
+            TankPlacementFactory.build(nozzle_exit_to_aft_end_distance=-0.1)
+
+
+def build_line(**tank_overrides):
+    tank = TankFactory.build(
+        **{"volume": TANK_VOLUME, "isothermal": True, **tank_overrides}
+    )
+    return PropellantLineFactory.build(tank=tank)
+
+
+def build_tank_placement():
+    return TankPlacementFactory.build(
+        inner_diameter=2 * TANK_INNER_RADIUS,
+        nozzle_exit_to_aft_end_distance=TANK_AFT_END,
+    )
+
+
+class TestPropellantLineMassProperties:
+    @pytest.mark.parametrize(
+        "fill", ["saturated_liquid", "overfilled_liquid", "vapor_only"]
+    )
+    def test_a_single_phase_fills_the_tank_as_a_uniform_cylinder(self, fill):
+        line = build_line()
+        tank = line.tank
+        fluid_mass = {
+            "saturated_liquid": tank.saturated_liquid_density * TANK_VOLUME,
+            "overfilled_liquid": 1.005 * tank.saturated_liquid_density * TANK_VOLUME,
+            "vapor_only": 0.5 * tank.saturated_vapor_density * TANK_VOLUME,
+        }[fill]
+
+        center_of_gravity, moment_of_inertia = line.get_mass_properties(
+            line_models.LineState(fluid_mass=fluid_mass),
+            placement=build_tank_placement(),
+        )
+
+        transverse = fluid_mass * (TANK_INNER_RADIUS**2 / 4 + TANK_LENGTH**2 / 12)
+        np.testing.assert_allclose(
+            center_of_gravity, [TANK_AFT_END + TANK_LENGTH / 2, 0.0, 0.0]
+        )
+        np.testing.assert_allclose(
+            moment_of_inertia,
+            np.diag([fluid_mass * TANK_INNER_RADIUS**2 / 2, transverse, transverse]),
+        )
+
+    def test_liquid_settled_over_half_the_tank_under_vapor(self):
+        line = build_line()
+        liquid_density = line.tank.saturated_liquid_density
+        vapor_density = line.tank.saturated_vapor_density
+        liquid_mass = liquid_density * TANK_VOLUME / 2
+        vapor_mass = vapor_density * TANK_VOLUME / 2
+
+        center_of_gravity, moment_of_inertia = line.get_mass_properties(
+            line_models.LineState(fluid_mass=liquid_mass + vapor_mass),
+            placement=build_tank_placement(),
+        )
+
+        liquid_position = TANK_AFT_END + TANK_LENGTH / 4
+        vapor_position = TANK_AFT_END + 3 * TANK_LENGTH / 4
+        expected_position = (
+            liquid_mass * liquid_position + vapor_mass * vapor_position
+        ) / (liquid_mass + vapor_mass)
+        phase_transverse_moment_per_mass = (
+            TANK_INNER_RADIUS**2 / 4 + (TANK_LENGTH / 2) ** 2 / 12
+        )
+        transverse = (
+            (liquid_mass + vapor_mass) * phase_transverse_moment_per_mass
+            + liquid_mass * (liquid_position - expected_position) ** 2
+            + vapor_mass * (vapor_position - expected_position) ** 2
+        )
+        np.testing.assert_allclose(center_of_gravity, [expected_position, 0.0, 0.0])
+        np.testing.assert_allclose(
+            moment_of_inertia,
+            np.diag(
+                [
+                    (liquid_mass + vapor_mass) * TANK_INNER_RADIUS**2 / 2,
+                    transverse,
+                    transverse,
+                ]
+            ),
+        )
+
+    def test_an_empty_tank_has_no_center_of_gravity_and_no_inertia(self):
+        center_of_gravity, moment_of_inertia = build_line().get_mass_properties(
+            line_models.LineState(fluid_mass=0.0), placement=build_tank_placement()
+        )
+
+        assert np.isnan(center_of_gravity).all()
+        np.testing.assert_array_equal(moment_of_inertia, np.zeros((3, 3)))
+
+    def test_a_tank_running_an_energy_balance_matches_at_its_loaded_state(self):
+        energy_balance_line = build_line(isothermal=False)
+        isothermal_line = build_line(isothermal=True)
+
+        energy_balance_center_of_gravity, energy_balance_moment_of_inertia = (
+            energy_balance_line.get_mass_properties(
+                energy_balance_line.initial_state, placement=build_tank_placement()
+            )
+        )
+        isothermal_center_of_gravity, isothermal_moment_of_inertia = (
+            isothermal_line.get_mass_properties(
+                isothermal_line.initial_state, placement=build_tank_placement()
+            )
+        )
+
+        np.testing.assert_allclose(
+            energy_balance_center_of_gravity, isothermal_center_of_gravity
+        )
+        np.testing.assert_allclose(
+            energy_balance_moment_of_inertia, isothermal_moment_of_inertia
+        )
