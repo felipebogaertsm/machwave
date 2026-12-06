@@ -191,16 +191,17 @@ class TestTankPlacement:
             TankPlacementFactory.build(nozzle_exit_to_aft_end_distance=-0.1)
 
 
-def build_placed_line(**tank_overrides):
+def build_line(**tank_overrides):
     tank = TankFactory.build(
         **{"volume": TANK_VOLUME, "isothermal": True, **tank_overrides}
     )
-    return PropellantLineFactory.build(
-        tank=tank,
-        tank_placement=TankPlacementFactory.build(
-            inner_diameter=2 * TANK_INNER_RADIUS,
-            nozzle_exit_to_aft_end_distance=TANK_AFT_END,
-        ),
+    return PropellantLineFactory.build(tank=tank)
+
+
+def build_tank_placement():
+    return TankPlacementFactory.build(
+        inner_diameter=2 * TANK_INNER_RADIUS,
+        nozzle_exit_to_aft_end_distance=TANK_AFT_END,
     )
 
 
@@ -209,7 +210,7 @@ class TestPropellantLineMassProperties:
         "fill", ["saturated_liquid", "overfilled_liquid", "vapor_only"]
     )
     def test_a_single_phase_fills_the_tank_as_a_uniform_cylinder(self, fill):
-        line = build_placed_line()
+        line = build_line()
         tank = line.tank
         fluid_mass = {
             "saturated_liquid": tank.saturated_liquid_density * TANK_VOLUME,
@@ -218,7 +219,8 @@ class TestPropellantLineMassProperties:
         }[fill]
 
         center_of_gravity, moment_of_inertia = line.get_mass_properties(
-            line_models.LineState(fluid_mass=fluid_mass)
+            line_models.LineState(fluid_mass=fluid_mass),
+            placement=build_tank_placement(),
         )
 
         transverse = fluid_mass * (TANK_INNER_RADIUS**2 / 4 + TANK_LENGTH**2 / 12)
@@ -231,14 +233,15 @@ class TestPropellantLineMassProperties:
         )
 
     def test_liquid_settled_over_half_the_tank_under_vapor(self):
-        line = build_placed_line()
+        line = build_line()
         liquid_density = line.tank.saturated_liquid_density
         vapor_density = line.tank.saturated_vapor_density
         liquid_mass = liquid_density * TANK_VOLUME / 2
         vapor_mass = vapor_density * TANK_VOLUME / 2
 
         center_of_gravity, moment_of_inertia = line.get_mass_properties(
-            line_models.LineState(fluid_mass=liquid_mass + vapor_mass)
+            line_models.LineState(fluid_mass=liquid_mass + vapor_mass),
+            placement=build_tank_placement(),
         )
 
         liquid_position = TANK_AFT_END + TANK_LENGTH / 4
@@ -266,30 +269,27 @@ class TestPropellantLineMassProperties:
             ),
         )
 
-    def test_rejects_a_fill_denser_than_the_overfill_tolerance_allows(self):
-        line = build_placed_line(overfill_tolerance=0.01)
-        fluid_mass = 1.02 * line.tank.saturated_liquid_density * TANK_VOLUME
-
-        with pytest.raises(ValueError, match="'oxidizer' is overfilled"):
-            line.get_mass_properties(line_models.LineState(fluid_mass=fluid_mass))
-
     def test_an_empty_tank_has_no_center_of_gravity_and_no_inertia(self):
-        center_of_gravity, moment_of_inertia = build_placed_line().get_mass_properties(
-            line_models.LineState(fluid_mass=0.0)
+        center_of_gravity, moment_of_inertia = build_line().get_mass_properties(
+            line_models.LineState(fluid_mass=0.0), placement=build_tank_placement()
         )
 
         assert np.isnan(center_of_gravity).all()
         np.testing.assert_array_equal(moment_of_inertia, np.zeros((3, 3)))
 
     def test_a_tank_running_an_energy_balance_matches_at_its_loaded_state(self):
-        energy_balance_line = build_placed_line(isothermal=False)
-        isothermal_line = build_placed_line(isothermal=True)
+        energy_balance_line = build_line(isothermal=False)
+        isothermal_line = build_line(isothermal=True)
 
         energy_balance_center_of_gravity, energy_balance_moment_of_inertia = (
-            energy_balance_line.get_mass_properties(energy_balance_line.initial_state)
+            energy_balance_line.get_mass_properties(
+                energy_balance_line.initial_state, placement=build_tank_placement()
+            )
         )
         isothermal_center_of_gravity, isothermal_moment_of_inertia = (
-            isothermal_line.get_mass_properties(isothermal_line.initial_state)
+            isothermal_line.get_mass_properties(
+                isothermal_line.initial_state, placement=build_tank_placement()
+            )
         )
 
         np.testing.assert_allclose(

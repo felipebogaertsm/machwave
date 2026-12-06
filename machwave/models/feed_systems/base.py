@@ -107,8 +107,7 @@ class FeedSystem(ABC):
             lines: Propellant lines the system feeds, one per propellant.
 
         Raises:
-            ValueError: If no line was given, if two lines share a name, or if some
-                lines have a tank placement and others do not.
+            ValueError: If no line was given, or if two lines share a name.
         """
         self.lines: dict[str, line_models.PropellantLine] = {
             line.name: line for line in lines
@@ -119,12 +118,6 @@ class FeedSystem(ABC):
         if len(self.lines) != len(lines):
             raise ValueError(
                 f"line names must be unique, got {[line.name for line in lines]}"
-            )
-        unplaced_lines = [line.name for line in lines if line.tank_placement is None]
-        if unplaced_lines and len(unplaced_lines) != len(lines):
-            raise ValueError(
-                f"lines {unplaced_lines} have no tank_placement; place every tank or "
-                "none"
             )
 
     def get_initial_propellant_mass(self) -> float:
@@ -158,6 +151,9 @@ class FeedSystem(ABC):
         """
         Return the center of gravity and inertia of the propellant in every tank.
 
+        Each line's fluid fills the volume `get_tank_volumes` gives, from the aft end
+        of its tank placement. A cycle whose tank boundaries move overrides this.
+
         Args:
             line_states: Fluid mass and internal energy of every line, keyed by
                 line name.
@@ -168,21 +164,34 @@ class FeedSystem(ABC):
             tensor about it [kg-m^2]. With no tank placed or every tank empty, the
             center of gravity is NaN and the inertia zero.
         """
-        if all(line.tank_placement is None for line in self.lines.values()):
+        placements = {
+            name: line.tank_placement
+            for name, line in self.lines.items()
+            if line.tank_placement is not None
+        }
+        if not placements:
             return np.full(3, np.nan), np.zeros((3, 3), dtype=np.float64)
 
-        names = list(self.lines)
         volumes = self.get_tank_volumes(
-            {name: line_states[name].fluid_mass for name in names}
+            {name: state.fluid_mass for name, state in line_states.items()}
         )
+        return self._combine_line_mass_properties(line_states, placements, volumes)
+
+    def _combine_line_mass_properties(
+        self,
+        line_states: Mapping[str, line_models.LineState],
+        placements: Mapping[str, line_models.TankPlacement],
+        volumes: Mapping[str, float],
+    ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """Combine every line's fluid, each filling its volume from its placement."""
         line_mass_properties = [
-            self.lines[name].get_mass_properties(
-                line_states[name], volume=volumes[name]
+            line.get_mass_properties(
+                line_states[name], placement=placements[name], volume=volumes[name]
             )
-            for name in names
+            for name, line in self.lines.items()
         ]
         return mechanics.get_combined_mass_properties(
-            masses=[line_states[name].fluid_mass for name in names],
+            masses=[line_states[name].fluid_mass for name in self.lines],
             centers_of_gravity=[
                 center_of_gravity for center_of_gravity, _ in line_mass_properties
             ],

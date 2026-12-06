@@ -230,14 +230,16 @@ The thermochemistry of a three-propellant mixture is a separate problem: the equ
 
 ## Propellant Mass Properties
 
-A tank can have a placement.
-The placement gives the tank inner diameter, which sets its length from its volume, and the axial distance from the nozzle exit to its aft end.
-With every tank placed, the biliquid simulation records the propellant center of gravity and inertia, as the solid simulation does for the grain.
-Placing some tanks and not others is rejected.
-In a stacked system the fluid state follows the volume the piston has swept, and the phases stay within the placed tank.
-The propellant in each tank is modeled with two assumptions:
+A placement gives a bore inner diameter and the axial distance from the nozzle exit to the aft end of the bore.
+With a placement, the biliquid simulation records the propellant center of gravity and inertia, as the solid simulation does for the grain.
+Where the propellant sits depends on the cycle:
 
-- Under axial acceleration the liquid settles at the aft end of the tank and the vapor fills the ullage ahead of it.
+- A single line places its own tank. The fluid fills it from the aft end, over the tank volume divided by the bore area.
+- A stacked system places the whole stack as one bore. Each line below the piston is a liquid column stacked from the aft end. The piston sits ahead of them, and the top of the stack fills the bore from the piston forward, over its tank volume plus the volume the piston has swept.
+
+The propellant in each volume is modeled with two assumptions:
+
+- Under axial acceleration the liquid settles at the aft end of its volume, on the piston for the top of a stack, and the vapor fills the ullage ahead of it.
 - Each phase is a uniform solid cylinder spanning the bore.
 
 The moments of inertia of each phase are then:
@@ -277,8 +279,8 @@ The orifice is an [`InjectorElement`][machwave.models.thrust_chamber.injector.In
 [`get_line_mass_flows`][machwave.models.feed_systems.base.FeedSystem.get_line_mass_flows] solves the flow of each line with its line loss.
 The coupling with the chamber happens in [`BiliquidEngineState.run_timestep`][machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep].
 
-A tank placement is a [`TankPlacement`][machwave.models.feed_systems.lines.TankPlacement] on the line.
-[`FeedSystem.get_propellant_mass_properties`][machwave.models.feed_systems.base.FeedSystem.get_propellant_mass_properties] combines the tanks.
+A placement is a [`TankPlacement`][machwave.models.feed_systems.lines.TankPlacement], on the line of a single-line system and as `stack_placement` on a stacked system.
+[`FeedSystem.get_propellant_mass_properties`][machwave.models.feed_systems.base.FeedSystem.get_propellant_mass_properties] combines the tanks, and [`StackedTankPressureFedFeedSystem.get_propellant_mass_properties`][machwave.models.feed_systems.cycles.StackedTankPressureFedFeedSystem.get_propellant_mass_properties] lays out the stack.
 
 # References
 

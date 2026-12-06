@@ -321,10 +321,7 @@ def build_1kn_biliquid_engine(
             density=783.45,
             flow_area=9.37e-5,
         ),
-        oxidizer_tank_placement=TankPlacementFactory.build(
-            inner_diameter=0.1, nozzle_exit_to_aft_end_distance=0.53
-        ),
-        fuel_tank_placement=TankPlacementFactory.build(
+        stack_placement=TankPlacementFactory.build(
             inner_diameter=0.1, nozzle_exit_to_aft_end_distance=0.25
         ),
     )

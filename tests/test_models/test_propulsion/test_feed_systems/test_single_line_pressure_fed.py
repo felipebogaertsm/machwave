@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 import machwave.models.feed_systems as feed_systems_models
@@ -9,6 +10,7 @@ from tests.factories import (
     PropellantLineFactory,
     SingleLinePressureFedFeedSystemFactory,
     TankFactory,
+    TankPlacementFactory,
 )
 
 RESISTANCE = feed_systems_models.QuadraticLoss(loss_coefficient=5.0, flow_area=2.0e-5)
@@ -168,3 +170,47 @@ class TestOxidizerTankConstructor:
         )
 
         assert feed_system.line.resistance is feed_systems_models.lines.LOSSLESS_LINE
+
+
+class TestPropellantMassProperties:
+    def test_a_liquid_full_tank_is_a_uniform_cylinder_from_its_aft_end(self):
+        liquid_density = TankFactory.build(
+            fluid_name="N2O", isothermal=True
+        ).saturated_liquid_density
+        tank = TankFactory.build(
+            fluid_name="N2O",
+            volume=0.01,
+            initial_fluid_mass=liquid_density * 0.01,
+            isothermal=True,
+        )
+        feed_system = SingleLinePressureFedFeedSystemFactory.build(
+            line=PropellantLineFactory.build(
+                tank=tank,
+                tank_placement=TankPlacementFactory.build(
+                    inner_diameter=0.2, nozzle_exit_to_aft_end_distance=0.5
+                ),
+            )
+        )
+        mass = tank.initial_fluid_mass
+        radius = 0.1
+        length = 0.01 / (np.pi * radius**2)
+
+        center_of_gravity, moment_of_inertia = (
+            feed_system.get_propellant_mass_properties(line_states(feed_system))
+        )
+
+        transverse = mass * (radius**2 / 4 + length**2 / 12)
+        np.testing.assert_allclose(center_of_gravity, [0.5 + length / 2, 0.0, 0.0])
+        np.testing.assert_allclose(
+            moment_of_inertia, np.diag([mass * radius**2 / 2, transverse, transverse])
+        )
+
+    def test_an_unplaced_tank_gives_no_center_of_gravity_and_zero_inertia(self):
+        feed_system = SingleLinePressureFedFeedSystemFactory.build()
+
+        center_of_gravity, moment_of_inertia = (
+            feed_system.get_propellant_mass_properties(line_states(feed_system))
+        )
+
+        assert np.isnan(center_of_gravity).all()
+        np.testing.assert_array_equal(moment_of_inertia, np.zeros((3, 3)))
