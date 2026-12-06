@@ -28,7 +28,10 @@ def _get_critical_temperature(fluid_name: str) -> float:
 @dataclasses.dataclass(frozen=True, slots=True)
 class EquilibriumState:
     """
-    A single fluid in equilibrium at one density and internal energy.
+    A single fluid in equilibrium.
+
+    It is either the state at one density and internal energy, or the saturated state
+    at one temperature.
 
     Attributes:
         temperature: Fluid temperature [K].
@@ -136,6 +139,23 @@ class CoolPropService:
             Saturated-vapor density [kg/m^3].
         """
         return CP.PropsSI("D", "T", temperature, "Q", 1, self.fluid_name)
+
+    def get_saturation_state(self, temperature: float) -> EquilibriumState:
+        """
+        Get the saturated state at a given temperature.
+
+        Args:
+            temperature: Temperature [K].
+
+        Returns:
+            Temperature, saturation pressure and saturation densities.
+        """
+        return EquilibriumState(
+            temperature=temperature,
+            pressure=self.get_saturation_pressure(temperature),
+            saturated_liquid_density=self.get_saturated_liquid_density(temperature),
+            saturated_vapor_density=self.get_saturated_vapor_density(temperature),
+        )
 
     def get_saturated_liquid_enthalpy(self, temperature: float) -> float:
         """
@@ -354,12 +374,7 @@ class CoolPropService:
                 xtol=DOME_TEMPERATURE_TOLERANCE,
             ),
         )
-        state = EquilibriumState(
-            temperature=temperature,
-            pressure=self.get_saturation_pressure(temperature),
-            saturated_liquid_density=self.get_saturated_liquid_density(temperature),
-            saturated_vapor_density=self.get_saturated_vapor_density(temperature),
-        )
+        state = self.get_saturation_state(temperature)
         _, quality = self._get_dome_residual(
             temperature,
             density,
