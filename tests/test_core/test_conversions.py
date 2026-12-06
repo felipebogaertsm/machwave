@@ -229,3 +229,18 @@ def test_convert_mass_fraction_to_mol_per_100_g(
     assert conversions.convert_mass_fraction_to_mol_per_100_g(
         mass_fraction, molar_mass_g_per_mol
     ) == pytest.approx(expected_mol_per_100_g, abs=FOUR_DECIMAL_REFERENCE_TOLERANCE)
+
+
+@pytest.mark.parametrize(
+    "molar_mass_g_per_mol, expected_kg_per_mol",
+    [
+        (0.0, 0.0),
+        (18.015, 0.018015),  # water
+        (28.0134, 0.0280134),  # nitrogen
+    ],
+)
+def test_convert_g_per_mol_to_kg_per_mol(molar_mass_g_per_mol, expected_kg_per_mol):
+    # the factor is exact, so only round-off remains
+    assert conversions.convert_g_per_mol_to_kg_per_mol(
+        molar_mass_g_per_mol
+    ) == pytest.approx(expected_kg_per_mol, rel=1e-12)
