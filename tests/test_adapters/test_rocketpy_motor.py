@@ -275,3 +275,22 @@ def test_solid_motor_of_any_grain_flies_past_burnout(
     assert adapter.burn_out_time < FLIGHT_TIME_PAST_BURNOUT
     assert flight.t_final == pytest.approx(FLIGHT_TIME_PAST_BURNOUT)
     assert flight.z(flight.t_final) > RAIL_LENGTH
+
+
+def test_mass_flow_rate_expels_the_initial_propellant_mass_by_burnout() -> None:
+    motor, params = motor_builders.build_rocketpy_example_motor()
+    result = run_simulation(motor, params)
+    adapter = rocketpy_adapters.RocketPyMotorAdapter(
+        motor=motor, simulation_result=result
+    )
+
+    mass_flow_rate = np.array([adapter.mass_flow_rate(t) for t in result.time])
+    total_mass_flow_rate = np.array(
+        [adapter.total_mass_flow_rate(t) for t in result.time]
+    )
+
+    np.testing.assert_array_equal(mass_flow_rate, total_mass_flow_rate)
+    assert np.all(mass_flow_rate < 0.0)
+    assert adapter.mass_flow_rate.integral(0.0, adapter.burn_out_time) == pytest.approx(
+        -adapter.propellant_initial_mass, rel=ROUND_OFF_TOLERANCE
+    )
