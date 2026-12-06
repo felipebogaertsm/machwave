@@ -116,7 +116,7 @@ For a full runnable script, see `examples/rocketpy_srm_simulation.py`.
 ## Biliquid Engines
 
 `RocketPyMotorAdapter` also accepts a `BiliquidEngine`.
-Every propellant line needs a `TankPlacement`, so the simulation can record the propellant center of mass and inertia:
+The feed system needs a placement, so the simulation records the propellant center of mass and inertia:
 
 ```python
 from machwave.models.feed_systems import StackedTankPressureFedFeedSystem, TankPlacement
@@ -124,11 +124,7 @@ from machwave.models.feed_systems import StackedTankPressureFedFeedSystem, TankP
 feed_system = StackedTankPressureFedFeedSystem.from_oxidizer_and_fuel(
 	oxidizer_tank=oxidizer_tank,
 	fuel_tank=fuel_tank,
-	oxidizer_tank_placement=TankPlacement(
-		inner_diameter=0.1,
-		nozzle_exit_to_aft_end_distance=0.53,
-	),
-	fuel_tank_placement=TankPlacement(
+	stack_placement=TankPlacement(
 		inner_diameter=0.1,
 		nozzle_exit_to_aft_end_distance=0.25,
 	),
@@ -148,14 +144,15 @@ and its simulation result. The adapter currently provides:
 - dry mass, dry-mass center of gravity, and dry-mass moments of inertia
 - nozzle radius
 - propellant initial mass
-- propellant mass over time, and the mass flow rate as its time derivative
+- propellant mass over time, and the mass flow rate as its time derivative, as both `total_mass_flow_rate` and `mass_flow_rate` for RocketPy's `solid_propulsion` equations of motion
 - propellant center of mass over time
 - propellant inertia tensor components over time
-- reference pressure from the exit-pressure trace
+- reference pressure, the simulated external pressure
 
 ## Current Scope And Limitations
 
-- `RocketPyMotorAdapter` subclasses RocketPy's `Motor` and accepts a solid motor of any grain geometry, or a biliquid engine.
+- `RocketPyMotorAdapter` subclasses RocketPy's `Motor` and accepts a solid motor of any grain geometry, or a biliquid engine with a placement.
+- A result with no propellant center of mass at any time step, as from an unplaced biliquid engine, raises `ValueError`.
 - RocketPy models no grain and no tank, so `rocket.draw()` shows only the nozzle.
 - RocketPy's grain outputs, such as the burn area, are not available.
 - RocketPy's `solid_propulsion` equations of motion set the propellant mass to zero at burnout, so they drop any propellant left at burnout, such as the residual in the tanks of a biliquid engine.

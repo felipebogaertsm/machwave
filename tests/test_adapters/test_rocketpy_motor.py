@@ -9,20 +9,17 @@ import rocketpy
 import scipy.integrate as integrate
 
 import machwave.adapters.rocketpy as rocketpy_adapters
-import machwave.core.conversions as conversions
 import machwave.models.grain as grain_models
 import machwave.models.motors as motors_models
 import machwave.simulation.biliquid.results as biliquid_results
 from tests.factories import (
     BatesSegmentFactory,
-    BiliquidEngineFactory,
     ConicalGrainSegmentFactory,
     DGrainSegmentFactory,
     MultiPortGrainSegmentFactory,
     RodAndTubeGrainSegmentFactory,
     SolidMotorFactory,
     SolidMotorThrustChamberFactory,
-    StackedTankPressureFedFeedSystemFactory,
     StarGrainSegmentFactory,
     WagonWheelGrainSegmentFactory,
 )
@@ -155,7 +152,8 @@ def _build_stub_simulation_result(
         time=np.array([0.0, 1.0]),
         thrust=np.array([100.0, 100.0]),
         thrust_time=1.0,
-        exit_pressure=np.array([1e5, 1e5]),
+        external_pressure=1e5,
+        propellant_cog=np.zeros((2, 3)),
         propellant_moi=np.array([propellant_inertia_tensor] * 2),
     )
 
@@ -280,6 +278,18 @@ def test_mass_properties_at_ignition_come_from_the_motor_and_result(
     )
 
 
+def test_thrust_is_unchanged_at_the_simulated_external_pressure() -> None:
+    sea_level_pressure = rocketpy.Environment().pressure(0)
+    motor, params = motor_builders.build_rocketpy_example_motor()
+    params = dataclasses.replace(params, external_pressure=sea_level_pressure)
+    result = run_simulation(motor, params)
+    adapter = rocketpy_adapters.RocketPyMotorAdapter(
+        motor=motor, simulation_result=result
+    )
+
+    assert adapter.pressure_thrust(sea_level_pressure) == 0.0
+
+
 @any_grain
 def test_propellant_center_of_mass_and_inertia_come_from_the_result(segments) -> None:
     _assert_propellant_center_of_mass_and_inertia_come_from_the_result(segments)
@@ -363,15 +373,19 @@ def test_flight_reaches_apogee(adapter, equations_of_motion) -> None:
     assert flight.apogee > MIN_APOGEE
 
 
-def test_a_tank_without_placement_raises(simulated_biliquid_engine) -> None:
-    _, result = simulated_biliquid_engine
-    feed_system = StackedTankPressureFedFeedSystemFactory.build()
+def test_mass_flow_rate_expels_the_initial_propellant_mass_by_burnout(adapter) -> None:
+    result = adapter.simulation_result
 
-    with pytest.raises(ValueError, match="tank placement on every propellant line"):
-        rocketpy_adapters.RocketPyMotorAdapter(
-            motor=BiliquidEngineFactory.build(feed_system=feed_system),
-            simulation_result=result,
-        )
+    mass_flow_rate = np.array([adapter.mass_flow_rate(t) for t in result.time])
+    total_mass_flow_rate = np.array(
+        [adapter.total_mass_flow_rate(t) for t in result.time]
+    )
+
+    np.testing.assert_array_equal(mass_flow_rate, total_mass_flow_rate)
+    assert np.all(mass_flow_rate <= 0.0)
+    assert adapter.mass_flow_rate.integral(0.0, adapter.burn_out_time) == pytest.approx(
+        -adapter.propellant_initial_mass, rel=ROUND_OFF_TOLERANCE
+    )
 
 
 def test_a_result_without_propellant_center_of_mass_raises(
@@ -388,13 +402,15 @@ def test_a_result_without_propellant_center_of_mass_raises(
         )
 
 
-def test_exhaust_velocity_comes_from_the_specific_impulse(biliquid_adapter) -> None:
+def test_exhaust_velocity_is_the_total_impulse_over_the_expelled_mass(
+    biliquid_adapter,
+) -> None:
     result = biliquid_adapter.simulation_result
+    expelled_mass = result.initial_propellant_mass - result.propellant_mass[-1]
 
+    assert result.propellant_mass[-1] > 0.0
     assert biliquid_adapter.exhaust_velocity(0.0) == pytest.approx(
-        conversions.convert_specific_impulse_to_exhaust_velocity(
-            result.specific_impulse
-        )
+        result.total_impulse / expelled_mass, rel=ROUND_OFF_TOLERANCE
     )
 
 

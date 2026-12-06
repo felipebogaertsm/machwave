@@ -5,8 +5,8 @@ References:
     Coats, D. E., Levine, J. N., Nickerson, G. R., Tyson, T. J., Cohen, N. S.,
     Harry, D. P. III, & Price, C. F. (1975).
     A Computer Program for the Prediction of Solid Propellant Rocket Motor Performance.
-    Volume I (Technical Report AFRPL-TR-75-36, DTIC Accession AD-A015 140). Air Force
-    Rocket Propulsion Laboratory, Edwards AFB, CA.
+    Volumes I and II (Technical Report AFRPL-TR-75-36; Volume I is DTIC Accession
+    AD-A015 140). Air Force Rocket Propulsion Laboratory, Edwards AFB, CA.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ if typing.TYPE_CHECKING:
     import machwave.simulation.states as simulation_states
 
 KINETICS_LOSS_PRESSURE_THRESHOLD_PSI = 200
+TWO_PHASE_HIGH_CONTENT_THRESHOLD_MOL_PER_100_G = 0.09
 
 
 class KineticsLoss(components_base.LossComponent):
@@ -85,8 +86,8 @@ class BoundaryLayerLoss(components_base.LossComponent):
     Accounts for the decrement in performance due to viscous and heat transfer effects
     on the nozzle walls.
 
-    It is time dependent: the exponential transient is important in motors with short
-    burn durations (under 4 s).
+    The exponential transient is evaluated at the motor burn time and is important in
+    motors with short burn times (under 4 s).
 
     Typical values for `c_1` and `c_2` are:
     - Ordinary nozzle: `c_1 = 0.003650`, `c_2 = 0.000937`.
@@ -101,11 +102,15 @@ class BoundaryLayerLoss(components_base.LossComponent):
         "chamber_pressure": "chamber_pressure",
         "throat_diameter": "nozzle.throat_diameter",
         "expansion_ratio": "nozzle.expansion_ratio",
-        "time": "time",
     }
     typical_range = (0.001, 0.03)
 
-    def __init__(self, c_1: float = 0.00506, c_2: float = 0.0) -> None:
+    def __init__(
+        self,
+        c_1: float = 0.00506,
+        c_2: float = 0.0,
+        burn_time: float | None = None,
+    ) -> None:
         """
         Initialize the boundary layer loss.
 
@@ -114,15 +119,35 @@ class BoundaryLayerLoss(components_base.LossComponent):
                 thick-walled steel-nozzle value.
             c_2: Second boundary layer loss coefficient. Defaults to the
                 thick-walled steel-nozzle value.
+            burn_time: Motor burn time [s]. Required when `c_2` is nonzero. It should
+                be the motor's burn time and is not taken from the simulation.
+
+        Raises:
+            ValueError: If `c_2` is nonzero and `burn_time` is not given, or if
+                `burn_time` is not positive.
         """
+        if burn_time is None:
+            if c_2 != 0.0:
+                raise ValueError(
+                    "burn_time is required (burn_time > 0 s) when c_2 is nonzero "
+                    f"(c_2 = {c_2})."
+                )
+        elif burn_time <= 0.0:
+            raise ValueError(
+                f"burn_time = {burn_time} s is outside the allowed range "
+                "burn_time > 0 s."
+            )
         self.c_1 = c_1
         self.c_2 = c_2
+        self.burn_time = burn_time
 
     def _parse_compute_loss_fraction_arguments(
         self, timestep_conditions: simulation_states.TimestepConditions
     ) -> dict[str, typing.Any]:
-        """Add the coefficients to the arguments."""
+        """Add the burn time and the coefficients to the arguments."""
         arguments = super()._parse_compute_loss_fraction_arguments(timestep_conditions)
+        # with c_2 = 0 the burn time drops out of the transient term
+        arguments["burn_time"] = 0.0 if self.burn_time is None else self.burn_time
         arguments["c_1"] = self.c_1
         arguments["c_2"] = self.c_2
         return arguments
@@ -132,7 +157,7 @@ class BoundaryLayerLoss(components_base.LossComponent):
         chamber_pressure: float,
         throat_diameter: float,
         expansion_ratio: float,
-        time: float,
+        burn_time: float,
         c_1: float,
         c_2: float,
     ) -> float:
@@ -143,19 +168,26 @@ class BoundaryLayerLoss(components_base.LossComponent):
             chamber_pressure: Chamber pressure [Pa].
             throat_diameter: Throat diameter [m].
             expansion_ratio: Nozzle expansion ratio.
-            time: Time [s].
+            burn_time: Motor burn time [s].
             c_1: First boundary layer loss coefficient.
             c_2: Second boundary layer loss coefficient.
 
         Returns:
             Boundary layer loss fraction in [0, 1].
+
+        References:
+            Coats, D. E., Levine, J. N., Nickerson, G. R., Tyson, T. J., Cohen, N. S.,
+            Harry, D. P. III, & Price, C. F. (1975). A Computer Program for the
+            Prediction of Solid Propellant Rocket Motor Performance. Volume II
+            (Technical Report AFRPL-TR-75-36). Air Force Rocket Propulsion Laboratory,
+            Edwards AFB, CA. Eq. 5.1-4.
         """
         chamber_pressure_psi = conversions.convert_pa_to_psi(chamber_pressure)
         throat_diameter_inch = conversions.convert_meter_to_inch(throat_diameter)
 
         term_1 = c_1 * (chamber_pressure_psi**0.8) / (throat_diameter_inch**0.2)
         term_2 = 1 + 2 * np.exp(
-            (-c_2 * chamber_pressure_psi**0.8 * time) / (throat_diameter_inch**0.2)
+            (-c_2 * chamber_pressure_psi**0.8 * burn_time) / (throat_diameter_inch**0.2)
         )
         term_3 = 1 + 0.016 * (expansion_ratio - 9)
 
@@ -168,6 +200,12 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
 
     Accounts for the decrement in performance due to the presence of condensed phase
     particles in the combustion products.
+
+    References:
+        Coats, D. E., et al. (1975). A Computer Program for the Prediction of Solid
+        Propellant Rocket Motor Performance. Volume II (Technical Report
+        AFRPL-TR-75-36). Air Force Rocket Propulsion Laboratory, Edwards AFB, CA.
+        Equations 5.1-5 and 5.1-6.
     """
 
     name = "two_phase_flow_loss"
@@ -176,7 +214,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
     target = losses_base.ThrustCoefficientTermTarget.BOTH
     timestep_parameter_map = {
         "chamber_pressure": "chamber_pressure",
-        "mass_fraction_of_condensed_phase": "propellant_properties.qsi_chamber",
+        "condensed_phase_content": "propellant_properties.qsi_chamber",
         "expansion_ratio": "nozzle.expansion_ratio",
         "throat_diameter": "nozzle.throat_diameter",
         "free_chamber_volume": "free_chamber_volume",
@@ -186,7 +224,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
     @staticmethod
     def compute_loss_fraction(
         chamber_pressure: float,
-        mass_fraction_of_condensed_phase: float,
+        condensed_phase_content: float,
         expansion_ratio: float,
         throat_diameter: float,
         free_chamber_volume: float,
@@ -196,7 +234,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
 
         Args:
             chamber_pressure: Chamber pressure [Pa].
-            mass_fraction_of_condensed_phase: Mass fraction of the condensed phase.
+            condensed_phase_content: Condensed phase content [mol/100 g].
             expansion_ratio: Nozzle expansion ratio.
             throat_diameter: Throat diameter [m].
             free_chamber_volume: Free chamber volume [m^3].
@@ -212,12 +250,12 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
 
         particle_size_um: float = TwoPhaseFlowLoss._average_particle_size(
             chamber_pressure_psi,
-            mass_fraction_of_condensed_phase,
+            condensed_phase_content,
             throat_diameter_inch,
             characteristic_length_inch,
         )
 
-        if mass_fraction_of_condensed_phase >= 0.09:
+        if condensed_phase_content >= TWO_PHASE_HIGH_CONTENT_THRESHOLD_MOL_PER_100_G:
             c_4 = 0.5
             if throat_diameter_inch < 1.0:
                 c_3, c_5, c_6 = 9.0, 1.0, 1.0
@@ -230,7 +268,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
                     c_3, c_5, c_6 = 10.2, 0.8, 0.4
                 else:
                     c_3, c_5, c_6 = 7.58, 0.8, 0.33
-        else:  # mass_fraction_of_condensed_phase < 0.09
+        else:
             c_4 = 1.0
             if throat_diameter_inch < 1.0:
                 c_3, c_5, c_6 = 30.0, 1.0, 1.0
@@ -238,13 +276,13 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
                 c_3, c_5, c_6 = 30.0, 1.0, 0.8
             else:
                 if particle_size_um < 4.0:
-                    c_3, c_5, c_6 = 44.5, 0.8, 0.8
+                    c_3, c_5, c_6 = 44.6, 0.8, 0.8
                 elif particle_size_um <= 8.0:
                     c_3, c_5, c_6 = 34.0, 0.8, 0.4
                 else:
                     c_3, c_5, c_6 = 25.2, 0.8, 0.33
 
-        numerator = (mass_fraction_of_condensed_phase**c_4) * (particle_size_um**c_5)
+        numerator = (condensed_phase_content**c_4) * (particle_size_um**c_5)
         denominator = (
             (chamber_pressure_psi**0.15)
             * (expansion_ratio**0.08)
@@ -256,7 +294,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
     @staticmethod
     def _average_particle_size(
         chamber_pressure_psi: float,
-        mass_fraction_of_condensed_phase: float,
+        condensed_phase_content: float,
         throat_diameter_inch: float,
         characteristic_length_inch: float,
     ) -> float:
@@ -268,7 +306,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
 
         Args:
             chamber_pressure_psi: Chamber pressure [psi].
-            mass_fraction_of_condensed_phase: Mass fraction of the condensed phase.
+            condensed_phase_content: Condensed phase content [mol/100 g].
             throat_diameter_inch: Throat diameter [in].
             characteristic_length_inch: Characteristic length [in].
 
@@ -278,7 +316,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
         return (
             0.454
             * chamber_pressure_psi ** (1 / 3)
-            * mass_fraction_of_condensed_phase ** (1 / 3)
+            * condensed_phase_content ** (1 / 3)
             * (1 - np.exp(-0.004 * characteristic_length_inch))
             * (1 + 0.045 * throat_diameter_inch)
         )

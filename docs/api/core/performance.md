@@ -1,6 +1,6 @@
 # core.performance
 
-Scalar performance metrics derived from a finished thrust–time history: total
-impulse (the numerical time integral of thrust) and specific impulse.
+Performance parameters: the ideal characteristic velocity of the chamber
+products, and total and specific impulse from a finished thrust–time history.
 
 ::: machwave.core.performance

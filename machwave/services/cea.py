@@ -1,6 +1,8 @@
 """Thermochemical service wrapper around `rocketcea` (NASA CEA)."""
 
+import enum
 import re
+import warnings
 from uuid import uuid4
 
 import machwave.common.extras as extras
@@ -15,6 +17,20 @@ try:
     )
 except ImportError as e:  # pragma: no cover - exercised only without rocketcea
     raise extras.MissingOptionalDependencyError("rocketcea", extras.CEA) from e
+
+# trailing phase tag such as (L), (cr), (a) or (II); (g) marks a gas
+_CONDENSED_SPECIES_PATTERN = re.compile(r"\((?!g\))[^()]+\)$")
+# station order of get_SpeciesMassFractions: injector face, chamber, throat, exit
+_CHAMBER_STATION_INDEX = 1
+_EXIT_STATION_INDEX = 3
+
+
+class ReactantType(enum.StrEnum):
+    """CEA keyword that opens a reactant card."""
+
+    PROPELLANT = "name"
+    OXIDIZER = "oxid"
+    FUEL = "fuel"
 
 
 def normalize_custom_propellant_name(name: str) -> str:
@@ -39,8 +55,24 @@ def normalize_custom_propellant_name(name: str) -> str:
     return normalized
 
 
-def generate_card_string(components: list[dict]) -> str:
-    """Generate CEA card string from component list."""
+def generate_card_string(
+    components: list[dict], *, reactant_type: ReactantType = ReactantType.PROPELLANT
+) -> str:
+    """
+    Generate CEA card string from component list.
+
+    Args:
+        components: Components in the format of `PropellantComponent.to_cea_dict`.
+        reactant_type: CEA reactant keyword. `PROPELLANT` for a solid or
+            monopropellant. `OXIDIZER` or `FUEL` for the cards of a biliquid, so
+            that CEA applies the mixture ratio between them.
+
+    Returns:
+        CEA card string.
+
+    Raises:
+        ValueError: If no components are given.
+    """
     if not components:
         raise ValueError("No components provided")
 
@@ -49,7 +81,10 @@ def generate_card_string(components: list[dict]) -> str:
         formula_str = " ".join(
             f"{elem} {count}" for elem, count in comp["formula"].items()
         )
-        line = f"name {comp['name']}  {formula_str}  wt%={comp['weight_percent']:.1f}"
+        line = (
+            f"{reactant_type.value} {comp['name']}  {formula_str}  "
+            f"wt%={comp['weight_percent']:.1f}"
+        )
         card_lines.append(line)
 
         thermo_line = (
@@ -91,7 +126,7 @@ def create_cea_service(
         fuel_card_string: CEA card string for a custom fuel.
         oxidizer_to_fuel_ratio: O/F ratio for a biliquid propellant.
         has_condensed_phase: Whether the propellant can form a condensed combustion
-            phase. When False, condensed-phase queries are assumed 0.
+            phase. When False, condensed phase queries are assumed 0.
 
     Returns:
         Configured `RocketCEAService` instance.
@@ -179,7 +214,7 @@ class RocketCEAService:
             oxidizer_to_fuel_ratio: O/F ratio for biliquid propellants
                 (optional).
             has_condensed_phase: Whether the propellant can form a condensed combustion
-                phase. When False, condensed-phase queries are assumed 0.
+                phase. When False, condensed phase queries are assumed 0.
         """
         self.cea_obj = cea_obj
         self.oxidizer_to_fuel_ratio = oxidizer_to_fuel_ratio
@@ -280,7 +315,24 @@ class RocketCEAService:
         expansion_ratio: float,
         mixture_ratio: float | None = None,
     ) -> tuple[float, float]:
-        """Get specific impulse [s]: (frozen, shifting)."""
+        """
+        Get the frozen and shifting specific impulse.
+
+        The frozen value keeps the chamber composition through the whole expansion.
+
+        Args:
+            chamber_pressure: Chamber pressure [Pa].
+            expansion_ratio: Nozzle expansion ratio.
+            mixture_ratio: Oxidizer to fuel mass ratio. Defaults to the ratio given
+                to the service, or none for a solid propellant.
+
+        Returns:
+            Frozen and shifting specific impulse [s].
+
+        Warns:
+            UserWarning: If CEA returns a frozen specific impulse of zero or less for
+                a solid propellant. The shifting value is returned as the frozen one.
+        """
         chamber_pressure_psi = conversions.convert_pa_to_psi(chamber_pressure)
         mr = self._resolve_mixture_ratio(mixture_ratio)
 
@@ -299,43 +351,65 @@ class RocketCEAService:
             )
         else:
             isp_frozen = self.cea_obj.get_Isp(
-                Pc=chamber_pressure_psi, eps=expansion_ratio, frozenAtThroat=1
+                Pc=chamber_pressure_psi, eps=expansion_ratio, frozen=1
             )
             isp_shifting = self.cea_obj.get_Isp(
                 Pc=chamber_pressure_psi, eps=expansion_ratio, frozen=0
             )
+            if isp_frozen <= 0.0:
+                warnings.warn(
+                    "CEA returned no frozen specific impulse. The shifting value is "
+                    "used instead.",
+                    stacklevel=2,
+                )
+                isp_frozen = isp_shifting
         return isp_frozen, isp_shifting
 
-    def get_condensed_phase_fractions(
+    def get_condensed_phase_content(
         self,
         chamber_pressure: float,
         expansion_ratio: float,
         mixture_ratio: float | None = None,
     ) -> tuple[float, float]:
-        """Get condensed phase mass fractions: (chamber, exhaust)."""
+        """
+        Get the condensed phase content of the combustion products.
+
+        Args:
+            chamber_pressure: Chamber pressure [Pa].
+            expansion_ratio: Nozzle expansion ratio.
+            mixture_ratio: Oxidizer to fuel mass ratio. None uses
+                `oxidizer_to_fuel_ratio`.
+
+        Returns:
+            Chamber and exhaust condensed phase content [mol/100 g].
+        """
         if not self.has_condensed_phase:
             return 0.0, 0.0
 
         chamber_pressure_psi = conversions.convert_pa_to_psi(chamber_pressure)
         mr = self._resolve_mixture_ratio(mixture_ratio)
 
+        kwargs = {"Pc": chamber_pressure_psi, "eps": expansion_ratio, "frozen": 0}
+        if mr is not None:
+            kwargs["MR"] = mr
+        try:
+            molar_masses_g_per_mol, mass_fractions = (
+                self.cea_obj.get_SpeciesMassFractions(**kwargs)
+            )
+        except Exception:
+            return 0.0, 0.0
+
         qsi_chamber = 0.0
         qsi_exhaust = 0.0
-
-        try:
-            kwargs = {"Pc": chamber_pressure_psi, "eps": expansion_ratio, "frozen": 0}
-            if mr is not None:
-                kwargs["MR"] = mr
-            species_dict, mass_fractions = self.cea_obj.get_SpeciesMassFractions(
-                **kwargs
+        for species_name, fractions in mass_fractions.items():
+            if not _CONDENSED_SPECIES_PATTERN.search(species_name):
+                continue
+            molar_mass_g_per_mol = molar_masses_g_per_mol[species_name]
+            qsi_chamber += conversions.convert_mass_fraction_to_mol_per_100_g(
+                fractions[_CHAMBER_STATION_INDEX], molar_mass_g_per_mol
             )
-            for species_name, fractions in zip(
-                species_dict.keys(), mass_fractions.values()
-            ):
-                if any(phase in species_name for phase in ["(cr)", "(L)", "(s)"]):
-                    qsi_chamber += fractions[0]
-                    qsi_exhaust += fractions[2]
-        except Exception:
-            pass
+            qsi_exhaust += conversions.convert_mass_fraction_to_mol_per_100_g(
+                fractions[_EXIT_STATION_INDEX], molar_mass_g_per_mol
+            )
 
         return qsi_chamber, qsi_exhaust

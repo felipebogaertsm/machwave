@@ -59,7 +59,7 @@ def main():
         grain=grain,
         propellant=propellant,
         thrust_chamber=thrust_chamber,
-        combustion_efficiency=0.95,
+        characteristic_velocity_efficiency=0.95,
     )
 
     params = simulation.InternalBallisticsSimulationParams(

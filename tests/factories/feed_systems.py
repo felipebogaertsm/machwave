@@ -5,6 +5,7 @@ from typing import Any
 import machwave.models.feed_systems as feed_systems_models
 import machwave.models.feed_systems.tank as tank_models
 import machwave.models.propellants as propellants_models
+import machwave.models.propellants.components as propellant_components
 
 
 class TankFactory:
@@ -13,7 +14,7 @@ class TankFactory:
         kwargs: dict[str, Any] = dict(
             fluid_name="N2O",
             volume=0.01,
-            temperature=298.0,
+            temperature=propellant_components.CEA_REFERENCE_TEMPERATURE,
             initial_fluid_mass=5.0,
         )
         kwargs.update(overrides)
@@ -29,6 +30,14 @@ class TankPlacementFactory:
         )
         kwargs.update(overrides)
         return feed_systems_models.TankPlacement(**kwargs)
+
+
+class QuadraticLossFactory:
+    @classmethod
+    def build(cls, **overrides: Any) -> feed_systems_models.QuadraticLoss:
+        kwargs: dict[str, Any] = dict(loss_coefficient=5.0, flow_area=2.0e-5)
+        kwargs.update(overrides)
+        return feed_systems_models.QuadraticLoss(**kwargs)
 
 
 class PropellantLineFactory:
@@ -64,7 +73,7 @@ class StackedTankPressureFedFeedSystemFactory:
             fluid_name="N2O", initial_fluid_mass=5.0
         )
         fuel_tank = overrides.pop("fuel_tank", None) or TankFactory.build(
-            fluid_name="Ethanol", volume=0.008, initial_fluid_mass=3.0
+            fluid_name="Ethanol", volume=0.008, initial_fluid_mass=3.0, isothermal=True
         )
         kwargs: dict[str, Any] = dict(
             oxidizer_tank=oxidizer_tank,

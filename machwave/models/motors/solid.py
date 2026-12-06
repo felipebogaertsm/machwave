@@ -18,7 +18,7 @@ class SolidMotor(
         grain: grain.Grain,
         propellant: propellants.SolidPropellant,
         thrust_chamber: thrust_chamber.SolidMotorThrustChamber,
-        combustion_efficiency: float = 0.95,
+        characteristic_velocity_efficiency: float = 0.95,
         nozzle_loss_model: nozzle_losses.NozzleLossModel | None = None,
     ) -> None:
         """
@@ -28,14 +28,14 @@ class SolidMotor(
             grain: Grain geometry configuration.
             propellant: Solid propellant properties.
             thrust_chamber: Thrust chamber model.
-            combustion_efficiency: Ratio of the actual flame temperature to the ideal
-                adiabatic flame temperature (0, 1].
+            characteristic_velocity_efficiency: Ratio of the real to the ideal
+                characteristic velocity (0, 1].
             nozzle_loss_model: Nozzle loss model.
         """
         super().__init__(
             propellant,
             thrust_chamber,
-            combustion_efficiency,
+            characteristic_velocity_efficiency,
             nozzle_loss_model=nozzle_loss_model
             or nozzle_losses.presets.spp1975_solid_loss_model(),
         )

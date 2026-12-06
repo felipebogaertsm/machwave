@@ -1,4 +1,4 @@
-"""RocketPy motor built from a machwave solid motor and its simulation result."""
+"""RocketPy motor built from a machwave motor and its simulation result."""
 
 import functools
 import typing
@@ -7,8 +7,6 @@ import numpy as np
 import numpy.typing as npt
 
 import machwave.common.extras as extras
-import machwave.core.conversions as conversions
-import machwave.models.motors as motors_models
 
 try:
     import rocketpy
@@ -16,6 +14,7 @@ except ImportError as e:  # pragma: no cover - exercised only without rocketpy
     raise extras.MissingOptionalDependencyError("rocketpy", extras.ROCKETPY) from e
 
 if typing.TYPE_CHECKING:
+    import machwave.models.motors as motors_models
     import machwave.simulation.biliquid.results as biliquid_results
     import machwave.simulation.solid.results as solid_results
 
@@ -39,14 +38,14 @@ class RocketPyMotorAdapter(rocketpy.Motor):
     """
     Adapter to use a simulation result and motor as a RocketPy Motor.
 
-    Accepts a solid motor of any grain geometry, or a biliquid engine whose tanks are
-    all placed. The propellant mass, center of mass and inertia come from the
-    simulation result, so RocketPy models no grain and no tank.
+    Accepts a solid motor of any grain geometry, or a placed biliquid engine. The
+    propellant mass, center of mass and inertia come from the simulation result, so
+    RocketPy models no grain and no tank.
     """
 
     def __init__(
         self,
-        motor: motors_models.Motor,
+        motor: "motors_models.SolidMotor | motors_models.BiliquidEngine",
         simulation_result: AdaptedSimulationResult,
     ) -> None:
         """
@@ -57,21 +56,15 @@ class RocketPyMotorAdapter(rocketpy.Motor):
             simulation_result: The machwave simulation result.
 
         Raises:
-            ValueError: If the thrust chamber has no dry mass properties, or if a
-                biliquid engine has a line without a tank placement or a result
-                without a propellant center of mass.
+            ValueError: If the thrust chamber has no dry mass properties, or if the
+                result has no propellant center of mass at any time step, as for an
+                unplaced biliquid engine.
         """
-        if isinstance(motor, motors_models.BiliquidEngine):
-            if not motor.feed_system.has_tank_placements:
-                raise ValueError(
-                    "RocketPy's flight simulation requires a tank placement on "
-                    "every propellant line"
-                )
-            if np.isnan(simulation_result.propellant_cog[:, 0]).all():
-                raise ValueError(
-                    "RocketPy's flight simulation requires the propellant center "
-                    "of mass, got NaN at every time step of the simulation result"
-                )
+        if np.isnan(simulation_result.propellant_cog[:, 0]).all():
+            raise ValueError(
+                "RocketPy's flight simulation requires the propellant center of "
+                "mass, got NaN at every time step of the simulation result"
+            )
 
         self.motor = motor
         self.simulation_result = simulation_result
@@ -113,7 +106,7 @@ class RocketPyMotorAdapter(rocketpy.Motor):
             "reshape_thrust_curve": RESHAPE_THRUST_CURVE,
             "interpolation_method": INTERPOLATION_METHOD,
             "coordinate_system_orientation": ROCKETPY_MOTOR_COORDINATE_SYSTEM,
-            "reference_pressure": self.simulation_result.exit_pressure[0],
+            "reference_pressure": self.simulation_result.external_pressure,
         }
 
     @property
@@ -121,16 +114,17 @@ class RocketPyMotorAdapter(rocketpy.Motor):
         """
         Return exhaust velocity as a function of time.
 
-        The effective exhaust velocity of the result's specific impulse, held constant
-        over the burn. NaN if no propellant was expelled. RocketPy requires it, but it
-        no longer drives the propellant mass.
+        Total impulse divided by the propellant mass expelled, held constant over the
+        burn. RocketPy requires it, but it no longer drives the propellant mass.
 
         Returns:
             Exhaust velocity [m/s] as a function of time.
         """
         exhaust_velocity = rocketpy.Function(
-            conversions.convert_specific_impulse_to_exhaust_velocity(
-                self.simulation_result.specific_impulse
+            self.simulation_result.total_impulse
+            / (
+                self.simulation_result.initial_propellant_mass
+                - self.simulation_result.propellant_mass[-1]
             )
         )
         return exhaust_velocity.set_discrete_based_on_model(self.thrust)

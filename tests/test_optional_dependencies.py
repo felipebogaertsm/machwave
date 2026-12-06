@@ -70,7 +70,7 @@ BATES_SIMULATION = """
             ),
             nozzle_exit_to_grain_port_distance=0.01,
         ),
-        combustion_efficiency=0.95,
+        characteristic_velocity_efficiency=0.95,
         nozzle_loss_model=nozzle_losses.presets.spp1975_solid_loss_model(
             other_losses=0.12
         ),
@@ -174,6 +174,21 @@ def test_tank_construction_names_the_liquid_extra():
             volume=0.01,
             temperature=293.15,
             initial_fluid_mass=5.0,
+        )
+
+
+@skip_if_installed("CoolProp")
+def test_saturated_liquid_component_names_the_liquid_extra():
+    import machwave.models.propellants.components as propellant_components
+
+    with pytest.raises(ImportError, match=rf"machwave\[{extras.LIQUID}\]"):
+        propellant_components.PropellantComponent.from_saturated_liquid(
+            name="N2O(L)",
+            role=propellant_components.ComponentRole.OXIDIZER,
+            chemical_formula={"N": 2, "O": 1},
+            fluid_name="NitrousOxide",
+            gas_heat_of_formation=81600.0,
+            initial_temperature=300.0,
         )
 
 

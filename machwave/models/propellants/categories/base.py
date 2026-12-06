@@ -138,7 +138,7 @@ class Propellant(abc.ABC):
             expansion_ratio=expansion_ratio,
             mixture_ratio=mixture_ratio,
         )
-        qsi_chamber, qsi_exhaust = service.get_condensed_phase_fractions(
+        qsi_chamber, qsi_exhaust = service.get_condensed_phase_content(
             chamber_pressure=chamber_pressure,
             expansion_ratio=expansion_ratio,
             mixture_ratio=mixture_ratio,

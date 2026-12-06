@@ -30,6 +30,8 @@ class SimulationResult(ABC, Generic[StateT]):
     exit_pressure: SimulationResultArray
     thrust_coefficient: SimulationResultArray
     ideal_thrust_coefficient: SimulationResultArray
+    characteristic_velocity: SimulationResultArray
+    ideal_characteristic_velocity: SimulationResultArray
     geometric_nozzle_throat_area: SimulationResultArray
     effective_nozzle_throat_area: SimulationResultArray
     thrust: SimulationResultArray
@@ -44,6 +46,7 @@ class SimulationResult(ABC, Generic[StateT]):
     initial_propellant_mass: float
     total_impulse: float
     specific_impulse: float
+    external_pressure: float
 
     @classmethod
     def from_state(cls, state: StateT) -> "SimulationResult":
@@ -70,6 +73,10 @@ class SimulationResult(ABC, Generic[StateT]):
             "exit_pressure": np.asarray(state.exit_pressure),
             "thrust_coefficient": np.asarray(state.thrust_coefficient),
             "ideal_thrust_coefficient": np.asarray(state.ideal_thrust_coefficient),
+            "characteristic_velocity": np.asarray(state.characteristic_velocity),
+            "ideal_characteristic_velocity": np.asarray(
+                state.ideal_characteristic_velocity
+            ),
             "geometric_nozzle_throat_area": np.asarray(
                 state.geometric_nozzle_throat_area
             ),
@@ -95,6 +102,7 @@ class SimulationResult(ABC, Generic[StateT]):
                     initial_propellant_mass - float(propellant_mass[-1])
                 ),
             ),
+            "external_pressure": state.external_pressure,
         }
 
     @classmethod

@@ -5,6 +5,8 @@ import functools
 
 import scipy.constants
 
+import machwave.core.performance as performance
+
 # Validation bounds (field_name: (min_value, max_value))
 # NOTE 1: field_name must match the dataclass' ThermochemicalProperties attributes
 # NOTE 2: bounds are inclusive on both ends
@@ -16,8 +18,8 @@ VALIDATION_BOUNDS: dict[str, tuple[float, float]] = {
     "molecular_weight_exhaust": (0.001, 0.200),
     "i_sp_frozen": (0.0, 600.0),
     "i_sp_shifting": (0.0, 600.0),
-    "qsi_chamber": (0.0, 1.0),
-    "qsi_exhaust": (0.0, 1.0),
+    "qsi_chamber": (0.0, 10.0),
+    "qsi_exhaust": (0.0, 10.0),
 }
 
 
@@ -34,8 +36,8 @@ class ThermochemicalProperties:
         molecular_weight_exhaust: Molecular weight at exit [kg/mol].
         i_sp_frozen: Frozen flow specific impulse [s].
         i_sp_shifting: Shifting equilibrium specific impulse [s].
-        qsi_chamber: Condensed phase species content in chamber.
-        qsi_exhaust: Condensed phase species content at exit.
+        qsi_chamber: Condensed phase content in chamber [mol/100 g].
+        qsi_exhaust: Condensed phase content at exit [mol/100 g].
 
     Raises:
         ValueError: If any parameter is outside a valid range.
@@ -74,6 +76,15 @@ class ThermochemicalProperties:
     def R_chamber(self) -> float:
         """Specific gas constant for chamber [J/(kg-K)]."""
         return scipy.constants.R / self.molecular_weight_chamber
+
+    @functools.cached_property
+    def ideal_characteristic_velocity(self) -> float:
+        """Ideal characteristic velocity of the chamber products [m/s]."""
+        return performance.get_ideal_characteristic_velocity(
+            gas_constant=self.R_chamber,
+            flame_temperature=self.adiabatic_flame_temperature,
+            isentropic_exponent=self.k_chamber,
+        )
 
     @functools.cached_property
     def R_exhaust(self) -> float:

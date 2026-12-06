@@ -1,25 +1,46 @@
-"""Performance metrics and calculations."""
+"""Performance parameters: characteristic velocity, total and specific impulse."""
 
 import numpy as np
 import numpy.typing as npt
 import scipy.constants
 
+import machwave.core.compressible_flow.isentropic as isentropic
 
-def get_effective_flame_temperature(
-    adiabatic_flame_temperature: float, combustion_efficiency: float
+
+def get_ideal_characteristic_velocity(
+    gas_constant: float,
+    flame_temperature: float,
+    isentropic_exponent: float,
 ) -> float:
     """
-    Apply the combustion efficiency to the adiabatic flame temperature.
+    Get the ideal characteristic velocity.
 
     Args:
-        adiabatic_flame_temperature: Adiabatic flame temperature [K].
-        combustion_efficiency: Combustion efficiency in (0, 1], the ratio of the actual
-            to the ideal (adiabatic) flame temperature.
+        gas_constant: Specific gas constant of the chamber gas, positive [J/(kg-K)].
+        flame_temperature: Adiabatic flame temperature, positive [K].
+        isentropic_exponent: Isentropic exponent of the gas, greater than 1.
 
     Returns:
-        Effective flame temperature [K].
+        Ideal characteristic velocity [m/s].
+
+    Raises:
+        ValueError: If the gas constant or the temperature is not positive, or if
+            the isentropic exponent is not greater than 1.
+
+    References:
+        Sutton, G. P., & Biblarz, O. (2001). Rocket Propulsion Elements (7th ed.).
+        Wiley. Eq. 2-18 (p. 34) defines the characteristic velocity and Eq. 3-32
+        (p. 64) gives it in terms of the chamber state.
     """
-    return combustion_efficiency * adiabatic_flame_temperature
+    if not gas_constant > 0.0:
+        raise ValueError(f"Gas constant must be positive, got {gas_constant} J/(kg-K).")
+    if not flame_temperature > 0.0:
+        raise ValueError(
+            f"Flame temperature must be positive, got {flame_temperature} K."
+        )
+    return (
+        gas_constant * flame_temperature
+    ) ** 0.5 / isentropic.get_choked_flow_function(isentropic_exponent)
 
 
 def get_total_impulse(

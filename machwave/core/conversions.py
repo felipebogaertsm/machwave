@@ -190,6 +190,19 @@ def convert_joules_per_mol_to_cal_per_mol(enthalpy_j_per_mol: float) -> float:
     return enthalpy_j_per_mol / 4.184
 
 
+def convert_cal_per_mol_to_joules_per_mol(enthalpy_cal_per_mol: float) -> float:
+    """
+    Converts enthalpy in cal/mol to J/mol.
+
+    Args:
+        enthalpy_cal_per_mol: Enthalpy [cal/mol].
+
+    Returns:
+        Enthalpy [J/mol].
+    """
+    return enthalpy_cal_per_mol * 4.184
+
+
 def convert_kgm3_to_gcc(density_kgm3: float) -> float:
     """
     Converts density in kg/m^3 to g/cc.
@@ -203,14 +216,17 @@ def convert_kgm3_to_gcc(density_kgm3: float) -> float:
     return density_kgm3 / 1000.0
 
 
-def convert_specific_impulse_to_exhaust_velocity(specific_impulse: float) -> float:
+def convert_mass_fraction_to_mol_per_100_g(
+    mass_fraction: float, molar_mass_g_per_mol: float
+) -> float:
     """
-    Converts specific impulse in seconds to effective exhaust velocity.
+    Converts the mass fraction of a species to moles per 100 g of mixture.
 
     Args:
-        specific_impulse: Specific impulse [s].
+        mass_fraction: Mass fraction of the species.
+        molar_mass_g_per_mol: Molar mass of the species [g/mol].
 
     Returns:
-        Effective exhaust velocity [m/s], with standard gravity.
+        Species content [mol/100 g].
     """
-    return specific_impulse * scipy.constants.g
+    return 100.0 * mass_fraction / molar_mass_g_per_mol

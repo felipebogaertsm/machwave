@@ -15,7 +15,7 @@ Among the three terms of the equation above, only $\dot{m}_{in}$ depends on the 
 By applying the ideal gas law to $M_{stored}$, the mass balance can be rewritten in terms of the chamber stagnation state:
 
 $$
-M_{stored} = \rho_c V_0 = \frac{P_0 V_0}{R T}
+M_{stored} = \rho_c V_0 = \frac{P_0 V_0}{R T_0}
 $$
 
 where:
@@ -23,47 +23,66 @@ where:
 - $P_0$ is the chamber stagnation pressure [Pa]
 - $V_0$ is the free chamber volume [m$^3$]
 - $R$ is the specific gas constant of the combustion products [J/(kg-K)]
-- $T$ is the flame temperature [K]
+- $T_0$ is the adiabatic flame temperature [K]
 
 The free chamber volume is the volume of the chamber bore, inside the liner if there is one or the casing if there is none, over the chamber internal length, minus the volume of unburnt propellant.
 Inhibitors belong to the grain rather than to the chamber, so an inhibitor sleeve between the grain and the bore wall is not subtracted and the annulus it occupies counts as free chamber volume.
 
 Since the flow in the chamber is assumed quasi-stagnant (low Mach number), the adiabatic flame temperature is taken as the ideal chamber stagnation temperature.
 
-The actual **flame temperature** $T$ is obtained by multiplying the **adiabatic flame temperature** $T_{0}$ by a **combustion efficiency** $\eta_{comb}$.
-The combustion efficiency accounts for the fact that the actual flame temperature is often lower than the ideal adiabatic value due to incomplete combustion, heat losses or other inefficiencies in the combustion process.
-
-In Machwave, $\eta_{comb}$ is defined as a *temperature* ratio, $\eta_{comb} = T / T_0$.
-It should not be confused with the characteristic velocity efficiency $\eta_{c^*} = c^*_\text{actual} / c^*_\text{ideal}$ common in the literature, which relates to temperature as $\eta_{comb} = \eta_{c^*}^2$ (since $c^* \propto \sqrt{T}$).
-Typical values for $\eta_{comb}$ range from 0.9 to 0.99, depending mainly on the propellant combination and motor/engine size.
-A unitary $\eta_{comb}$ tends to overestimate the chamber pressure.
+A **characteristic velocity efficiency** $\eta_{c^*}$ accounts for incomplete combustion, heat losses and other losses in the chamber.
+It is the ratio of the real to the ideal characteristic velocity:
 
 $$
-T = \eta_{comb} T_0
+\eta_{c^*} = \frac{c^*}{c^*_\text{ideal}}, \qquad c^* = \frac{P_0 A_t}{\dot{m}_{out}}, \qquad c^*_\text{ideal} = \frac{\sqrt{R T_0}}{H_\text{choked}}
 $$
+
+(Huzel & Huang 1967, Eqs. 1-32 and 1-41; Sutton & Biblarz 2001, Eqs. 2-18 and 3-32)
+
+$A_t = C_d A_{t,\text{geo}}$ is the effective throat area.
+$H_\text{choked}$ is the choked flow function defined below.
+$c^*_\text{ideal}$ is a property of the combustion products at the chamber conditions.
+The ratio $P_0 A_t / \dot{m}_{out}$ equals a characteristic velocity only while the throat is choked, because a subsonic outflow also depends on the external pressure.
+
+Machwave applies $\eta_{c^*}$ to the nozzle outflow, so a choked nozzle delivers $c^* = \eta_{c^*} c^*_\text{ideal}$.
+The gas stored in the chamber stays at $T_0$.
+The subsonic outflow is divided by $\eta_{c^*}$ as well.
+This treats the loss as a loss of energy in the $\sqrt{R T_0}$ term, which both flow regimes share.
+It is an assumption, because $\eta_{c^*}$ cannot be measured while the throat is subsonic.
+
+[`get_ideal_characteristic_velocity`][machwave.core.performance.get_ideal_characteristic_velocity] gives $c^*_\text{ideal}$ from $R$, $T_0$ and $k$.
+[`ThermochemicalProperties`][machwave.models.propellants.properties.ThermochemicalProperties] exposes it for the chamber products.
+The motor derates it by $\eta_{c^*}$.
+The mass balance takes its outflow from that same $c^*$.
+[`SimulationResult`][machwave.simulation.results.SimulationResult] records `ideal_characteristic_velocity` and `characteristic_velocity` on every step.
+
+Typical values of $\eta_{c^*}$ lie between 0.92 and 0.995 (Sutton & Biblarz 2001, p. 64).
+A $c^*$ measured with the geometric throat area already includes the discharge loss.
+Machwave models that loss separately through $C_d$.
+A unitary $\eta_{c^*}$ overestimates the chamber pressure.
 
 Substituting $M_{stored}$ into the mass balance and rearranging gives the general form of the chamber pressure differential equation:
 
 $$
-\frac{dP_0}{dt} = \frac{R T}{V_0}\left(\dot{m}_{in} - \dot{m}_{out}\right) - \frac{P_0}{V_0}\frac{dV_0}{dt}
+\frac{dP_0}{dt} = \frac{R T_0}{V_0}\left(\dot{m}_{in} - \dot{m}_{out}\right) - \frac{P_0}{V_0}\frac{dV_0}{dt}
 $$
 
 where:
 
 - $P_0$ is the chamber stagnation pressure [Pa]
-- $T$ is the flame temperature [K]
+- $T_0$ is the adiabatic flame temperature [K]
 - $V_0$ is the free chamber volume [m$^3$]
 - $R$ is the specific gas constant of the combustion products [J/(kg-K)]
 - $\dot{m}_{in}$ is the mass inflow rate [kg/s]
 - $\dot{m}_{out}$ is the nozzle mass exit rate [kg/s]
 
-In differentiating $M_{stored} = P_0 V_0 / (R T)$, the gas constant $R$ and flame temperature $T$ are treated as constant in time, so that only $P_0$ and $V_0$ vary; the $dR/dt$ and $dT/dt$ contributions are neglected (Seidel 1965).
+In differentiating $M_{stored} = P_0 V_0 / (R T_0)$, the gas constant $R$ and flame temperature $T_0$ are treated as constant in time, so that only $P_0$ and $V_0$ vary; the $dR/dt$ and $dT_0/dt$ contributions are neglected (Seidel 1965).
 
 The mass outflow $\dot{m}_{out}$ is the flow through the nozzle throat and follows the same expression for every motor/engine category.
 It is written compactly in terms of a dimensionless flow function $H$:
 
 $$
-\dot{m}_{out} = \frac{C_d P_0 A_{t,\text{geo}}}{\sqrt{R T}}\, H
+\dot{m}_{out} = \frac{C_d P_0 A_{t,\text{geo}}}{\eta_{c^*} \sqrt{R T_0}}\, H
 $$
 
 where:
@@ -71,6 +90,7 @@ where:
 - $C_d$ is the throat discharge coefficient (dimensionless)
 - $A_{t,\text{geo}}$ is the geometric nozzle throat area [m$^2$]
 - $H$ is the dimensionless flow function, set by the throat regime
+- $\eta_{c^*}$ is the characteristic velocity efficiency (dimensionless)
 
 $H$ changes depending on the flow condition.
 If the flow through the nozzle is **choked**, the sonic condition is reached at the throat and $H = H_{choked}$; if it is **subsonic**, $H = H_{sub}$.
@@ -79,6 +99,9 @@ Whether the flow is choked or subsonic is decided by the **critical pressure rat
 $$
 H_\text{choked} = \sqrt{k}\left(\frac{2}{k+1}\right)^{(k+1)/[2(k-1)]}
 $$
+
+$H_\text{choked}$ is the Vandenkerckhove function, often written $\Gamma$.
+$H_\text{sub}$ reaches its maximum at $P_r = P^*$, where it equals $H_\text{choked}$, so the outflow is continuous where the nozzle chokes.
 
 $$
 H_\text{sub} = \sqrt{\frac{2k}{k-1}}\,P_r^{1/k}\sqrt{1 - P_r^{(k-1)/k}}
@@ -98,7 +121,7 @@ The subsonic branch matters mainly during ignition and tail-off, when the chambe
 Substituting $\dot{m}_{out}$ leaves only $\dot{m}_{in}$ to be specified per category, giving the chamber-pressure differential equation for any motor/engine:
 
 $$
-\frac{dP_0}{dt} = \frac{R T}{V_0}\left(\dot{m}_{in} - \frac{C_d P_0 A_{t,\text{geo}}}{\sqrt{R T}}\, H\right) - \frac{P_0}{V_0}\frac{dV_0}{dt}
+\frac{dP_0}{dt} = \frac{R T_0}{V_0}\left(\dot{m}_{in} - \frac{C_d P_0 A_{t,\text{geo}}}{\eta_{c^*} \sqrt{R T_0}}\, H\right) - \frac{P_0}{V_0}\frac{dV_0}{dt}
 $$
 
 (Seidel 1965, Eq. 35)
@@ -116,7 +139,7 @@ Near equilibrium, a pressure deviation $\delta$ follows the Dahlquist test equat
 The outflow alone gives $\lambda = -1/t_r$, where $t_r$ is the chamber residence time:
 
 $$
-t_r = \frac{V_0}{C_d A_{t,\text{geo}} H \sqrt{R T}}
+t_r = \frac{\eta_{c^*} V_0}{C_d A_{t,\text{geo}} H \sqrt{R T_0}}
 $$
 
 The pressure-dependent inflow shifts $\lambda$ from this value.
@@ -207,5 +230,5 @@ Implemented in [`BiliquidEngineState`][machwave.simulation.biliquid.states.Biliq
 
 1. Seidel, H. H. (1965). *Transient Chamber Pressure and Thrust in Solid Rocket Motors*. Brown Engineering Company, Inc., Huntsville, AL (DTIC AD-613962).
 2. Sutton, G. P., & Biblarz, O. (2001). *Rocket Propulsion Elements* (7th ed.). Wiley.
-3. Huzel, D. K., & Huang, D. H. (1992). *Modern Engineering for Design of Liquid-Propellant Rocket Engines*. AIAA Progress in Astronautics and Aeronautics, Vol. 147.
+3. Huzel, D. K., & Huang, D. H. (1967). *Design of Liquid Propellant Rocket Engines* (2nd ed.). NASA SP-125. https://ntrs.nasa.gov/citations/19710019929
 4. Dahlquist, G. (1963). A special stability problem for linear multistep methods. *BIT*, 3, 27–43.

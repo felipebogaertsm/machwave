@@ -5,7 +5,11 @@ body:
   - type: textarea
     attributes:
       label: What happens
-      description: One or two sentences on what is wrong and what you expected. For a wrong result, give the expected value and its source.
+      description: What you expected, with the value and its source for a wrong result. What happens instead. The effect on a named case, with its number.
+      placeholder: |
+        - Expected:
+        - Actual:
+        - Effect:
     validations:
       required: true
   - type: textarea
@@ -16,7 +20,17 @@ body:
   - type: textarea
     attributes:
       label: Why it happens
-      description: The mechanism, if known. The chain from the governing equation or numerical property to the symptom, each symbol named on first use, with the magnitudes that put this case where it fails.
+      description: The mechanism, if known, with the magnitudes that put this case where it fails.
+      placeholder: |
+        The governing equation in a math block, with its source and equation number.
+
+        where:
+
+        - one bullet per symbol, with its unit
+
+        The chain from the equation to the symptom:
+
+        - one bullet per step
   - type: input
     attributes:
       label: Machwave version

@@ -3,6 +3,8 @@ import pytest
 
 import machwave.core.conversions as conversions
 
+FOUR_DECIMAL_REFERENCE_TOLERANCE = 5e-5
+
 
 @pytest.mark.parametrize(
     "pa, expected_psi",
@@ -184,6 +186,21 @@ def test_convert_joules_per_mol_to_cal_per_mol(j_per_mol, expected_cal_per_mol):
 
 
 @pytest.mark.parametrize(
+    "cal_per_mol, expected_j_per_mol",
+    [
+        (0.0, 0.0),
+        (1.0, 4.184),
+        (-2000.0, -8368.0),
+    ],
+)
+def test_convert_cal_per_mol_to_joules_per_mol(cal_per_mol, expected_j_per_mol):
+    # the thermochemical calorie is exactly 4.184 J, so only round-off remains
+    assert conversions.convert_cal_per_mol_to_joules_per_mol(
+        cal_per_mol
+    ) == pytest.approx(expected_j_per_mol, rel=1e-12)
+
+
+@pytest.mark.parametrize(
     "kgm3, expected_gcc",
     [
         (0.0, 0.0),
@@ -198,7 +215,17 @@ def test_convert_kgm3_to_gcc(kgm3, expected_gcc):
     )
 
 
-def test_convert_specific_impulse_to_exhaust_velocity():
-    assert conversions.convert_specific_impulse_to_exhaust_velocity(
-        200.0
-    ) == pytest.approx(1961.33)
+@pytest.mark.parametrize(
+    "mass_fraction, molar_mass_g_per_mol, expected_mol_per_100_g",
+    [
+        (0.0, 138.2055, 0.0),
+        (0.4366, 138.2055, 0.3159),  # CEA, K2CO3 in bundled KNSB at 1000 psi
+        (0.5, 50.0, 1.0),
+    ],
+)
+def test_convert_mass_fraction_to_mol_per_100_g(
+    mass_fraction, molar_mass_g_per_mol, expected_mol_per_100_g
+):
+    assert conversions.convert_mass_fraction_to_mol_per_100_g(
+        mass_fraction, molar_mass_g_per_mol
+    ) == pytest.approx(expected_mol_per_100_g, abs=FOUR_DECIMAL_REFERENCE_TOLERANCE)
