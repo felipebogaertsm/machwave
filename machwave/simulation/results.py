@@ -46,6 +46,7 @@ class SimulationResult(ABC, Generic[StateT]):
     initial_propellant_mass: float
     total_impulse: float
     specific_impulse: float
+    external_pressure: float
 
     @classmethod
     def from_state(cls, state: StateT) -> "SimulationResult":
@@ -101,6 +102,7 @@ class SimulationResult(ABC, Generic[StateT]):
                     initial_propellant_mass - float(propellant_mass[-1])
                 ),
             ),
+            "external_pressure": state.external_pressure,
         }
 
     @classmethod

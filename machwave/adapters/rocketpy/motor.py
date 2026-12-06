@@ -92,7 +92,7 @@ class RocketPyMotorAdapter(rocketpy.Motor):
             "reshape_thrust_curve": RESHAPE_THRUST_CURVE,
             "interpolation_method": INTERPOLATION_METHOD,
             "coordinate_system_orientation": ROCKETPY_MOTOR_COORDINATE_SYSTEM,
-            "reference_pressure": self.simulation_result.exit_pressure[0],
+            "reference_pressure": self.simulation_result.external_pressure,
         }
 
     @property

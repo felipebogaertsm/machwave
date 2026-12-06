@@ -126,7 +126,7 @@ and its simulation result. The adapter currently provides:
 - propellant mass over time, and the mass flow rate as its time derivative, as both `total_mass_flow_rate` and `mass_flow_rate` for RocketPy's `solid_propulsion` equations of motion
 - propellant center of mass over time
 - propellant inertia tensor components over time
-- reference pressure from the exit-pressure trace
+- reference pressure, the simulated external pressure
 
 ## Current Scope And Limitations
 
