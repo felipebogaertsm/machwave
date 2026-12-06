@@ -1,5 +1,6 @@
 """Tests for the RocketPy Motor adapter."""
 
+import dataclasses
 import types
 
 import numpy as np
@@ -131,7 +132,7 @@ def _build_stub_simulation_result(
         time=np.array([0.0, 1.0]),
         thrust=np.array([100.0, 100.0]),
         thrust_time=1.0,
-        exit_pressure=np.array([1e5, 1e5]),
+        external_pressure=1e5,
         propellant_moi=np.array([propellant_inertia_tensor] * 2),
     )
 
@@ -254,6 +255,18 @@ def test_mass_properties_at_ignition_come_from_the_motor_and_result(
         / (dry_mass + propellant_mass),
         rel=ROUND_OFF_TOLERANCE,
     )
+
+
+def test_thrust_is_unchanged_at_the_simulated_external_pressure() -> None:
+    sea_level_pressure = rocketpy.Environment().pressure(0)
+    motor, params = motor_builders.build_rocketpy_example_motor()
+    params = dataclasses.replace(params, external_pressure=sea_level_pressure)
+    result = run_simulation(motor, params)
+    adapter = rocketpy_adapters.RocketPyMotorAdapter(
+        motor=motor, simulation_result=result
+    )
+
+    assert adapter.pressure_thrust(sea_level_pressure) == 0.0
 
 
 @any_grain
