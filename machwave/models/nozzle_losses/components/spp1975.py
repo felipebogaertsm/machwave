@@ -25,6 +25,7 @@ if typing.TYPE_CHECKING:
     import machwave.simulation.states as simulation_states
 
 KINETICS_LOSS_PRESSURE_THRESHOLD_PSI = 200
+TWO_PHASE_HIGH_CONTENT_THRESHOLD_MOL_PER_100_G = 0.09
 
 
 class KineticsLoss(components_base.LossComponent):
@@ -213,7 +214,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
     target = losses_base.ThrustCoefficientTermTarget.BOTH
     timestep_parameter_map = {
         "chamber_pressure": "chamber_pressure",
-        "mass_fraction_of_condensed_phase": "propellant_properties.qsi_chamber",
+        "condensed_phase_content": "propellant_properties.qsi_chamber",
         "expansion_ratio": "nozzle.expansion_ratio",
         "throat_diameter": "nozzle.throat_diameter",
         "free_chamber_volume": "free_chamber_volume",
@@ -223,7 +224,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
     @staticmethod
     def compute_loss_fraction(
         chamber_pressure: float,
-        mass_fraction_of_condensed_phase: float,
+        condensed_phase_content: float,
         expansion_ratio: float,
         throat_diameter: float,
         free_chamber_volume: float,
@@ -233,7 +234,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
 
         Args:
             chamber_pressure: Chamber pressure [Pa].
-            mass_fraction_of_condensed_phase: Mass fraction of the condensed phase.
+            condensed_phase_content: Condensed phase content [mol/100 g].
             expansion_ratio: Nozzle expansion ratio.
             throat_diameter: Throat diameter [m].
             free_chamber_volume: Free chamber volume [m^3].
@@ -249,12 +250,12 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
 
         particle_size_um: float = TwoPhaseFlowLoss._average_particle_size(
             chamber_pressure_psi,
-            mass_fraction_of_condensed_phase,
+            condensed_phase_content,
             throat_diameter_inch,
             characteristic_length_inch,
         )
 
-        if mass_fraction_of_condensed_phase >= 0.09:
+        if condensed_phase_content >= TWO_PHASE_HIGH_CONTENT_THRESHOLD_MOL_PER_100_G:
             c_4 = 0.5
             if throat_diameter_inch < 1.0:
                 c_3, c_5, c_6 = 9.0, 1.0, 1.0
@@ -267,7 +268,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
                     c_3, c_5, c_6 = 10.2, 0.8, 0.4
                 else:
                     c_3, c_5, c_6 = 7.58, 0.8, 0.33
-        else:  # mass_fraction_of_condensed_phase < 0.09
+        else:
             c_4 = 1.0
             if throat_diameter_inch < 1.0:
                 c_3, c_5, c_6 = 30.0, 1.0, 1.0
@@ -281,7 +282,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
                 else:
                     c_3, c_5, c_6 = 25.2, 0.8, 0.33
 
-        numerator = (mass_fraction_of_condensed_phase**c_4) * (particle_size_um**c_5)
+        numerator = (condensed_phase_content**c_4) * (particle_size_um**c_5)
         denominator = (
             (chamber_pressure_psi**0.15)
             * (expansion_ratio**0.08)
@@ -293,7 +294,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
     @staticmethod
     def _average_particle_size(
         chamber_pressure_psi: float,
-        mass_fraction_of_condensed_phase: float,
+        condensed_phase_content: float,
         throat_diameter_inch: float,
         characteristic_length_inch: float,
     ) -> float:
@@ -305,7 +306,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
 
         Args:
             chamber_pressure_psi: Chamber pressure [psi].
-            mass_fraction_of_condensed_phase: Mass fraction of the condensed phase.
+            condensed_phase_content: Condensed phase content [mol/100 g].
             throat_diameter_inch: Throat diameter [in].
             characteristic_length_inch: Characteristic length [in].
 
@@ -315,7 +316,7 @@ class TwoPhaseFlowLoss(components_base.LossComponent):
         return (
             0.454
             * chamber_pressure_psi ** (1 / 3)
-            * mass_fraction_of_condensed_phase ** (1 / 3)
+            * condensed_phase_content ** (1 / 3)
             * (1 - np.exp(-0.004 * characteristic_length_inch))
             * (1 + 0.045 * throat_diameter_inch)
         )
