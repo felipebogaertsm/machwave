@@ -269,9 +269,9 @@ The state each line contributes per timestep is a [`LineState`][machwave.models.
 
 Every cycle derives from [`FeedSystem`][machwave.models.feed_systems.base.FeedSystem].
 [`get_head_states`][machwave.models.feed_systems.base.FeedSystem.get_head_states] builds the head state of every line in one call.
-A concrete cycle implements only [`get_head_pressures`][machwave.models.feed_systems.base.FeedSystem.get_head_pressures], and the base class builds the fluid states from the tanks.
+A concrete cycle implements only [`get_head_pressures`][machwave.models.feed_systems.base.FeedSystem.get_head_pressures], and the base class builds the fluid states from the tank states [`get_tank_states`][machwave.models.feed_systems.base.FeedSystem.get_tank_states] resolves.
 The two cycles are [`StackedTankPressureFedFeedSystem`][machwave.models.feed_systems.cycles.StackedTankPressureFedFeedSystem] and [`SingleLinePressureFedFeedSystem`][machwave.models.feed_systems.cycles.SingleLinePressureFedFeedSystem].
-Self-pressurization, blowdown and the energy balance are handled by [`Tank.get_pressure`][machwave.models.feed_systems.tank.Tank.get_pressure].
+Self-pressurization, blowdown and the energy balance are handled by [`Tank.get_state`][machwave.models.feed_systems.tank.Tank.get_state].
 
 The orifice is an [`InjectorElement`][machwave.models.thrust_chamber.injector.InjectorElement], and an [`Injector`][machwave.models.thrust_chamber.injector.Injector] holds one element per line name.
 [`get_mass_flows`][machwave.models.thrust_chamber.injector.Injector.get_mass_flows] returns the flow of every line at a given chamber pressure.

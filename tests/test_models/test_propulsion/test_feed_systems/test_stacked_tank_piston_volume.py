@@ -66,10 +66,14 @@ def drain(
         new_volume = feed_system.get_tank_volumes(new_masses)["oxidizer"]
         internal_energy = biliquid_states.BiliquidEngineState._drain_internal_energy(
             tank=oxidizer_tank,
+            tank_state=oxidizer_tank.get_state(
+                feed_systems_models.LineState(
+                    fluid_mass=masses["oxidizer"], internal_energy=internal_energy
+                ),
+                volume=volume,
+            ),
             internal_energy=internal_energy,
-            fluid_mass=masses["oxidizer"],
             mass_drained=drained["oxidizer"],
-            volume=volume,
             swept_volume=new_volume - volume,
         )
         masses = new_masses
@@ -158,12 +162,18 @@ class TestIsentropicDrainOfAGrowingTank:
         reference_temperature, reference_volume = self.isentropic_temperature()
         assert volume == pytest.approx(reference_volume, rel=1e-12)
 
-        temperature = oxidizer_tank.get_temperature(
-            masses["oxidizer"], internal_energy, volume=volume
-        )
-        pressure = oxidizer_tank.get_pressure(
-            masses["oxidizer"], internal_energy, volume=volume
-        )
+        temperature = oxidizer_tank.get_state(
+            feed_systems_models.LineState(
+                fluid_mass=masses["oxidizer"], internal_energy=internal_energy
+            ),
+            volume=volume,
+        ).temperature
+        pressure = oxidizer_tank.get_state(
+            feed_systems_models.LineState(
+                fluid_mass=masses["oxidizer"], internal_energy=internal_energy
+            ),
+            volume=volume,
+        ).pressure
         reference_pressure = CP.PropsSI(
             "P", "T", reference_temperature, "Q", 0, OXIDIZER
         )
@@ -244,18 +254,33 @@ class TestPistonVolume:
             fixed_internal_energy -= (
                 mass_per_step
                 * fixed_tank.get_outflow_specific_enthalpy(
-                    fluid_mass, fixed_internal_energy, mass_drained=mass_per_step
+                    fixed_tank.get_state(
+                        feed_systems_models.LineState(
+                            fluid_mass=fluid_mass, internal_energy=fixed_internal_energy
+                        )
+                    ),
+                    mass_drained=mass_per_step,
                 )
             )
             fluid_mass -= mass_per_step
 
         assert masses["fuel"] == FUEL_MASS
         assert internal_energy == fixed_internal_energy
-        assert feed_system.get_head_pressures(
-            {
-                "oxidizer": feed_systems_models.LineState(
-                    fluid_mass=masses["oxidizer"], internal_energy=internal_energy
-                ),
-                "fuel": feed_systems_models.LineState(fluid_mass=FUEL_MASS),
-            }
-        )["oxidizer"] == fixed_tank.get_pressure(fluid_mass, fixed_internal_energy)
+        assert (
+            feed_system.get_head_pressures(
+                feed_system.get_tank_states(
+                    {
+                        "oxidizer": feed_systems_models.LineState(
+                            fluid_mass=masses["oxidizer"],
+                            internal_energy=internal_energy,
+                        ),
+                        "fuel": feed_systems_models.LineState(fluid_mass=FUEL_MASS),
+                    }
+                )
+            )["oxidizer"]
+            == fixed_tank.get_state(
+                feed_systems_models.LineState(
+                    fluid_mass=fluid_mass, internal_energy=fixed_internal_energy
+                )
+            ).pressure
+        )

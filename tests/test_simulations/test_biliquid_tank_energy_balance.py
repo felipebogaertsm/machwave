@@ -169,9 +169,42 @@ def test_draining_takes_the_outflow_enthalpy_out():
         internal_energy_before
         - mass_drained
         * tank.get_outflow_specific_enthalpy(
-            oxidizer_mass_before, internal_energy_before, mass_drained=mass_drained
+            tank.get_state(
+                feed_systems_models.LineState(
+                    fluid_mass=oxidizer_mass_before,
+                    internal_energy=internal_energy_before,
+                )
+            ),
+            mass_drained=mass_drained,
         )
-        - tank.get_pressure(oxidizer_mass_before, internal_energy_before)
+        - tank.get_state(
+            feed_systems_models.LineState(
+                fluid_mass=oxidizer_mass_before, internal_energy=internal_energy_before
+            )
+        ).pressure
         * swept_volume,
         rel=1e-12,
+    )
+
+
+def test_a_timestep_resolves_each_tank_once(monkeypatch):
+    motor, params = build(isothermal=False)
+    state = biliquid_simulation.BiliquidEngineState(
+        motor=motor,
+        igniter_pressure=params.igniter_pressure,
+        external_pressure=params.external_pressure,
+    )
+    resolved_fluids = []
+    get_state = tank_models.Tank.get_state
+
+    def counting_get_state(tank, *args, **kwargs):
+        resolved_fluids.append(tank.fluid_name)
+        return get_state(tank, *args, **kwargs)
+
+    monkeypatch.setattr(tank_models.Tank, "get_state", counting_get_state)
+
+    state.run_timestep(params.d_t, params.external_pressure)
+
+    assert sorted(resolved_fluids) == sorted(
+        [OXIDIZER_TANK["fluid_name"], FUEL_TANK["fluid_name"]]
     )

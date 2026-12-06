@@ -268,7 +268,9 @@ def test_initial_propellant_mass_properties_are_the_loaded_tanks(
 
     loaded_center_of_gravity, loaded_moment_of_inertia = (
         feed_system.get_propellant_mass_properties(
-            {name: line.initial_state for name, line in feed_system.lines.items()}
+            feed_system.get_tank_states(
+                {name: line.initial_state for name, line in feed_system.lines.items()}
+            )
         )
     )
 
@@ -331,7 +333,9 @@ def test_run_timestep_sets_end_burn_when_a_fixed_line_drop_reaches_the_chamber()
     motor, params = motor_builders.build_1kn_biliquid_engine()
     lines = motor.feed_system.lines
     oxidizer_tank = lines["oxidizer"].tank
-    head_pressure = oxidizer_tank.get_pressure(oxidizer_tank.initial_fluid_mass)
+    head_pressure = oxidizer_tank.get_state(
+        feed_systems_models.LineState(fluid_mass=oxidizer_tank.initial_fluid_mass)
+    ).pressure
     fixed_drop_motor = copy.copy(motor)
     fixed_drop_motor.feed_system = feed_systems_models.StackedTankPressureFedFeedSystem(
         lines=[
@@ -364,7 +368,9 @@ def test_a_quadratic_line_loss_feeds_within_its_design_drop_of_the_head() -> Non
     state = _build_state_for_burnout_test()
     feed_system = state.motor.feed_system
     head_states = feed_system.get_head_states(
-        {name: line.initial_state for name, line in feed_system.lines.items()}
+        feed_system.get_tank_states(
+            {name: line.initial_state for name, line in feed_system.lines.items()}
+        )
     )
     state.chamber_pressure[-1] = (
         min(head.pressure for head in head_states.values()) - 1e4

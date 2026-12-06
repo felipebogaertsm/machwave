@@ -27,15 +27,27 @@ class TestHeadState:
             line=PropellantLineFactory.build(tank=tank)
         )
 
-        head = feed_system.get_head_states(line_states(feed_system))["oxidizer"]
+        head = feed_system.get_head_states(
+            feed_system.get_tank_states(line_states(feed_system))
+        )["oxidizer"]
 
         internal_energy = tank.initial_internal_energy
         assert head.fluid_name == "N2O"
-        assert head.pressure == pytest.approx(tank.get_pressure(5.0, internal_energy))
-        assert head.temperature == pytest.approx(
-            tank.get_temperature(5.0, internal_energy)
+        assert head.pressure == pytest.approx(
+            tank.get_state(
+                LineState(fluid_mass=5.0, internal_energy=internal_energy)
+            ).pressure
         )
-        assert head.density == pytest.approx(tank.get_density(5.0, internal_energy))
+        assert head.temperature == pytest.approx(
+            tank.get_state(
+                LineState(fluid_mass=5.0, internal_energy=internal_energy)
+            ).temperature
+        )
+        assert head.density == pytest.approx(
+            tank.get_state(
+                LineState(fluid_mass=5.0, internal_energy=internal_energy)
+            ).density
+        )
 
     def test_the_line_head_is_the_tank_pressure_whatever_the_resistance(self):
         """The line loss depends on the flow, so the cycle leaves it out."""
@@ -44,17 +56,24 @@ class TestHeadState:
         )
         tank = feed_system.line.tank
 
-        pressures = feed_system.get_head_pressures(line_states(feed_system))
+        pressures = feed_system.get_head_pressures(
+            feed_system.get_tank_states(line_states(feed_system))
+        )
 
         assert pressures["oxidizer"] == pytest.approx(
-            tank.get_pressure(tank.initial_fluid_mass, tank.initial_internal_energy)
+            tank.get_state(
+                LineState(
+                    fluid_mass=tank.initial_fluid_mass,
+                    internal_energy=tank.initial_internal_energy,
+                )
+            ).pressure
         )
 
     def test_an_empty_tank_delivers_no_pressure(self):
         feed_system = SingleLinePressureFedFeedSystemFactory.build()
 
         pressures = feed_system.get_head_pressures(
-            {"oxidizer": LineState(fluid_mass=0.0)}
+            feed_system.get_tank_states({"oxidizer": LineState(fluid_mass=0.0)})
         )
 
         assert pressures["oxidizer"] == 0.0
@@ -69,9 +88,9 @@ class TestHeadState:
         )
 
         pressures = [
-            feed_system.get_head_pressures({"oxidizer": LineState(fluid_mass=mass)})[
-                "oxidizer"
-            ]
+            feed_system.get_head_pressures(
+                feed_system.get_tank_states({"oxidizer": LineState(fluid_mass=mass)})
+            )["oxidizer"]
             for mass in (5.0, 0.5, 0.05)
         ]
 
@@ -115,7 +134,9 @@ class TestSingleLineContract:
         flows = feed_system.get_line_mass_flows(
             20e5,
             injector=injector,
-            head_states=feed_system.get_head_states(line_states(feed_system)),
+            head_states=feed_system.get_head_states(
+                feed_system.get_tank_states(line_states(feed_system))
+            ),
         )
 
         assert list(flows) == ["oxidizer"]
@@ -134,7 +155,9 @@ class TestSingleLineContract:
             feed_system.get_line_mass_flows(
                 20e5,
                 injector=injector,
-                head_states=feed_system.get_head_states(line_states(feed_system)),
+                head_states=feed_system.get_head_states(
+                    feed_system.get_tank_states(line_states(feed_system))
+                ),
             )["oxidizer"]
             for feed_system in (with_line, lossless)
         ]
@@ -196,7 +219,9 @@ class TestPropellantMassProperties:
         length = 0.01 / (np.pi * radius**2)
 
         center_of_gravity, moment_of_inertia = (
-            feed_system.get_propellant_mass_properties(line_states(feed_system))
+            feed_system.get_propellant_mass_properties(
+                feed_system.get_tank_states(line_states(feed_system))
+            )
         )
 
         transverse = mass * (radius**2 / 4 + length**2 / 12)
@@ -209,7 +234,9 @@ class TestPropellantMassProperties:
         feed_system = SingleLinePressureFedFeedSystemFactory.build()
 
         center_of_gravity, moment_of_inertia = (
-            feed_system.get_propellant_mass_properties(line_states(feed_system))
+            feed_system.get_propellant_mass_properties(
+                feed_system.get_tank_states(line_states(feed_system))
+            )
         )
 
         assert np.isnan(center_of_gravity).all()
