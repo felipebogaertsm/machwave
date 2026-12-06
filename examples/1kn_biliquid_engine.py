@@ -2,6 +2,7 @@
 Sample 1kN biliquid rocket engine, similar to HalfCat's Sphinx.
 """
 
+import machwave.common.mass_properties as mass_properties
 import machwave.models.feed_systems as feed_systems
 import machwave.models.feed_systems.tank as tank
 import machwave.models.motors as motors_models
@@ -69,6 +70,9 @@ def main():
         fuel_line_resistance=feed_systems.QuadraticLoss.from_design_point(
             pressure_drop=2e5, mass_flow=0.3849, density=783.45, flow_area=9.37e-5
         ),
+        stack_placement=feed_systems.TankPlacement(
+            inner_diameter=0.1, nozzle_exit_to_aft_end_distance=0.25
+        ),
     )
 
     nozzle = thrust_chamber_models.Nozzle(
@@ -98,6 +102,12 @@ def main():
         nozzle=nozzle,
         injector=injector,
         combustion_chamber=chamber,
+        # estimates for a tank stack about 1 m long
+        dry_mass_properties=mass_properties.DryMassProperties(
+            dry_mass=6.0,
+            center_of_gravity_coordinate=(0.5, 0.0, 0.0),
+            moment_of_inertia=(0.5, 0.5, 0.008),
+        ),
     )
 
     engine = motors_models.BiliquidEngine(
