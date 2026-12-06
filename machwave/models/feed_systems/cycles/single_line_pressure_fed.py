@@ -56,19 +56,12 @@ class SingleLinePressureFedFeedSystem(feed_system_base.FeedSystem):
         return next(iter(self.lines.values()))
 
     def get_head_pressures(
-        self, line_states: Mapping[str, line_models.LineState]
+        self, tank_states: Mapping[str, tank.TankFluidState]
     ) -> dict[str, float]:
         """
         Return the tank pressure [Pa], keyed by line name.
 
         Args:
-            line_states: Fluid mass and internal energy of the line, keyed by
-                line name.
+            tank_states: Tank fluid state of the line, keyed by line name.
         """
-        line_state = line_states[self.line.name]
-
-        return {
-            self.line.name: self.line.tank.get_pressure(
-                line_state.fluid_mass, line_state.internal_energy
-            )
-        }
+        return {self.line.name: tank_states[self.line.name].pressure}

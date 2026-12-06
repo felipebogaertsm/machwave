@@ -265,10 +265,9 @@ class PropellantLine:
 
     def get_mass_properties(
         self,
-        line_state: LineState,
+        tank_state: tank_models.TankFluidState,
         *,
         placement: TankPlacement,
-        volume: float | None = None,
     ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """
         Return the center of gravity and inertia of the propellant in the tank.
@@ -279,9 +278,8 @@ class PropellantLine:
         Tank walls are not included.
 
         Args:
-            line_state: Fluid mass and internal energy of the line.
+            tank_state: State of the fluid in the tank, from `Tank.get_state`.
             placement: Bore and aft end of the volume the fluid fills.
-            volume: Volume the fluid fills [m^3]. None for the tank volume.
 
         Returns:
             The center of gravity [m] in the engine frame, measured from the nozzle
@@ -293,27 +291,21 @@ class PropellantLine:
             Meriam, J. L., & Kraige, L. G. (2012). Engineering Mechanics: Dynamics,
             7th ed., Appendix B and Appendix D, Table D/4.
         """
-        fluid_mass = line_state.fluid_mass
+        fluid_mass = tank_state.fluid_mass
         if fluid_mass <= 0.0:
             return np.full(3, np.nan), np.zeros((3, 3), dtype=np.float64)
 
-        internal_energy = line_state.internal_energy
-        fluid_volume = self.tank.volume if volume is None else volume
         bore_area = geometric.get_circle_area(placement.inner_diameter)
-        fill_length = fluid_volume / bore_area
+        fill_length = tank_state.volume / bore_area
 
         # the tank rejects a loading beyond its overfill tolerance; one within it is
         # all liquid
-        liquid_mass = min(
-            self.tank.get_liquid_mass(fluid_mass, internal_energy, volume=fluid_volume),
-            fluid_mass,
-        )
+        liquid_mass = min(tank_state.liquid_mass, fluid_mass)
         liquid_length = 0.0
         if liquid_mass > 0.0:
-            liquid_density = self.tank.get_density(
-                fluid_mass, internal_energy, volume=fluid_volume
+            liquid_length = min(
+                liquid_mass / tank_state.density / bore_area, fill_length
             )
-            liquid_length = min(liquid_mass / liquid_density / bore_area, fill_length)
 
         radius = placement.inner_diameter / 2
         aft_end = placement.nozzle_exit_to_aft_end_distance

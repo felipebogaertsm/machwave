@@ -13,12 +13,20 @@ import CoolProp.CoolProp as CP
 import pytest
 import scipy.integrate
 
+import machwave.models.feed_systems.lines as line_models
 import machwave.models.feed_systems.tank as tank_models
 
 FLUID = "N2O"
 VOLUME = 0.01
 TEMPERATURE = 293.0
 FLUID_MASS = 5.0
+
+
+def get_state(tank, fluid_mass, internal_energy=None, *, volume=None):
+    return tank.get_state(
+        line_models.LineState(fluid_mass=fluid_mass, internal_energy=internal_energy),
+        volume=volume,
+    )
 
 
 def build(isothermal, **overrides):
@@ -38,7 +46,7 @@ def drain(tank, mass_drained, fluid_mass=FLUID_MASS, internal_energy=None):
     if internal_energy is None:
         internal_energy = tank.initial_internal_energy
     outflow_enthalpy = tank.get_outflow_specific_enthalpy(
-        fluid_mass, internal_energy, mass_drained=mass_drained
+        get_state(tank, fluid_mass, internal_energy), mass_drained=mass_drained
     )
     return (
         fluid_mass - mass_drained,
@@ -65,18 +73,23 @@ class TestIsothermalTankIgnoresIt:
     def test_temperature_holds(self):
         tank = build(isothermal=True)
 
-        assert tank.get_temperature(FLUID_MASS) == TEMPERATURE
-        assert tank.get_temperature(FLUID_MASS, 1.0) == TEMPERATURE
+        assert get_state(tank, FLUID_MASS).temperature == TEMPERATURE
+        assert get_state(tank, FLUID_MASS, 1.0).temperature == TEMPERATURE
 
     def test_pressure_holds(self):
         tank = build(isothermal=True)
 
-        assert tank.get_pressure(FLUID_MASS, 1.0) == tank.get_pressure(FLUID_MASS)
+        assert (
+            get_state(tank, FLUID_MASS, 1.0).pressure
+            == get_state(tank, FLUID_MASS).pressure
+        )
 
     def test_it_needs_no_internal_energy(self):
         tank = build(isothermal=True)
 
-        assert tank.get_pressure(FLUID_MASS) == pytest.approx(tank.saturation_pressure)
+        assert get_state(tank, FLUID_MASS).pressure == pytest.approx(
+            tank.saturation_pressure
+        )
 
 
 class TestEnergyBalanceTank:
@@ -85,27 +98,30 @@ class TestEnergyBalanceTank:
         isothermal = build(isothermal=True)
         internal_energy = energy_balance.initial_internal_energy
 
-        assert energy_balance.get_temperature(
-            FLUID_MASS, internal_energy
-        ) == pytest.approx(TEMPERATURE)
-        assert energy_balance.get_pressure(
-            FLUID_MASS, internal_energy
-        ) == pytest.approx(isothermal.get_pressure(FLUID_MASS), rel=1e-6)
+        assert get_state(
+            energy_balance, FLUID_MASS, internal_energy
+        ).temperature == pytest.approx(TEMPERATURE)
+        assert get_state(
+            energy_balance, FLUID_MASS, internal_energy
+        ).pressure == pytest.approx(
+            get_state(isothermal, FLUID_MASS).pressure, rel=1e-6
+        )
 
     def test_draining_cools_the_tank(self):
         tank = build(isothermal=False)
 
         fluid_mass, internal_energy = drain(tank, 1.0)
 
-        assert tank.get_temperature(fluid_mass, internal_energy) < TEMPERATURE
+        assert get_state(tank, fluid_mass, internal_energy).temperature < TEMPERATURE
 
     def test_the_pressure_follows_the_temperature_down(self):
         tank = build(isothermal=False)
 
         fluid_mass, internal_energy = drain(tank, 1.0)
 
-        assert tank.get_pressure(fluid_mass, internal_energy) < tank.get_pressure(
-            FLUID_MASS, tank.initial_internal_energy
+        assert (
+            get_state(tank, fluid_mass, internal_energy).pressure
+            < get_state(tank, FLUID_MASS, tank.initial_internal_energy).pressure
         )
 
     def test_the_decay_keeps_going(self):
@@ -115,7 +131,7 @@ class TestEnergyBalanceTank:
         fluid_mass, internal_energy = FLUID_MASS, tank.initial_internal_energy
         for _ in range(4):
             fluid_mass, internal_energy = drain(tank, 0.5, fluid_mass, internal_energy)
-            pressures.append(tank.get_pressure(fluid_mass, internal_energy))
+            pressures.append(get_state(tank, fluid_mass, internal_energy).pressure)
 
         assert pressures == sorted(pressures, reverse=True)
 
@@ -124,8 +140,8 @@ class TestEnergyBalanceTank:
 
         fluid_mass, internal_energy = drain(tank, 1.0)
 
-        temperature = tank.get_temperature(fluid_mass, internal_energy)
-        assert tank.get_pressure(fluid_mass, internal_energy) == pytest.approx(
+        temperature = get_state(tank, fluid_mass, internal_energy).temperature
+        assert get_state(tank, fluid_mass, internal_energy).pressure == pytest.approx(
             CP.PropsSI("P", "T", temperature, "Q", 0, FLUID), rel=1e-6
         )
 
@@ -135,21 +151,22 @@ class TestEnergyBalanceTank:
         fluid_mass, internal_energy = drain(tank, 1.0)
 
         # A colder liquid is a denser one.
-        assert tank.get_density(fluid_mass, internal_energy) > tank.get_density(
-            FLUID_MASS, tank.initial_internal_energy
+        assert (
+            get_state(tank, fluid_mass, internal_energy).density
+            > get_state(tank, FLUID_MASS, tank.initial_internal_energy).density
         )
 
     def test_it_asks_for_the_internal_energy(self):
         tank = build(isothermal=False)
 
         with pytest.raises(ValueError, match="initial_internal_energy"):
-            tank.get_pressure(FLUID_MASS)
+            get_state(tank, FLUID_MASS).pressure
 
     def test_a_state_off_the_chart_says_so(self):
         tank = build(isothermal=False)
 
         with pytest.raises(ValueError, match="outside the range CoolProp"):
-            tank.get_pressure(FLUID_MASS, -1e12)
+            get_state(tank, FLUID_MASS, -1e12).pressure
 
     def test_a_mid_burn_state_the_flash_gets_wrong_stays_on_the_dome(self):
         # CoolProp 6.8 flashes this two-phase state to a single-phase 270.37 K
@@ -165,14 +182,14 @@ class TestEnergyBalanceTank:
         internal_energy = specific_internal_energy * fluid_mass
 
         # 1e-6 K leaves room for round-off in the reference state
-        assert tank.get_temperature(fluid_mass, internal_energy) == pytest.approx(
-            reference_temperature, abs=1e-6
-        )
+        assert get_state(
+            tank, fluid_mass, internal_energy
+        ).temperature == pytest.approx(reference_temperature, abs=1e-6)
         # a 1e-6 K error moves the saturation pressure by about 1e-8 relative
-        assert tank.get_pressure(fluid_mass, internal_energy) == pytest.approx(
+        assert get_state(tank, fluid_mass, internal_energy).pressure == pytest.approx(
             CP.PropsSI("P", "T", reference_temperature, "Q", 0, FLUID), rel=1e-7
         )
-        assert tank.is_delivering_liquid(fluid_mass, internal_energy)
+        assert get_state(tank, fluid_mass, internal_energy).is_delivering_liquid
 
 
 class TestOutflowEnthalpy:
@@ -180,9 +197,9 @@ class TestOutflowEnthalpy:
         tank = build(isothermal=False)
         internal_energy = tank.initial_internal_energy
 
-        temperature = tank.get_temperature(FLUID_MASS, internal_energy)
+        temperature = get_state(tank, FLUID_MASS, internal_energy).temperature
         assert tank.get_outflow_specific_enthalpy(
-            FLUID_MASS, internal_energy, mass_drained=1.0
+            get_state(tank, FLUID_MASS, internal_energy), mass_drained=1.0
         ) == pytest.approx(CP.PropsSI("H", "T", temperature, "Q", 0, FLUID))
 
     def test_a_draw_past_the_liquid_takes_saturated_vapor_for_the_rest(self):
@@ -193,7 +210,7 @@ class TestOutflowEnthalpy:
         )
 
         outflow_enthalpy = tank.get_outflow_specific_enthalpy(
-            fluid_mass, mass_drained=4 * liquid_mass
+            get_state(tank, fluid_mass), mass_drained=4 * liquid_mass
         )
 
         assert outflow_enthalpy == pytest.approx(
@@ -222,7 +239,7 @@ class TestOutflowEnthalpy:
         vapor_mass = 0.5 * tank.saturated_vapor_density * VOLUME
 
         assert tank.get_outflow_specific_enthalpy(
-            vapor_mass, mass_drained=0.1 * vapor_mass
+            get_state(tank, vapor_mass), mass_drained=0.1 * vapor_mass
         ) == pytest.approx(
             CP.PropsSI("H", "T", TEMPERATURE, "D", vapor_mass / VOLUME, FLUID)
         )
@@ -230,7 +247,12 @@ class TestOutflowEnthalpy:
     def test_an_empty_tank_carries_nothing_out(self):
         tank = build(isothermal=False)
 
-        assert tank.get_outflow_specific_enthalpy(0.0, 0.0, mass_drained=0.0) == 0.0
+        assert (
+            tank.get_outflow_specific_enthalpy(
+                get_state(tank, 0.0, 0.0), mass_drained=0.0
+            )
+            == 0.0
+        )
 
 
 class TestAgainstTheIsentropicDrain:
@@ -308,10 +330,10 @@ class TestAgainstTheIsentropicDrain:
 
         # about 12 K of decay. Measured within 0.01 K and 2e-4 of the pressure
         assert reference_temperature < TEMPERATURE - 12.0
-        assert tank.get_temperature(fluid_mass, internal_energy) == pytest.approx(
-            reference_temperature, abs=0.05
-        )
-        assert tank.get_pressure(fluid_mass, internal_energy) == pytest.approx(
+        assert get_state(
+            tank, fluid_mass, internal_energy
+        ).temperature == pytest.approx(reference_temperature, abs=0.05)
+        assert get_state(tank, fluid_mass, internal_energy).pressure == pytest.approx(
             CP.PropsSI("P", "T", reference_temperature, "Q", 0, FLUID), rel=5e-4
         )
 
@@ -321,7 +343,7 @@ class TestAgainstTheIsentropicDrain:
         for mass_step in self.MASS_STEPS:
             tank, fluid_mass, internal_energy = self.drain_to_the_final_mass(mass_step)
             errors.append(
-                tank.get_temperature(fluid_mass, internal_energy)
+                get_state(tank, fluid_mass, internal_energy).temperature
                 - reference_temperature
             )
 

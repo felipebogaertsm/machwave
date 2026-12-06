@@ -3,6 +3,7 @@ import CoolProp.CoolProp as CP
 import pytest
 import scipy.constants
 
+import machwave.models.feed_systems.lines as line_models
 import machwave.models.feed_systems.tank as tank_models
 import machwave.montecarlo as montecarlo
 import tests.factories as factories
@@ -29,6 +30,13 @@ TEST_FLUIDS = [
     ("Hydrogen", 25.0),
     ("Ethanol", 350.0),
 ]
+
+
+def get_state(tank, fluid_mass, internal_energy=None, *, volume=None):
+    return tank.get_state(
+        line_models.LineState(fluid_mass=fluid_mass, internal_energy=internal_energy),
+        volume=volume,
+    )
 
 
 @pytest.mark.parametrize("fluid_name, temperature", TEST_FLUIDS)
@@ -58,7 +66,7 @@ def test_saturated_condition(fluid_name, temperature):
     )
 
     # 4) Check the tank pressure ~ saturation
-    assert tank.get_pressure(fluid_mass) == pytest.approx(p_sat, rel=1e-3), (
+    assert get_state(tank, fluid_mass).pressure == pytest.approx(p_sat, rel=1e-3), (
         f"Expected saturation pressure for {fluid_name} at T={temperature} K."
     )
 
@@ -85,7 +93,7 @@ def test_all_vapor_condition(fluid_name, temperature):
     )
 
     p_real = CP.PropsSI("P", "T", temperature, "D", mass / volume, fluid_name)
-    assert tank.get_pressure(mass) == pytest.approx(p_real, rel=1e-3), (
+    assert get_state(tank, mass).pressure == pytest.approx(p_real, rel=1e-3), (
         f"Expected real-gas pressure for {fluid_name} at T={temperature} K with insufficient mass."
     )
 
@@ -121,7 +129,7 @@ def test_near_critical_vapor_not_misclassified_as_two_phase():
     # Single-phase vapor: the pressure is the real-gas value and stays strictly
     # below saturation. The old ideal-gas threshold would have reported p_sat.
     p_real = CP.PropsSI("P", "T", temperature, "D", mass / volume, fluid_name)
-    pressure = tank.get_pressure(mass)
+    pressure = get_state(tank, mass).pressure
     assert pressure == pytest.approx(p_real, rel=1e-3)
     assert pressure < p_sat
 
@@ -138,8 +146,8 @@ def test_empty_tank_pressure_and_density(fluid_name, temperature):
         initial_fluid_mass=1.0,
     )
 
-    assert tank.get_density(0.0) == 0.0, "Density should be zero when empty."
-    assert tank.get_pressure(0.0) == pytest.approx(0.0, abs=1e-9), (
+    assert get_state(tank, 0.0).density == 0.0, "Density should be zero when empty."
+    assert get_state(tank, 0.0).pressure == pytest.approx(0.0, abs=1e-9), (
         f"Pressure should be ~0 for an empty tank of {fluid_name}."
     )
 
@@ -165,7 +173,7 @@ def test_two_phase_density_returns_saturated_liquid(fluid_name, temperature):
     )
 
     rho_liquid = CP.PropsSI("D", "T", temperature, "Q", 0, fluid_name)
-    assert tank.get_density(fluid_mass) == pytest.approx(rho_liquid, rel=1e-3)
+    assert get_state(tank, fluid_mass).density == pytest.approx(rho_liquid, rel=1e-3)
 
 
 @pytest.mark.parametrize("isothermal", [True, False])
@@ -186,7 +194,7 @@ def test_vapor_density_is_the_saturated_vapor_while_liquid_remains(
 
     internal_energy = None if isothermal else tank.initial_internal_energy
     # the energy balance tank reads the temperature back through a flash
-    assert tank.get_vapor_density(fluid_mass, internal_energy) == pytest.approx(
+    assert get_state(tank, fluid_mass, internal_energy).vapor_density == pytest.approx(
         vapor_density, rel=1e-9
     )
 
@@ -203,8 +211,8 @@ def test_vapor_density_is_the_bulk_once_the_liquid_is_gone(fluid_name, temperatu
         isothermal=True,
     )
 
-    assert tank.get_vapor_density(fluid_mass) == fluid_mass / volume
-    assert tank.get_vapor_density(0.0) == 0.0
+    assert get_state(tank, fluid_mass).vapor_density == fluid_mass / volume
+    assert get_state(tank, 0.0).vapor_density == 0.0
 
 
 @pytest.mark.parametrize("fluid_name, temperature", TEST_FLUIDS)
@@ -231,8 +239,8 @@ def test_two_phase_density_constant_while_two_phase(fluid_name, temperature):
     higher_mass = 2.5 * m_vap_sat
     lower_mass = 1.5 * m_vap_sat
     assert lower_mass > m_vap_sat
-    assert tank.get_density(lower_mass) == pytest.approx(
-        tank.get_density(higher_mass), rel=1e-6
+    assert get_state(tank, lower_mass).density == pytest.approx(
+        get_state(tank, higher_mass).density, rel=1e-6
     )
 
 
@@ -488,7 +496,7 @@ def test_isothermal_pressure_follows_a_temperature_set_after_construction(
     fluid_mass, state_input
 ):
     tank = _build_loaded_tank(isothermal=True)
-    pressure_at_loaded_temperature = tank.get_pressure(fluid_mass)
+    pressure_at_loaded_temperature = get_state(tank, fluid_mass).pressure
 
     tank.temperature = SAMPLED_TEMPERATURE
 
@@ -496,7 +504,7 @@ def test_isothermal_pressure_follows_a_temperature_set_after_construction(
         CP.PropsSI("P", "T", LOADED_TEMPERATURE, *state_input, FLUID_NAME),
         rel=ROUND_OFF_RELATIVE_TOLERANCE,
     )
-    assert tank.get_pressure(fluid_mass) == pytest.approx(
+    assert get_state(tank, fluid_mass).pressure == pytest.approx(
         CP.PropsSI("P", "T", SAMPLED_TEMPERATURE, *state_input, FLUID_NAME),
         rel=ROUND_OFF_RELATIVE_TOLERANCE,
     )
@@ -529,7 +537,7 @@ def test_temperature_set_past_the_critical_point_is_rejected():
     tank.temperature = CP.PropsSI("Tcrit", FLUID_NAME)
 
     with pytest.raises(ValueError, match="outside the two-phase range"):
-        tank.get_pressure(LOADED_FLUID_MASS)
+        get_state(tank, LOADED_FLUID_MASS).pressure
 
 
 def test_temperature_set_where_the_loading_overfills_the_tank_is_rejected():
@@ -538,7 +546,7 @@ def test_temperature_set_where_the_loading_overfills_the_tank_is_rejected():
     tank.temperature = SAMPLED_TEMPERATURE
 
     with pytest.raises(ValueError, match="Tank overfilled"):
-        tank.get_pressure(FULL_FLUID_MASS)
+        get_state(tank, FULL_FLUID_MASS).pressure
 
 
 def test_initial_internal_energy_follows_a_temperature_set_after_construction():
@@ -569,3 +577,41 @@ def test_init_rejects_unknown_fluid():
             temperature=298.0,
             initial_fluid_mass=0.5,
         )
+
+
+@pytest.mark.parametrize("isothermal", [True, False], ids=["isothermal", "energy"])
+@pytest.mark.parametrize(
+    "query_name, attribute_name",
+    [
+        ("get_temperature", "temperature"),
+        ("is_delivering_liquid", "is_delivering_liquid"),
+        ("get_pressure", "pressure"),
+        ("get_liquid_mass", "liquid_mass"),
+        ("get_vapor_density", "vapor_density"),
+        ("get_density", "density"),
+    ],
+)
+def test_deprecated_queries_warn_and_read_the_state(
+    query_name, attribute_name, isothermal
+):
+    tank = _build_loaded_tank(isothermal=isothermal)
+    line_state = line_models.LineState(
+        fluid_mass=LOADED_FLUID_MASS,
+        internal_energy=None if isothermal else tank.initial_internal_energy,
+    )
+
+    with pytest.warns(DeprecationWarning, match=rf"Tank\.{query_name}.*0\.12\.0"):
+        value = getattr(tank, query_name)(
+            line_state.fluid_mass, line_state.internal_energy
+        )
+
+    assert value == getattr(tank.get_state(line_state), attribute_name)
+
+
+def test_a_drained_tank_needs_no_volume():
+    tank = _build_loaded_tank(isothermal=True)
+
+    state = tank.get_state(line_models.LineState(fluid_mass=0.0), volume=0.0)
+
+    assert (state.pressure, state.density, state.liquid_mass) == (0.0, 0.0, 0.0)
+    assert not state.is_delivering_liquid

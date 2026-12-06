@@ -43,13 +43,15 @@ def get_oxidizer_flow_at_density(state, params, density):
     """Oxidizer line flow at ignition with the tank outlet at `density` [kg/s]."""
     motor = state.motor
     head_states = motor.feed_system.get_head_states(
-        {
-            name: line_models.LineState(
-                fluid_mass=state.fluid_mass_per_line[name][0],
-                internal_energy=state.internal_energy_per_line[name],
-            )
-            for name in state.lines
-        }
+        motor.feed_system.get_tank_states(
+            {
+                name: line_models.LineState(
+                    fluid_mass=state.fluid_mass_per_line[name][0],
+                    internal_energy=state.internal_energy_per_line[name],
+                )
+                for name in state.lines
+            }
+        )
     )
     head_states["oxidizer"] = dataclasses.replace(
         head_states["oxidizer"], density=density
