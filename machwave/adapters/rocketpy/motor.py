@@ -1,5 +1,6 @@
 """RocketPy motor built from a machwave solid motor and its simulation result."""
 
+import functools
 import typing
 
 import numpy as np
@@ -20,6 +21,9 @@ if typing.TYPE_CHECKING:
 ROCKETPY_MOTOR_COORDINATE_SYSTEM = "nozzle_to_combustion_chamber"
 RESHAPE_THRUST_CURVE = False
 INTERPOLATION_METHOD = "linear"
+# past the last simulated time the propellant mass holds and nothing flows
+PROPELLANT_MASS_EXTRAPOLATION = "constant"
+MASS_FLOW_RATE_EXTRAPOLATION = "zero"
 
 ROCKETPY_TO_MACHWAVE_AXIS = (1, 2, 0)
 
@@ -29,8 +33,8 @@ class RocketPyMotorAdapter(rocketpy.Motor):
     """
     Adapter to use a simulation result and motor as a RocketPy Motor.
 
-    Accepts a solid motor of any grain geometry. The propellant center of mass and
-    inertia come from the simulation result, so RocketPy models no grain.
+    Accepts a solid motor of any grain geometry. The propellant mass, center of mass
+    and inertia come from the simulation result, so RocketPy models no grain.
     """
 
     def __init__(
@@ -96,8 +100,8 @@ class RocketPyMotorAdapter(rocketpy.Motor):
         """
         Return exhaust velocity as a function of time.
 
-        Computed as total impulse divided by propellant initial mass,
-        assumed constant and discretized over the burn time.
+        Total impulse divided by propellant initial mass, held constant over the burn.
+        RocketPy requires it, but it no longer drives the propellant mass.
 
         Returns:
             Exhaust velocity [m/s] as a function of time.
@@ -113,6 +117,52 @@ class RocketPyMotorAdapter(rocketpy.Motor):
         """Return the initial propellant mass [kg]."""
         return self.simulation_result.initial_propellant_mass
 
+    @functools.cached_property
+    def propellant_mass(self) -> rocketpy.Function:  # pyright: ignore[reportIncompatibleMethodOverride]
+        """
+        Return the simulated propellant mass over time.
+
+        Replaces RocketPy's propellant mass, which integrates thrust over a constant
+        exhaust velocity.
+
+        Returns:
+            `rocketpy.Function` with (time, mass) data [kg].
+        """
+        mass_over_time = np.column_stack(
+            (self.simulation_result.time, self.simulation_result.propellant_mass)
+        )
+        return rocketpy.Function(
+            mass_over_time,
+            interpolation=INTERPOLATION_METHOD,
+            extrapolation=PROPELLANT_MASS_EXTRAPOLATION,
+        )
+
+    @functools.cached_property
+    def total_mass_flow_rate(self) -> rocketpy.Function:  # pyright: ignore[reportIncompatibleMethodOverride]
+        """
+        Return the propellant mass flow rate over time.
+
+        Exact derivative of the linearly interpolated propellant mass: one constant
+        slope per time step. It is negative while the propellant burns, as RocketPy
+        expects.
+
+        Returns:
+            `rocketpy.Function` with (time, mass flow rate) data [kg/s].
+        """
+        time = self.simulation_result.time
+        slope = np.diff(self.simulation_result.propellant_mass) / np.diff(time)
+        # end each step one float before the next node to hold its slope
+        step_start = np.column_stack((time[:-1], slope))
+        step_end = np.column_stack((np.nextafter(time[1:], -np.inf), slope))
+        mass_flow_rate_over_time = np.stack((step_start, step_end), axis=1).reshape(
+            -1, 2
+        )
+        return rocketpy.Function(
+            mass_flow_rate_over_time,
+            interpolation=INTERPOLATION_METHOD,
+            extrapolation=MASS_FLOW_RATE_EXTRAPOLATION,
+        )
+
     @property
     def mass_flow_rate(self) -> rocketpy.Function:
         """
@@ -124,7 +174,7 @@ class RocketPyMotorAdapter(rocketpy.Motor):
         Returns:
             Time derivative of the propellant mass [kg/s] as a function of time.
         """
-        return typing.cast("rocketpy.Function", self.total_mass_flow_rate)
+        return self.total_mass_flow_rate
 
     @property
     def center_of_propellant_mass(self) -> rocketpy.Function:  # pyright: ignore[reportIncompatibleMethodOverride]
