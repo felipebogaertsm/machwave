@@ -299,7 +299,7 @@ class TestThermochemicalFallbackWarnings:
     def test_each_fallback_warns_once_per_propellant(self):
         fallbacks = frozenset(
             {
-                cea_service.CEAFallback.EXIT_ISENTROPIC_EXPONENT_FROM_THROAT,
+                cea_service.CEAFallback.EXHAUST_ISENTROPIC_EXPONENT_FROM_THROAT,
                 cea_service.CEAFallback.CONDENSED_PHASE_CONTENT_SET_TO_ZERO,
             }
         )

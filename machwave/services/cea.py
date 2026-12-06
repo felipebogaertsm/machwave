@@ -10,15 +10,8 @@ from uuid import uuid4
 import machwave.common.extras as extras
 import machwave.core.conversions as conversions
 
-try:
-    from rocketcea.cea_obj import (
-        CEA_Obj,
-        add_new_fuel,
-        add_new_oxidizer,
-        add_new_propellant,
-    )
-except ImportError as e:  # pragma: no cover - exercised only without rocketcea
-    raise extras.MissingOptionalDependencyError("rocketcea", extras.CEA) from e
+if typing.TYPE_CHECKING:
+    from rocketcea.cea_obj import CEA_Obj
 
 # trailing phase tag such as (L), (cr), (a) or (II); (g) marks a gas
 _CONDENSED_SPECIES_PATTERN = re.compile(r"\((?!g\))[^()]+\)$")
@@ -40,11 +33,11 @@ class ReactantType(enum.StrEnum):
 class CEAFallback(enum.StrEnum):
     """Substitute the service used where CEA returned no usable value."""
 
-    EXIT_ISENTROPIC_EXPONENT_FROM_EQUILIBRIUM = (
+    EXHAUST_ISENTROPIC_EXPONENT_FROM_EQUILIBRIUM = (
         "CEA returned a frozen exit isentropic exponent at or below 1, so the "
         "equilibrium exit isentropic exponent and molecular weight are used"
     )
-    EXIT_ISENTROPIC_EXPONENT_FROM_THROAT = (
+    EXHAUST_ISENTROPIC_EXPONENT_FROM_THROAT = (
         "CEA returned frozen and equilibrium exit isentropic exponents at or below "
         "1, so the throat isentropic exponent and molecular weight are used"
     )
@@ -209,12 +202,15 @@ def create_cea_service(
 
     Raises:
         ValueError: If configuration is invalid or registration/creation fails.
+        MissingOptionalDependencyError: If the `cea` extra is not installed.
     """
+    rocketcea_cea_obj = extras.require("rocketcea.cea_obj", extras.CEA)
+
     effective_propellant_name = propellant_name
     if card_string and propellant_name:
         effective_propellant_name = f"{propellant_name}__{uuid4().hex[:8]}"
         try:
-            add_new_propellant(effective_propellant_name, card_string)
+            rocketcea_cea_obj.add_new_propellant(effective_propellant_name, card_string)
         except Exception as e:
             raise ValueError(
                 f"Failed to register propellant '{propellant_name}': {e}"
@@ -224,7 +220,9 @@ def create_cea_service(
     if oxidizer_card_string and oxidizer_name:
         effective_oxidizer_name = f"{oxidizer_name}__{uuid4().hex[:8]}"
         try:
-            add_new_oxidizer(effective_oxidizer_name, oxidizer_card_string)
+            rocketcea_cea_obj.add_new_oxidizer(
+                effective_oxidizer_name, oxidizer_card_string
+            )
         except Exception as e:
             raise ValueError(
                 f"Failed to register oxidizer '{oxidizer_name}': {e}"
@@ -234,17 +232,17 @@ def create_cea_service(
     if fuel_card_string and fuel_name:
         effective_fuel_name = f"{fuel_name}__{uuid4().hex[:8]}"
         try:
-            add_new_fuel(effective_fuel_name, fuel_card_string)
+            rocketcea_cea_obj.add_new_fuel(effective_fuel_name, fuel_card_string)
         except Exception as e:
             raise ValueError(f"Failed to register fuel '{fuel_name}': {e}") from e
 
     # Create CEA object
-    cea_obj: CEA_Obj
+    cea_obj: "CEA_Obj"
     if oxidizer_name and fuel_name:
         assert effective_oxidizer_name is not None
         assert effective_fuel_name is not None
         try:
-            cea_obj = CEA_Obj(
+            cea_obj = rocketcea_cea_obj.CEA_Obj(
                 oxName=effective_oxidizer_name, fuelName=effective_fuel_name
             )
         except Exception as e:
@@ -255,7 +253,7 @@ def create_cea_service(
     elif propellant_name:
         assert effective_propellant_name is not None
         try:
-            cea_obj = CEA_Obj(propName=effective_propellant_name)
+            cea_obj = rocketcea_cea_obj.CEA_Obj(propName=effective_propellant_name)
         except Exception as e:
             raise ValueError(
                 f"Failed to create CEA object for propellant '{propellant_name}'. "
@@ -278,7 +276,7 @@ class RocketCEAService:
 
     def __init__(
         self,
-        cea_obj: CEA_Obj,
+        cea_obj: "CEA_Obj",
         oxidizer_to_fuel_ratio: float | None = None,
         has_condensed_phase: bool = True,
     ):
@@ -336,12 +334,12 @@ class RocketCEAService:
             exhaust_molecular_weight_g_per_mol, exhaust_isentropic_exponent = (
                 self.cea_obj.get_exit_MolWt_gamma(**arguments.shifting)
             )
-            fallback = CEAFallback.EXIT_ISENTROPIC_EXPONENT_FROM_EQUILIBRIUM
+            fallback = CEAFallback.EXHAUST_ISENTROPIC_EXPONENT_FROM_EQUILIBRIUM
             if exhaust_isentropic_exponent <= 1.0:
                 exhaust_molecular_weight_g_per_mol, exhaust_isentropic_exponent = (
                     self.cea_obj.get_Throat_MolWt_gamma(**arguments.expansion)
                 )
-                fallback = CEAFallback.EXIT_ISENTROPIC_EXPONENT_FROM_THROAT
+                fallback = CEAFallback.EXHAUST_ISENTROPIC_EXPONENT_FROM_THROAT
             fallbacks.add(fallback)
 
         frozen_specific_impulse = self.cea_obj.get_Isp(**arguments.frozen)

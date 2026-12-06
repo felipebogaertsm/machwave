@@ -77,6 +77,7 @@ Each of these substitutes warns once per propellant.
 The condensed phase content drives the two-phase flow loss.
 KNSB at 1000 psi chamber pressure and expansion ratio 8, for example, has $\xi_e \approx 0.32$ mol/100 g (potassium salts).
 Propellants made only of H, C, N, O, halogens and noble gases cannot form condensed species at chamber conditions, so no condensed phase evaluation is made for them.
+When CEA fails to return the species mass fractions, the condensed phase content is set to zero, which also warns once per propellant.
 
 ### Fixed Properties
 
