@@ -123,6 +123,7 @@ and its simulation result. The adapter currently provides:
 - dry mass, dry-mass center of gravity, and dry-mass moments of inertia
 - nozzle radius
 - propellant initial mass
+- propellant mass over time, and the mass flow rate as its time derivative, as both `total_mass_flow_rate` and `mass_flow_rate` for RocketPy's `solid_propulsion` equations of motion
 - propellant center of mass over time
 - propellant inertia tensor components over time
 - reference pressure, the simulated external pressure

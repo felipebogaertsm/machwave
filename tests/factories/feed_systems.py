@@ -21,6 +21,14 @@ class TankFactory:
         return tank_models.Tank(**kwargs)
 
 
+class QuadraticLossFactory:
+    @classmethod
+    def build(cls, **overrides: Any) -> feed_systems_models.QuadraticLoss:
+        kwargs: dict[str, Any] = dict(loss_coefficient=5.0, flow_area=2.0e-5)
+        kwargs.update(overrides)
+        return feed_systems_models.QuadraticLoss(**kwargs)
+
+
 class PropellantLineFactory:
     @classmethod
     def build(cls, **overrides: Any) -> feed_systems_models.PropellantLine:

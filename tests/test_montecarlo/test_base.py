@@ -1,10 +1,40 @@
+import dataclasses
+
+import pytest
+
 import machwave.montecarlo as montecarlo
 import machwave.simulation as simulation
+import tests.factories as factories
 
 
 class _Leaf:
     def __init__(self) -> None:
         self.value = montecarlo.MonteCarloParameter(1.0, spread=0.5)
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class _FrozenSlottedLeaf:
+    parameter: float
+
+
+@dataclasses.dataclass(frozen=True)
+class _FrozenLeaf:
+    parameter: float
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class _BoundedFrozenLeaf:
+    parameter: float
+
+    def __post_init__(self) -> None:
+        if self.parameter > 2.0:
+            raise ValueError(f"parameter must be at most 2.0, got {self.parameter}")
+
+
+@dataclasses.dataclass(slots=True)
+class _SlottedLeafWithUnassignedField:
+    parameter: float
+    derived: float = dataclasses.field(init=False)
 
 
 class _Container:
@@ -22,6 +52,12 @@ def _generate(parameter: object) -> object:
     return mc.generate_scenario()[0]
 
 
+def _assert_sampled(sample: float, nominal: montecarlo.MonteCarloParameter) -> None:
+    assert type(sample) is float
+    assert sample != float(nominal)
+    assert isinstance(nominal, montecarlo.MonteCarloParameter)
+
+
 def test_generate_scenario_randomizes_every_list_item() -> None:
     scenario = _generate(_Container())
 
@@ -36,6 +72,57 @@ def test_generate_scenario_randomizes_dictionary_values() -> None:
     for leaf in scenario.keyed.values():
         assert not isinstance(leaf.value, montecarlo.MonteCarloParameter)
     assert not isinstance(scenario.raw_dict["c"], montecarlo.MonteCarloParameter)
+
+
+def test_generate_scenario_randomizes_a_tank_behind_a_propellant_line() -> None:
+    temperature = montecarlo.MonteCarloParameter(293.15, spread=10.0)
+    tank = factories.TankFactory.build(temperature=temperature)
+    line = factories.PropellantLineFactory.build(tank=tank)
+
+    scenario = _generate(line)
+
+    _assert_sampled(scenario.tank.temperature, line.tank.temperature)
+
+
+def test_generate_scenario_randomizes_the_loss_coefficient_of_a_line() -> None:
+    loss_coefficient = montecarlo.MonteCarloParameter(10.0, spread=1.0)
+    resistance = factories.QuadraticLossFactory.build(loss_coefficient=loss_coefficient)
+    line = factories.PropellantLineFactory.build(resistance=resistance)
+
+    scenario = _generate(line)
+
+    _assert_sampled(
+        scenario.resistance.loss_coefficient, line.resistance.loss_coefficient
+    )
+
+
+def test_generate_scenario_rejects_a_sample_that_fails_model_validation() -> None:
+    parameter = montecarlo.MonteCarloParameter(
+        1.0, spread=(3.0, 4.0), distribution="uniform"
+    )
+    leaf = _BoundedFrozenLeaf(parameter=parameter)
+
+    with pytest.raises(ValueError, match="parameter must be at most 2.0"):
+        _generate(leaf)
+
+
+@pytest.mark.parametrize("leaf_class", [_FrozenSlottedLeaf, _FrozenLeaf])
+def test_generate_scenario_randomizes_a_frozen_dataclass(leaf_class: type) -> None:
+    leaf = leaf_class(parameter=montecarlo.MonteCarloParameter(1.0, spread=0.5))
+
+    scenario = _generate(leaf)
+
+    _assert_sampled(scenario.parameter, leaf.parameter)
+
+
+def test_generate_scenario_skips_an_unassigned_slotted_field() -> None:
+    leaf = _SlottedLeafWithUnassignedField(
+        parameter=montecarlo.MonteCarloParameter(1.0, spread=0.5)
+    )
+
+    scenario = _generate(leaf)
+
+    _assert_sampled(scenario.parameter, leaf.parameter)
 
 
 def test_generate_scenario_walks_dictionary_cycles_once() -> None:
