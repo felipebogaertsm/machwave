@@ -342,6 +342,9 @@ def build_1kn_biliquid_engine(
             inner_diameter=66e-3,
             internal_length=13e-3,
         ),
+        dry_mass=6.0,
+        center_of_gravity_coordinate=(0.5, 0.0, 0.0),
+        moment_of_inertia=(0.5, 0.5, 0.008),
     )
 
     motor = BiliquidEngineFactory.build(
