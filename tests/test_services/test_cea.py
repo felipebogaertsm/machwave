@@ -9,18 +9,45 @@ Tests all three ways of creating/using the service:
 Also validates that returned parameter values are physically reasonable.
 """
 
-import warnings
-from unittest import mock
-
 import pytest
-from rocketcea.cea_obj import CEA_Obj
 
 import machwave.core.conversions as conversions
 import machwave.models.propellants.properties as propellant_properties
-import machwave.services.cea as cea_service
+
+# the service module raises on import without rocketcea
+rocketcea_cea_obj = pytest.importorskip("rocketcea.cea_obj")
+
+import machwave.services.cea as cea_service  # noqa: E402
 
 FOUR_DECIMAL_REFERENCE_TOLERANCE = 5e-5
-MISSING_FROZEN_SPECIFIC_IMPULSE_WARNING = "no frozen specific impulse"
+TWO_DECIMAL_REFERENCE_TOLERANCE = 5e-3
+FIVE_DECIMAL_MOLECULAR_WEIGHT_TOLERANCE = 5e-6
+_CHAMBER_PRESSURE = 5e6
+_EXPANSION_RATIO = 8.0
+_CHAMBER_PRESSURE_PSI = conversions.convert_pa_to_psi(_CHAMBER_PRESSURE)
+
+
+def _kno3_sucrose_card(kno3_percent: float) -> str:
+    return cea_service.generate_card_string(
+        [
+            {
+                "name": "KNO3",
+                "formula": {"K": 1.0, "N": 1.0, "O": 3.0},
+                "weight_percent": kno3_percent,
+                "heat_of_formation": -118200.0,
+                "temperature": 298.15,
+                "density": 2.109,
+            },
+            {
+                "name": "Sucrose",
+                "formula": {"C": 12.0, "H": 22.0, "O": 11.0},
+                "weight_percent": 100.0 - kno3_percent,
+                "heat_of_formation": -531900.0,
+                "temperature": 298.15,
+                "density": 1.587,
+            },
+        ]
+    )
 
 
 class TestCreateCEAServiceSolidPropellant:
@@ -39,24 +66,28 @@ class TestCreateCEAServiceSolidPropellant:
         chamber_pressure = 3e6
         expansion_ratio = 8.0
 
-        temp = service.get_adiabatic_flame_temperature(chamber_pressure)
+        evaluation = service.evaluate(chamber_pressure, expansion_ratio)
+
+        temp = evaluation.adiabatic_flame_temperature
         assert 2000 < temp < 4000, f"Unexpected temperature: {temp} K"
 
-        mw_c, k_c = service.get_chamber_properties(chamber_pressure, expansion_ratio)
+        mw_c = evaluation.chamber_molecular_weight
+        k_c = evaluation.chamber_isentropic_exponent
         assert 0.01 < mw_c < 0.1, f"Unexpected chamber MW: {mw_c} kg/mol"
         assert 1.0 < k_c < 1.5, f"Unexpected chamber k: {k_c}"
 
-        mw_e, k_e = service.get_exhaust_properties(chamber_pressure, expansion_ratio)
+        mw_e = evaluation.exhaust_molecular_weight
+        k_e = evaluation.exhaust_isentropic_exponent
         assert 0.01 < mw_e < 0.1, f"Unexpected exhaust MW: {mw_e} kg/mol"
         assert 1.0 < k_e < 1.5, f"Unexpected exit k: {k_e}"
 
-        isp_f, isp_s = service.get_specific_impulse(chamber_pressure, expansion_ratio)
+        isp_f = evaluation.frozen_specific_impulse
+        isp_s = evaluation.shifting_specific_impulse
         assert 150 < isp_f < 400, f"Unexpected frozen Isp: {isp_f} s"
         assert 150 < isp_s < 400, f"Unexpected shifting Isp: {isp_s} s"
 
-        qsi_c, qsi_e = service.get_condensed_phase_content(
-            chamber_pressure, expansion_ratio
-        )
+        qsi_c = evaluation.chamber_condensed_phase_content
+        qsi_e = evaluation.exhaust_condensed_phase_content
         chamber_low, chamber_high = propellant_properties.VALIDATION_BOUNDS[
             "qsi_chamber"
         ]
@@ -99,25 +130,26 @@ class TestCreateCEAServiceSolidPropellant:
         chamber_pressure = 3e6
         expansion_ratio = 8.0
 
-        temp = service.get_adiabatic_flame_temperature(chamber_pressure)
+        evaluation = service.evaluate(chamber_pressure, expansion_ratio)
+
+        temp = evaluation.adiabatic_flame_temperature
         # KNSU typically 1600-1800 K
         assert 1500 < temp < 2000, f"KNSU temp out of range: {temp} K"
 
-        mw_c, k_c = service.get_chamber_properties(chamber_pressure, expansion_ratio)
+        mw_c = evaluation.chamber_molecular_weight
+        k_c = evaluation.chamber_isentropic_exponent
         # KNSU has relatively high MW due to condensed species
         assert 0.035 < mw_c < 0.045, f"KNSU MW out of range: {mw_c} kg/mol"
         assert 1.1 < k_c < 1.2, f"KNSU k out of range: {k_c}"
 
-        with pytest.warns(UserWarning, match=MISSING_FROZEN_SPECIFIC_IMPULSE_WARNING):
-            isp_f, isp_s = service.get_specific_impulse(
-                chamber_pressure, expansion_ratio
-            )
+        assert evaluation.fallbacks == {
+            cea_service.CEAFallback.FROZEN_SPECIFIC_IMPULSE_FROM_SHIFTING
+        }
+        isp_f = evaluation.frozen_specific_impulse
         # KNSU typical Isp 150-170 s
         assert 140 < isp_f < 180, f"KNSU Isp out of range: {isp_f} s"
 
-        qsi_c, qsi_e = service.get_condensed_phase_content(
-            chamber_pressure, expansion_ratio
-        )
+        qsi_c = evaluation.chamber_condensed_phase_content
         # KNSU has significant condensed phase (K2CO3)
         assert qsi_c > 0.2, f"KNSU should have significant condensed phase: {qsi_c}"
 
@@ -138,16 +170,20 @@ class TestCreateCEAServiceBiliquidPropellant:
         chamber_pressure = 3e6
         expansion_ratio = 8.0
 
-        temp = service.get_adiabatic_flame_temperature(chamber_pressure)
+        evaluation = service.evaluate(chamber_pressure, expansion_ratio)
+
+        temp = evaluation.adiabatic_flame_temperature
         # LOX/RP1 typically 3400-3700 K
         assert 3200 < temp < 3800, f"LOX/RP1 temp out of range: {temp} K"
 
-        mw_c, k_c = service.get_chamber_properties(chamber_pressure, expansion_ratio)
+        mw_c = evaluation.chamber_molecular_weight
+        k_c = evaluation.chamber_isentropic_exponent
         # LOX/RP1 MW around 22-24 g/mol
         assert 0.020 < mw_c < 0.030, f"LOX/RP1 MW out of range: {mw_c} kg/mol"
         assert 1.1 < k_c < 1.2, f"LOX/RP1 k out of range: {k_c}"
 
-        isp_f, isp_s = service.get_specific_impulse(chamber_pressure, expansion_ratio)
+        isp_f = evaluation.frozen_specific_impulse
+        isp_s = evaluation.shifting_specific_impulse
         # LOX/RP1 typical Isp 280-320 s
         assert 270 < isp_f < 330, f"LOX/RP1 Isp out of range: {isp_f} s"
         assert 280 < isp_s < 340, f"LOX/RP1 shifting Isp out of range: {isp_s} s"
@@ -163,16 +199,19 @@ class TestCreateCEAServiceBiliquidPropellant:
         chamber_pressure = 3e6
         expansion_ratio = 8.0
 
-        temp = service.get_adiabatic_flame_temperature(chamber_pressure)
+        evaluation = service.evaluate(chamber_pressure, expansion_ratio)
+
+        temp = evaluation.adiabatic_flame_temperature
         # LOX/LH2 lower temp than LOX/RP1
         assert 2500 < temp < 3500, f"LOX/LH2 temp out of range: {temp} K"
 
-        mw_c, k_c = service.get_chamber_properties(chamber_pressure, expansion_ratio)
+        mw_c = evaluation.chamber_molecular_weight
+        k_c = evaluation.chamber_isentropic_exponent
         # LOX/LH2 has very low MW (mostly H2O)
         assert 0.010 < mw_c < 0.020, f"LOX/LH2 MW out of range: {mw_c} kg/mol"
         assert 1.10 < k_c < 1.30, f"LOX/LH2 k out of range: {k_c}"
 
-        isp_f, isp_s = service.get_specific_impulse(chamber_pressure, expansion_ratio)
+        isp_f = evaluation.frozen_specific_impulse
         # LOX/LH2 highest Isp of chemical propellants
         assert 380 < isp_f < 450, f"LOX/LH2 Isp out of range: {isp_f} s"
 
@@ -197,7 +236,7 @@ h,cal=12800.0  t(k)=298.15  rho,g/cc=0.866"""
 
         # Validate properties are reasonable
         chamber_pressure = 3e6
-        temp = service.get_adiabatic_flame_temperature(chamber_pressure)
+        temp = service.evaluate(chamber_pressure, 8.0).adiabatic_flame_temperature
         # N2O4/MMH typically ~2300-2800 K
         assert 2200 < temp < 2900, f"Custom propellant temp out of range: {temp} K"
 
@@ -208,7 +247,7 @@ class TestDirectRocketCEAServiceInstantiation:
     def test_direct_instantiation_solid(self):
         """Test direct instantiation with solid propellant CEA_Obj."""
         # Manually create CEA object
-        cea_obj = CEA_Obj(propName="AP")
+        cea_obj = rocketcea_cea_obj.CEA_Obj(propName="AP")
 
         # Direct instantiation
         service = cea_service.RocketCEAService(
@@ -220,13 +259,13 @@ class TestDirectRocketCEAServiceInstantiation:
         assert service.oxidizer_to_fuel_ratio is None
 
         # Verify it works
-        temp = service.get_adiabatic_flame_temperature(3e6)
+        temp = service.evaluate(3e6, 8.0).adiabatic_flame_temperature
         assert temp > 2000
 
     def test_direct_instantiation_biliquid(self):
         """Test direct instantiation with biliquid CEA_Obj."""
         # Manually create CEA object for biliquid
-        cea_obj = CEA_Obj(oxName="LOX", fuelName="RP1")
+        cea_obj = rocketcea_cea_obj.CEA_Obj(oxName="LOX", fuelName="RP1")
 
         # Direct instantiation with O/F ratio
         service = cea_service.RocketCEAService(
@@ -238,7 +277,7 @@ class TestDirectRocketCEAServiceInstantiation:
         assert service.oxidizer_to_fuel_ratio == 2.5
 
         # Verify it works
-        temp = service.get_adiabatic_flame_temperature(3e6)
+        temp = service.evaluate(3e6, 8.0).adiabatic_flame_temperature
         assert 3200 < temp < 3800
 
     def test_direct_instantiation_custom_propellant(self):
@@ -261,7 +300,7 @@ class TestDirectRocketCEAServiceInstantiation:
         add_new_propellant("MANUAL_REG_TEST", card)
 
         # Manually create CEA object
-        cea_obj = CEA_Obj(propName="MANUAL_REG_TEST")
+        cea_obj = rocketcea_cea_obj.CEA_Obj(propName="MANUAL_REG_TEST")
 
         # Direct instantiation
         service = cea_service.RocketCEAService(cea_obj=cea_obj)
@@ -285,7 +324,10 @@ class TestServiceParameterValidation:
     def test_temperature_pressure_relationship(self, lox_rp1_service):
         """Test that temperature increases with pressure."""
         pressures = [1e6, 3e6, 7e6]
-        temps = [lox_rp1_service.get_adiabatic_flame_temperature(p) for p in pressures]
+        temps = [
+            lox_rp1_service.evaluate(p, 8.0).adiabatic_flame_temperature
+            for p in pressures
+        ]
 
         # Temperature should increase with pressure
         assert temps[1] > temps[0], "Temp should increase with pressure"
@@ -295,7 +337,7 @@ class TestServiceParameterValidation:
         """Test that Isp increases with expansion ratio."""
         expansion_ratios = [4.0, 8.0, 16.0]
         isps = [
-            lox_rp1_service.get_specific_impulse(3e6, eps)[0]
+            lox_rp1_service.evaluate(3e6, eps).frozen_specific_impulse
             for eps in expansion_ratios
         ]
 
@@ -313,9 +355,9 @@ class TestServiceParameterValidation:
         chamber_pressure = 3e6
         expansion_ratio = 8.0
 
-        isp_frozen, isp_shifting = lox_rp1_service.get_specific_impulse(
-            chamber_pressure, expansion_ratio
-        )
+        evaluation = lox_rp1_service.evaluate(chamber_pressure, expansion_ratio)
+        isp_frozen = evaluation.frozen_specific_impulse
+        isp_shifting = evaluation.shifting_specific_impulse
 
         # Shifting should be >= frozen (equilibrium allows more expansion)
         assert isp_shifting >= isp_frozen, "Shifting Isp should be >= frozen Isp"
@@ -329,12 +371,11 @@ class TestServiceParameterValidation:
         chamber_pressure = 3e6
         expansion_ratio = 8.0
 
-        mw_c, k_c = lox_rp1_service.get_chamber_properties(
-            chamber_pressure, expansion_ratio
-        )
-        mw_e, k_e = lox_rp1_service.get_exhaust_properties(
-            chamber_pressure, expansion_ratio
-        )
+        evaluation = lox_rp1_service.evaluate(chamber_pressure, expansion_ratio)
+        mw_c = evaluation.chamber_molecular_weight
+        mw_e = evaluation.exhaust_molecular_weight
+        k_c = evaluation.chamber_isentropic_exponent
+        k_e = evaluation.exhaust_isentropic_exponent
 
         # Molecular weights should be similar (within 20%)
         mw_diff_pct = abs(mw_e - mw_c) / mw_c * 100
@@ -348,7 +389,7 @@ class TestServiceParameterValidation:
         chamber_pressure = 3e6
 
         temps = [
-            lox_rp1_service.get_adiabatic_flame_temperature(chamber_pressure)
+            lox_rp1_service.evaluate(chamber_pressure, 8.0).adiabatic_flame_temperature
             for _ in range(5)
         ]
 
@@ -356,73 +397,326 @@ class TestServiceParameterValidation:
         assert all(abs(t - temps[0]) < 0.01 for t in temps), "Results not consistent"
 
 
-class FakeSpecificImpulseCEA:
+class RecordingCEA:
+    """Stands in for `CEA_Obj`, recording each call with its keyword arguments."""
+
+    adiabatic_flame_temperature_rankine = 5400.0
+    chamber_molecular_weight_g_per_mol = 25.0
+    chamber_isentropic_exponent = 1.20
+    frozen_exit_molecular_weight_g_per_mol = 25.0
+    equilibrium_exit_molecular_weight_g_per_mol = 26.0
+    throat_molecular_weight_g_per_mol = 25.5
+    throat_isentropic_exponent = 1.18
+    shifting_specific_impulse = 250.0
+
     def __init__(
-        self, frozen_specific_impulse: float, shifting_specific_impulse: float
+        self,
+        *,
+        frozen_exit_isentropic_exponent: float = 1.25,
+        equilibrium_exit_isentropic_exponent: float = 1.22,
+        frozen_specific_impulse: float = 240.0,
+        species_mass_fractions: tuple[dict, dict] | Exception = ({}, {}),
     ):
+        self.frozen_exit_isentropic_exponent = frozen_exit_isentropic_exponent
+        self.equilibrium_exit_isentropic_exponent = equilibrium_exit_isentropic_exponent
         self.frozen_specific_impulse = frozen_specific_impulse
-        self.shifting_specific_impulse = shifting_specific_impulse
-        self.requests: list[dict] = []
+        self.species_mass_fractions = species_mass_fractions
+        self.calls: list[tuple[str, dict]] = []
+
+    def get_Tcomb(self, **kwargs) -> float:
+        self.calls.append(("get_Tcomb", kwargs))
+        return self.adiabatic_flame_temperature_rankine
+
+    def get_Chamber_MolWt_gamma(self, **kwargs) -> tuple[float, float]:
+        self.calls.append(("get_Chamber_MolWt_gamma", kwargs))
+        return self.chamber_molecular_weight_g_per_mol, self.chamber_isentropic_exponent
+
+    def get_exit_MolWt_gamma(self, **kwargs) -> tuple[float, float]:
+        self.calls.append(("get_exit_MolWt_gamma", kwargs))
+        if kwargs["frozen"] == 1:
+            return (
+                self.frozen_exit_molecular_weight_g_per_mol,
+                self.frozen_exit_isentropic_exponent,
+            )
+        return (
+            self.equilibrium_exit_molecular_weight_g_per_mol,
+            self.equilibrium_exit_isentropic_exponent,
+        )
+
+    def get_Throat_MolWt_gamma(self, **kwargs) -> tuple[float, float]:
+        self.calls.append(("get_Throat_MolWt_gamma", kwargs))
+        return self.throat_molecular_weight_g_per_mol, self.throat_isentropic_exponent
 
     def get_Isp(self, **kwargs) -> float:
-        self.requests.append(kwargs)
-        if kwargs.get("frozen") == 1:
+        self.calls.append(("get_Isp", kwargs))
+        if kwargs["frozen"] == 1:
             return self.frozen_specific_impulse
         return self.shifting_specific_impulse
 
+    def get_SpeciesMassFractions(self, **kwargs) -> tuple[dict, dict]:
+        self.calls.append(("get_SpeciesMassFractions", kwargs))
+        if isinstance(self.species_mass_fractions, Exception):
+            raise self.species_mass_fractions
+        return self.species_mass_fractions
 
-def _build_service_with_fake_cea(
-    frozen_specific_impulse: float, shifting_specific_impulse: float
-) -> tuple[cea_service.RocketCEAService, FakeSpecificImpulseCEA]:
-    fake_cea = FakeSpecificImpulseCEA(
-        frozen_specific_impulse, shifting_specific_impulse
+
+def _recording_service(
+    oxidizer_to_fuel_ratio: float | None = None,
+    has_condensed_phase: bool = True,
+    **fake_settings,
+) -> tuple[cea_service.RocketCEAService, RecordingCEA]:
+    fake_cea = RecordingCEA(**fake_settings)
+    service = cea_service.RocketCEAService(
+        fake_cea,  # type: ignore[arg-type]
+        oxidizer_to_fuel_ratio=oxidizer_to_fuel_ratio,
+        has_condensed_phase=has_condensed_phase,
     )
-    return cea_service.RocketCEAService(fake_cea), fake_cea  # type: ignore[arg-type]
+    return service, fake_cea
 
 
-class TestFrozenSpecificImpulse:
-    chamber_pressure = 5e6
-    expansion_ratio = 8.0
+def _expected_calls(**mixture_ratio: float) -> list[tuple[str, dict]]:
+    combustion = {"Pc": _CHAMBER_PRESSURE_PSI, **mixture_ratio}
+    expansion = {**combustion, "eps": _EXPANSION_RATIO}
+    return [
+        ("get_Tcomb", combustion),
+        ("get_Chamber_MolWt_gamma", expansion),
+        ("get_exit_MolWt_gamma", {**expansion, "frozen": 1}),
+        ("get_Isp", {**expansion, "frozen": 1}),
+        ("get_Isp", {**expansion, "frozen": 0}),
+        ("get_SpeciesMassFractions", {**expansion, "frozen": 0}),
+    ]
 
-    def test_solid_requests_frozen_composition_expansion(self):
-        service, fake_cea = _build_service_with_fake_cea(240.0, 250.0)
 
-        service.get_specific_impulse(self.chamber_pressure, self.expansion_ratio)
+class TestEvaluateArguments:
+    def test_without_a_mixture_ratio_no_ratio_is_passed(self):
+        service, fake_cea = _recording_service()
 
-        chamber_pressure_psi = conversions.convert_pa_to_psi(self.chamber_pressure)
-        assert {
-            "Pc": chamber_pressure_psi,
-            "eps": self.expansion_ratio,
-            "frozen": 1,
-        } in fake_cea.requests
+        service.evaluate(_CHAMBER_PRESSURE, _EXPANSION_RATIO)
 
-    def test_positive_frozen_value_is_returned_without_warning(self):
-        service, _ = _build_service_with_fake_cea(240.0, 250.0)
+        assert fake_cea.calls == _expected_calls()
 
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            assert service.get_specific_impulse(
-                self.chamber_pressure, self.expansion_ratio
-            ) == (240.0, 250.0)
+    def test_mixture_ratio_is_passed_to_every_call(self):
+        service, fake_cea = _recording_service(oxidizer_to_fuel_ratio=2.5)
 
-    def test_missing_frozen_value_falls_back_to_shifting_and_warns(self):
-        service, _ = _build_service_with_fake_cea(0.0, 164.9)
+        service.evaluate(_CHAMBER_PRESSURE, _EXPANSION_RATIO, mixture_ratio=2.3)
 
-        with pytest.warns(UserWarning, match=MISSING_FROZEN_SPECIFIC_IMPULSE_WARNING):
-            assert service.get_specific_impulse(
-                self.chamber_pressure, self.expansion_ratio
-            ) == (164.9, 164.9)
+        assert fake_cea.calls == _expected_calls(MR=2.3)
 
-    def test_missing_frozen_value_with_a_mixture_ratio_is_returned_without_warning(
-        self,
+    def test_service_mixture_ratio_is_the_default(self):
+        service, fake_cea = _recording_service(oxidizer_to_fuel_ratio=2.5)
+
+        service.evaluate(_CHAMBER_PRESSURE, _EXPANSION_RATIO)
+
+        assert fake_cea.calls == _expected_calls(MR=2.5)
+
+    def test_no_condensed_phase_skips_the_species_query(self):
+        service, fake_cea = _recording_service(has_condensed_phase=False)
+
+        evaluation = service.evaluate(_CHAMBER_PRESSURE, _EXPANSION_RATIO)
+
+        assert fake_cea.calls == _expected_calls()[:-1]
+        assert evaluation.fallbacks == frozenset()
+
+
+class TestEvaluateResult:
+    def test_values_are_converted_to_si(self):
+        service, _ = _recording_service()
+
+        evaluation = service.evaluate(_CHAMBER_PRESSURE, _EXPANSION_RATIO)
+
+        assert evaluation == cea_service.CEAEvaluation(
+            adiabatic_flame_temperature=conversions.convert_rankine_to_kelvin(
+                RecordingCEA.adiabatic_flame_temperature_rankine
+            ),
+            chamber_molecular_weight=conversions.convert_g_per_mol_to_kg_per_mol(
+                RecordingCEA.chamber_molecular_weight_g_per_mol
+            ),
+            chamber_isentropic_exponent=RecordingCEA.chamber_isentropic_exponent,
+            exhaust_molecular_weight=conversions.convert_g_per_mol_to_kg_per_mol(
+                RecordingCEA.frozen_exit_molecular_weight_g_per_mol
+            ),
+            exhaust_isentropic_exponent=1.25,
+            frozen_specific_impulse=240.0,
+            shifting_specific_impulse=RecordingCEA.shifting_specific_impulse,
+            chamber_condensed_phase_content=0.0,
+            exhaust_condensed_phase_content=0.0,
+        )
+
+
+class TestEvaluateFallbacks:
+    def test_frozen_exit_exponent_at_one_falls_back_to_equilibrium(self):
+        service, _ = _recording_service(frozen_exit_isentropic_exponent=1.0)
+
+        evaluation = service.evaluate(_CHAMBER_PRESSURE, _EXPANSION_RATIO)
+
+        assert evaluation.exhaust_isentropic_exponent == 1.22
+        assert evaluation.exhaust_molecular_weight == pytest.approx(
+            conversions.convert_g_per_mol_to_kg_per_mol(
+                RecordingCEA.equilibrium_exit_molecular_weight_g_per_mol
+            )
+        )
+        assert evaluation.fallbacks == {
+            cea_service.CEAFallback.EXIT_ISENTROPIC_EXPONENT_FROM_EQUILIBRIUM
+        }
+
+    def test_equilibrium_exit_exponent_at_zero_falls_back_to_throat(self):
+        service, fake_cea = _recording_service(
+            frozen_exit_isentropic_exponent=0.0,
+            equilibrium_exit_isentropic_exponent=0.0,
+        )
+
+        evaluation = service.evaluate(_CHAMBER_PRESSURE, _EXPANSION_RATIO)
+
+        assert evaluation.exhaust_isentropic_exponent == (
+            RecordingCEA.throat_isentropic_exponent
+        )
+        assert evaluation.exhaust_molecular_weight == pytest.approx(
+            conversions.convert_g_per_mol_to_kg_per_mol(
+                RecordingCEA.throat_molecular_weight_g_per_mol
+            )
+        )
+        assert evaluation.fallbacks == {
+            cea_service.CEAFallback.EXIT_ISENTROPIC_EXPONENT_FROM_THROAT
+        }
+        expansion = {"Pc": _CHAMBER_PRESSURE_PSI, "eps": _EXPANSION_RATIO}
+        assert ("get_exit_MolWt_gamma", {**expansion, "frozen": 0}) in fake_cea.calls
+        assert ("get_Throat_MolWt_gamma", expansion) in fake_cea.calls
+
+    def test_missing_frozen_specific_impulse_falls_back_to_shifting(self):
+        service, _ = _recording_service(frozen_specific_impulse=0.0)
+
+        evaluation = service.evaluate(_CHAMBER_PRESSURE, _EXPANSION_RATIO)
+
+        assert evaluation.frozen_specific_impulse == (
+            RecordingCEA.shifting_specific_impulse
+        )
+        assert evaluation.fallbacks == {
+            cea_service.CEAFallback.FROZEN_SPECIFIC_IMPULSE_FROM_SHIFTING
+        }
+
+    def test_missing_frozen_specific_impulse_with_a_mixture_ratio_is_kept(self):
+        service, _ = _recording_service(frozen_specific_impulse=0.0)
+
+        evaluation = service.evaluate(
+            _CHAMBER_PRESSURE, _EXPANSION_RATIO, mixture_ratio=2.3
+        )
+
+        assert evaluation.frozen_specific_impulse == 0.0
+        assert evaluation.fallbacks == frozenset()
+
+    def test_failed_species_query_sets_the_condensed_phase_content_to_zero(self):
+        service, _ = _recording_service(species_mass_fractions=RuntimeError("CEA"))
+
+        evaluation = service.evaluate(_CHAMBER_PRESSURE, _EXPANSION_RATIO)
+
+        assert evaluation.chamber_condensed_phase_content == 0.0
+        assert evaluation.exhaust_condensed_phase_content == 0.0
+        assert evaluation.fallbacks == {
+            cea_service.CEAFallback.CONDENSED_PHASE_CONTENT_SET_TO_ZERO
+        }
+
+    def test_valid_values_record_no_fallback(self):
+        service, _ = _recording_service()
+
+        evaluation = service.evaluate(_CHAMBER_PRESSURE, _EXPANSION_RATIO)
+
+        assert evaluation.fallbacks == frozenset()
+
+
+class TestDeprecatedQueries:
+    @pytest.mark.parametrize(
+        "method_name, arguments, expected",
+        [
+            (
+                "get_adiabatic_flame_temperature",
+                (_CHAMBER_PRESSURE,),
+                conversions.convert_rankine_to_kelvin(
+                    RecordingCEA.adiabatic_flame_temperature_rankine
+                ),
+            ),
+            (
+                "get_chamber_properties",
+                (_CHAMBER_PRESSURE, _EXPANSION_RATIO),
+                (
+                    conversions.convert_g_per_mol_to_kg_per_mol(
+                        RecordingCEA.chamber_molecular_weight_g_per_mol
+                    ),
+                    RecordingCEA.chamber_isentropic_exponent,
+                ),
+            ),
+            (
+                "get_exhaust_properties",
+                (_CHAMBER_PRESSURE, _EXPANSION_RATIO),
+                (
+                    conversions.convert_g_per_mol_to_kg_per_mol(
+                        RecordingCEA.frozen_exit_molecular_weight_g_per_mol
+                    ),
+                    1.25,
+                ),
+            ),
+            (
+                "get_specific_impulse",
+                (_CHAMBER_PRESSURE, _EXPANSION_RATIO),
+                (240.0, RecordingCEA.shifting_specific_impulse),
+            ),
+            (
+                "get_condensed_phase_content",
+                (_CHAMBER_PRESSURE, _EXPANSION_RATIO),
+                (0.0, 0.0),
+            ),
+        ],
+    )
+    def test_warns_and_returns_the_evaluated_values(
+        self, method_name, arguments, expected
     ):
-        service, _ = _build_service_with_fake_cea(0.0, 250.0)
+        service, _ = _recording_service()
 
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            assert service.get_specific_impulse(
-                self.chamber_pressure, self.expansion_ratio, mixture_ratio=2.3
-            ) == (0.0, 250.0)
+        with pytest.warns(DeprecationWarning, match=f"{method_name} is deprecated"):
+            assert getattr(service, method_name)(*arguments) == expected
+
+
+class TestKnownValues:
+    """CEA through RocketCEA, at 5 MPa and an expansion ratio of 8."""
+
+    def test_potassium_nitrate_sucrose_80_20(self):
+        service = cea_service.create_cea_service(
+            propellant_name="KNOWN_VALUES_KN_SU_80_20",
+            card_string=_kno3_sucrose_card(80.0),
+        )
+
+        evaluation = service.evaluate(_CHAMBER_PRESSURE, _EXPANSION_RATIO)
+
+        assert evaluation.adiabatic_flame_temperature == pytest.approx(
+            1710.36, abs=TWO_DECIMAL_REFERENCE_TOLERANCE
+        )
+        assert evaluation.chamber_molecular_weight == pytest.approx(
+            0.04905, abs=FIVE_DECIMAL_MOLECULAR_WEIGHT_TOLERANCE
+        )
+        assert evaluation.frozen_specific_impulse == pytest.approx(
+            139.66, abs=TWO_DECIMAL_REFERENCE_TOLERANCE
+        )
+        assert evaluation.shifting_specific_impulse == pytest.approx(
+            140.02, abs=TWO_DECIMAL_REFERENCE_TOLERANCE
+        )
+        assert evaluation.fallbacks == frozenset()
+
+    def test_lox_rp1_at_mixture_ratio_2_5(self):
+        service = cea_service.create_cea_service(
+            oxidizer_name="LOX", fuel_name="RP1", oxidizer_to_fuel_ratio=2.5
+        )
+
+        evaluation = service.evaluate(_CHAMBER_PRESSURE, _EXPANSION_RATIO)
+
+        assert evaluation.adiabatic_flame_temperature == pytest.approx(
+            3611.03, abs=TWO_DECIMAL_REFERENCE_TOLERANCE
+        )
+        assert evaluation.frozen_specific_impulse == pytest.approx(
+            303.75, abs=TWO_DECIMAL_REFERENCE_TOLERANCE
+        )
+        assert evaluation.shifting_specific_impulse == pytest.approx(
+            320.12, abs=TWO_DECIMAL_REFERENCE_TOLERANCE
+        )
+        assert evaluation.fallbacks == frozenset()
 
 
 class TestServiceEdgeCases:
@@ -435,11 +729,11 @@ class TestServiceEdgeCases:
         )
 
         # 0.1 MPa (1 bar)
-        temp = service.get_adiabatic_flame_temperature(1e5)
-        assert temp > 0, "Should handle low pressure"
+        evaluation = service.evaluate(1e5, 8.0)
+        assert evaluation.adiabatic_flame_temperature > 0
 
-        # Properties should still be reasonable
-        mw, k = service.get_chamber_properties(1e5, 8.0)
+        mw = evaluation.chamber_molecular_weight
+        k = evaluation.chamber_isentropic_exponent
         assert 0.01 < mw < 0.05
         assert 1.0 < k < 1.5
 
@@ -450,7 +744,7 @@ class TestServiceEdgeCases:
         )
 
         # 20 MPa (200 bar)
-        temp = service.get_adiabatic_flame_temperature(2e7)
+        temp = service.evaluate(2e7, 8.0).adiabatic_flame_temperature
         assert temp > 0, "Should handle high pressure"
 
     def test_extreme_expansion_ratios(self):
@@ -460,11 +754,11 @@ class TestServiceEdgeCases:
         )
 
         # Very low expansion ratio (subsonic)
-        isp_low, _ = service.get_specific_impulse(3e6, 2.0)
+        isp_low = service.evaluate(3e6, 2.0).frozen_specific_impulse
         assert isp_low > 0
 
         # Very high expansion ratio (vacuum)
-        isp_high, _ = service.get_specific_impulse(3e6, 50.0)
+        isp_high = service.evaluate(3e6, 50.0).frozen_specific_impulse
         assert isp_high > isp_low, "Higher expansion should give higher Isp"
 
 
@@ -477,46 +771,25 @@ class TestRegistryIsolation:
     services return identical properties.
     """
 
-    def _kno3_sucrose_card(self, kno3_pct: float) -> str:
-        return cea_service.generate_card_string(
-            [
-                {
-                    "name": "KNO3",
-                    "formula": {"K": 1.0, "N": 1.0, "O": 3.0},
-                    "weight_percent": kno3_pct,
-                    "heat_of_formation": -118200.0,
-                    "temperature": 298.15,
-                    "density": 2.109,
-                },
-                {
-                    "name": "Sucrose",
-                    "formula": {"C": 12.0, "H": 22.0, "O": 11.0},
-                    "weight_percent": 100.0 - kno3_pct,
-                    "heat_of_formation": -531900.0,
-                    "temperature": 298.15,
-                    "density": 1.587,
-                },
-            ]
-        )
-
     def test_same_name_different_cards_keep_distinct_properties(self):
         shared_name = "REGISTRY_ISOLATION_PROBE"
 
         service_a = cea_service.create_cea_service(
-            propellant_name=shared_name, card_string=self._kno3_sucrose_card(65.0)
+            propellant_name=shared_name, card_string=_kno3_sucrose_card(65.0)
         )
         service_b = cea_service.create_cea_service(
-            propellant_name=shared_name, card_string=self._kno3_sucrose_card(80.0)
+            propellant_name=shared_name, card_string=_kno3_sucrose_card(80.0)
         )
 
         chamber_pressure = 3e6
         expansion_ratio = 8.0
 
-        temp_a = service_a.get_adiabatic_flame_temperature(chamber_pressure)
-        temp_b = service_b.get_adiabatic_flame_temperature(chamber_pressure)
-        with pytest.warns(UserWarning, match=MISSING_FROZEN_SPECIFIC_IMPULSE_WARNING):
-            isp_a, _ = service_a.get_specific_impulse(chamber_pressure, expansion_ratio)
-        isp_b, _ = service_b.get_specific_impulse(chamber_pressure, expansion_ratio)
+        evaluation_a = service_a.evaluate(chamber_pressure, expansion_ratio)
+        evaluation_b = service_b.evaluate(chamber_pressure, expansion_ratio)
+        temp_a = evaluation_a.adiabatic_flame_temperature
+        temp_b = evaluation_b.adiabatic_flame_temperature
+        isp_a = evaluation_a.frozen_specific_impulse
+        isp_b = evaluation_b.frozen_specific_impulse
 
         assert abs(temp_a - temp_b) > 5.0, (
             f"Adiabatic flame temperatures should differ between distinct "
@@ -560,8 +833,8 @@ class TestRegistryIsolation:
             oxidizer_to_fuel_ratio=1.65,
         )
 
-        temp_a = service_a.get_adiabatic_flame_temperature(3e6)
-        temp_b = service_b.get_adiabatic_flame_temperature(3e6)
+        temp_a = service_a.evaluate(3e6, 8.0).adiabatic_flame_temperature
+        temp_b = service_b.evaluate(3e6, 8.0).adiabatic_flame_temperature
 
         assert abs(temp_a - temp_b) > 5.0, (
             f"Adiabatic flame temperatures should differ between oxidizers with "
@@ -649,45 +922,46 @@ class TestCondensedPhaseShortCircuit:
             has_condensed_phase=False,
         )
 
-        assert queried.get_condensed_phase_content(3e6, 8.0)[0] > 0.2
+        assert queried.evaluate(3e6, 8.0).chamber_condensed_phase_content > 0.2
         assert skipped.has_condensed_phase is False
-        assert skipped.get_condensed_phase_content(3e6, 8.0) == (0.0, 0.0)
+        skipped_evaluation = skipped.evaluate(3e6, 8.0)
+        assert skipped_evaluation.chamber_condensed_phase_content == 0.0
+        assert skipped_evaluation.exhaust_condensed_phase_content == 0.0
 
 
 class TestCondensedPhaseContent:
     @staticmethod
     def _knsb_service(molar_masses_g_per_mol: dict) -> cea_service.RocketCEAService:
-        cea_obj = mock.Mock(spec=CEA_Obj)
         # CEA, bundled knsb card at 1000 psi and expansion ratio 8
-        cea_obj.get_SpeciesMassFractions.return_value = (
-            molar_masses_g_per_mol,
-            {
-                "K2CO3(L)": [0.4366, 0.4366, 0.4397, 0.0],
-                "K2CO3(b)": [0.0, 0.0, 0.0, 0.4442],
-                "KOH": [0.0056, 0.0056, 0.0034, 0.0],
-            },
+        mass_fractions = {
+            "K2CO3(L)": [0.4366, 0.4366, 0.4397, 0.0],
+            "K2CO3(b)": [0.0, 0.0, 0.0, 0.4442],
+            "KOH": [0.0056, 0.0056, 0.0034, 0.0],
+        }
+        service, _ = _recording_service(
+            species_mass_fractions=(molar_masses_g_per_mol, mass_fractions)
         )
-        return cea_service.RocketCEAService(cea_obj)
+        return service
 
     def test_condensed_species_are_counted_in_moles_per_100_grams(self):
         service = self._knsb_service(
             {"K2CO3(L)": 138.2055, "K2CO3(b)": 138.2055, "KOH": 56.10564}
         )
 
-        chamber, exhaust = service.get_condensed_phase_content(
-            conversions.convert_psi_to_pa(1000.0), 8.0
-        )
+        evaluation = service.evaluate(conversions.convert_psi_to_pa(1000.0), 8.0)
 
-        assert chamber == pytest.approx(0.3159, abs=FOUR_DECIMAL_REFERENCE_TOLERANCE)
-        assert exhaust == pytest.approx(0.3214, abs=FOUR_DECIMAL_REFERENCE_TOLERANCE)
+        assert evaluation.chamber_condensed_phase_content == pytest.approx(
+            0.3159, abs=FOUR_DECIMAL_REFERENCE_TOLERANCE
+        )
+        assert evaluation.exhaust_condensed_phase_content == pytest.approx(
+            0.3214, abs=FOUR_DECIMAL_REFERENCE_TOLERANCE
+        )
 
     def test_missing_condensed_species_molar_mass_raises(self):
         service = self._knsb_service({"K2CO3(L)": 138.2055, "KOH": 56.10564})
 
         with pytest.raises(KeyError, match="K2CO3"):
-            service.get_condensed_phase_content(
-                conversions.convert_psi_to_pa(1000.0), 8.0
-            )
+            service.evaluate(conversions.convert_psi_to_pa(1000.0), 8.0)
 
 
 class TestMixtureRatioOverride:
@@ -697,41 +971,25 @@ class TestMixtureRatioOverride:
             oxidizer_name="LOX", fuel_name="RP1", oxidizer_to_fuel_ratio=2.5
         )
 
-    def test_adiabatic_flame_temperature_override(self, lox_rp1_service):
-        baseline = lox_rp1_service.get_adiabatic_flame_temperature(3e6)
-        overridden = lox_rp1_service.get_adiabatic_flame_temperature(
-            3e6, mixture_ratio=1.5
-        )
-        assert baseline != pytest.approx(overridden)
+    def test_override_changes_every_quantity(self, lox_rp1_service):
+        default = lox_rp1_service.evaluate(3e6, 8.0)
+        overridden = lox_rp1_service.evaluate(3e6, 8.0, mixture_ratio=1.5)
 
-    def test_chamber_properties_override(self, lox_rp1_service):
-        mw_default, k_default = lox_rp1_service.get_chamber_properties(3e6, 8.0)
-        mw_override, k_override = lox_rp1_service.get_chamber_properties(
-            3e6, 8.0, mixture_ratio=1.5
-        )
-        assert (mw_default, k_default) != pytest.approx((mw_override, k_override))
-
-    def test_exhaust_properties_override(self, lox_rp1_service):
-        mw_default, k_default = lox_rp1_service.get_exhaust_properties(3e6, 8.0)
-        mw_override, k_override = lox_rp1_service.get_exhaust_properties(
-            3e6, 8.0, mixture_ratio=1.5
-        )
-        assert (mw_default, k_default) != pytest.approx((mw_override, k_override))
-
-    def test_specific_impulse_override(self, lox_rp1_service):
-        isp_f_default, isp_s_default = lox_rp1_service.get_specific_impulse(3e6, 8.0)
-        isp_f_override, isp_s_override = lox_rp1_service.get_specific_impulse(
-            3e6, 8.0, mixture_ratio=1.5
-        )
-        assert isp_f_default != pytest.approx(isp_f_override)
-        assert isp_s_default != pytest.approx(isp_s_override)
+        for quantity in (
+            "adiabatic_flame_temperature",
+            "chamber_molecular_weight",
+            "exhaust_molecular_weight",
+            "frozen_specific_impulse",
+            "shifting_specific_impulse",
+        ):
+            assert getattr(default, quantity) != pytest.approx(
+                getattr(overridden, quantity)
+            ), quantity
 
     def test_override_matches_construction_default(self, lox_rp1_service):
-        explicit = lox_rp1_service.get_adiabatic_flame_temperature(
-            3e6, mixture_ratio=2.5
-        )
-        cached = lox_rp1_service.get_adiabatic_flame_temperature(3e6)
-        assert explicit == pytest.approx(cached)
+        explicit = lox_rp1_service.evaluate(3e6, 8.0, mixture_ratio=2.5)
+        default = lox_rp1_service.evaluate(3e6, 8.0)
+        assert explicit == default
 
 
 class TestGenerateCardStringReactantType:
