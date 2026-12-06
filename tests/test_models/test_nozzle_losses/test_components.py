@@ -18,17 +18,22 @@ import machwave.models.thrust_chamber as thrust_chamber
 
 BOTH = nozzle_losses.ThrustCoefficientTermTarget.BOTH
 SOLID = propellants.MixtureType.SOLID
+CONDITIONS_FIXTURE_BY_MIXTURE_TYPE = {
+    propellants.MixtureType.SOLID: "timestep_conditions",
+    propellants.MixtureType.BILIQUID: "biliquid_timestep_conditions",
+}
 
 
 def _built_in_component_classes() -> list[type[components_base.LossComponent]]:
-    for module in pkgutil.iter_modules(components.__path__):
-        importlib.import_module(f"{components.__name__}.{module.name}")
+    package_prefix = f"{components.__name__}."
+    for module in pkgutil.walk_packages(components.__path__, prefix=package_prefix):
+        importlib.import_module(module.name)
     pending = list(components_base.LossComponent.__subclasses__())
     found = []
     while pending:
         component_class = pending.pop()
         pending.extend(component_class.__subclasses__())
-        if component_class.__module__.startswith(components.__name__):
+        if component_class.__module__.startswith(package_prefix):
             found.append(component_class)
     return sorted(found, key=lambda component_class: component_class.__qualname__)
 
@@ -38,10 +43,6 @@ BUILT_IN_COMPONENT_MIXTURE_TYPES = [
     for component_class in _built_in_component_classes()
     for mixture_type in sorted(component_class.applicable_mixture_types)
 ]
-CONDITIONS_FIXTURE_BY_MIXTURE_TYPE = {
-    propellants.MixtureType.SOLID: "timestep_conditions",
-    propellants.MixtureType.BILIQUID: "biliquid_timestep_conditions",
-}
 
 
 @pytest.mark.parametrize(
