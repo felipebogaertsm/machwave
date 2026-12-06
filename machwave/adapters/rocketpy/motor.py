@@ -1,4 +1,6 @@
-import abc
+"""RocketPy motor built from a machwave solid motor and its simulation result."""
+
+import functools
 import typing
 
 import numpy as np
@@ -8,65 +10,52 @@ import machwave.common.extras as extras
 
 try:
     import rocketpy
-    import rocketpy.motors as rocketpy_motors
 except ImportError as e:  # pragma: no cover - exercised only without rocketpy
     raise extras.MissingOptionalDependencyError("rocketpy", extras.ROCKETPY) from e
 
 if typing.TYPE_CHECKING:
-    import machwave.simulation as ib_simulation
-    from machwave.models.motors import Motor
+    import machwave.models.motors as motors_models
+    import machwave.simulation.solid.results as solid_results
 
-
-R = typing.TypeVar("R", bound="ib_simulation.SimulationResult")
 
 ROCKETPY_MOTOR_COORDINATE_SYSTEM = "nozzle_to_combustion_chamber"
 RESHAPE_THRUST_CURVE = False
 INTERPOLATION_METHOD = "linear"
+# past the last simulated time the propellant mass holds and nothing flows
+PROPELLANT_MASS_EXTRAPOLATION = "constant"
+MASS_FLOW_RATE_EXTRAPOLATION = "zero"
 
 ROCKETPY_TO_MACHWAVE_AXIS = (1, 2, 0)
 
 
-class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
+# rocketpy leaves its abstract properties unannotated, so pyright infers None
+class RocketPyMotorAdapter(rocketpy.Motor):
     """
-    Abstract base class for RocketPy motor adapters.
+    Adapter to use a simulation result and motor as a RocketPy Motor.
 
-    Subclasses must set `_rocketpy_motor_class` to the name of the RocketPy
-    Motor class they adapt.
+    Accepts a solid motor of any grain geometry. The propellant mass, center of mass
+    and inertia come from the simulation result, so RocketPy models no grain.
     """
 
-    _rocketpy_motor_class: typing.ClassVar[str] = "Motor"
-
-    def __init_subclass__(cls, **kwargs: typing.Any) -> None:
-        """Dynamically inherit from specified RocketPy Motor class."""
-        super().__init_subclass__(**kwargs)
-
-        motor_class_name = cls._rocketpy_motor_class
-        if not hasattr(rocketpy_motors, motor_class_name):
-            raise AttributeError(
-                f"RocketPy motors module has no class '{motor_class_name}'"
-            )
-
-        motor_class = getattr(rocketpy_motors, motor_class_name)
-
-        if not any(
-            isinstance(base, type) and issubclass(base, motor_class)
-            for base in cls.__bases__
-        ):
-            cls.__bases__ = cls.__bases__ + (motor_class,)
-
-    def __init__(self, motor: "Motor", simulation_result: R) -> None:
+    def __init__(
+        self,
+        motor: "motors_models.SolidMotor",
+        simulation_result: "solid_results.SolidSimulationResult",
+    ) -> None:
         """
         Initialize the adapter.
 
         Args:
-            motor: The machwave motor.
+            motor: The machwave solid motor.
             simulation_result: The machwave simulation result.
+
+        Raises:
+            ValueError: If the thrust chamber has no dry mass properties.
         """
         self.motor = motor
         self.simulation_result = simulation_result
 
-        attrs = self._get_rocketpy_attributes()
-        super().__init__(**attrs)
+        super().__init__(**self._get_rocketpy_attributes())
 
     def _get_rocketpy_attributes(self) -> dict[str, typing.Any]:
         """Extract motor attributes and time series compatible with RocketPy."""
@@ -80,7 +69,10 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
 
         dry_mass_properties = thrust_chamber.dry_mass_properties
         if dry_mass_properties is None:
-            raise ValueError("RocketPy's 6DOF simulation requires dry mass properties")
+            raise ValueError(
+                "RocketPy's flight simulation requires the thrust chamber's dry mass "
+                "properties, but thrust_chamber.dry_mass_properties is None"
+            )
 
         # Both machwave and RocketPy use nozzle exit as origin, positive toward the
         # bulkhead ("nozzle_to_combustion_chamber" orientation).
@@ -100,30 +92,92 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
             "reshape_thrust_curve": RESHAPE_THRUST_CURVE,
             "interpolation_method": INTERPOLATION_METHOD,
             "coordinate_system_orientation": ROCKETPY_MOTOR_COORDINATE_SYSTEM,
-            "reference_pressure": self.simulation_result.exit_pressure[0],
+            "reference_pressure": self.simulation_result.external_pressure,
         }
 
     @property
-    def exhaust_velocity(self) -> rocketpy.Function:
+    def exhaust_velocity(self) -> rocketpy.Function:  # pyright: ignore[reportIncompatibleMethodOverride]
         """
         Return exhaust velocity as a function of time.
 
-        Computed as total impulse divided by propellant initial mass,
-        assumed constant and discretized over the burn time.
+        Total impulse divided by propellant initial mass, held constant over the burn.
+        RocketPy requires it, but it no longer drives the propellant mass.
 
         Returns:
             Exhaust velocity [m/s] as a function of time.
         """
-        v_exh = self.simulation_result.total_impulse / self.propellant_initial_mass
-        return rocketpy.Function(v_exh).set_discrete_based_on_model(self.thrust)  # type: ignore[attr-defined]
+        exhaust_velocity = rocketpy.Function(
+            self.simulation_result.total_impulse
+            / self.simulation_result.initial_propellant_mass
+        )
+        return exhaust_velocity.set_discrete_based_on_model(self.thrust)
 
     @property
-    def propellant_initial_mass(self) -> float:
+    def propellant_initial_mass(self) -> float:  # pyright: ignore[reportIncompatibleMethodOverride]
         """Return the initial propellant mass [kg]."""
         return self.simulation_result.initial_propellant_mass
 
+    @functools.cached_property
+    def propellant_mass(self) -> rocketpy.Function:  # pyright: ignore[reportIncompatibleMethodOverride]
+        """
+        Return the simulated propellant mass over time.
+
+        Replaces RocketPy's propellant mass, which integrates thrust over a constant
+        exhaust velocity.
+
+        Returns:
+            `rocketpy.Function` with (time, mass) data [kg].
+        """
+        mass_over_time = np.column_stack(
+            (self.simulation_result.time, self.simulation_result.propellant_mass)
+        )
+        return rocketpy.Function(
+            mass_over_time,
+            interpolation=INTERPOLATION_METHOD,
+            extrapolation=PROPELLANT_MASS_EXTRAPOLATION,
+        )
+
+    @functools.cached_property
+    def total_mass_flow_rate(self) -> rocketpy.Function:  # pyright: ignore[reportIncompatibleMethodOverride]
+        """
+        Return the propellant mass flow rate over time.
+
+        Exact derivative of the linearly interpolated propellant mass: one constant
+        slope per time step. It is negative while the propellant burns, as RocketPy
+        expects.
+
+        Returns:
+            `rocketpy.Function` with (time, mass flow rate) data [kg/s].
+        """
+        time = self.simulation_result.time
+        slope = np.diff(self.simulation_result.propellant_mass) / np.diff(time)
+        # end each step one float before the next node to hold its slope
+        step_start = np.column_stack((time[:-1], slope))
+        step_end = np.column_stack((np.nextafter(time[1:], -np.inf), slope))
+        mass_flow_rate_over_time = np.stack((step_start, step_end), axis=1).reshape(
+            -1, 2
+        )
+        return rocketpy.Function(
+            mass_flow_rate_over_time,
+            interpolation=INTERPOLATION_METHOD,
+            extrapolation=MASS_FLOW_RATE_EXTRAPOLATION,
+        )
+
     @property
-    def center_of_propellant_mass(self) -> rocketpy.Function:
+    def mass_flow_rate(self) -> rocketpy.Function:
+        """
+        Return the propellant mass flow rate as a function of time.
+
+        Returns the same curve as `total_mass_flow_rate`. RocketPy's
+        `solid_propulsion` equations of motion read it.
+
+        Returns:
+            Time derivative of the propellant mass [kg/s] as a function of time.
+        """
+        return self.total_mass_flow_rate
+
+    @property
+    def center_of_propellant_mass(self) -> rocketpy.Function:  # pyright: ignore[reportIncompatibleMethodOverride]
         """
         Return the propellant center of mass axial position over time.
 
@@ -136,7 +190,7 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
         """
         time = self.simulation_result.time
         center_positions = np.asarray(
-            self.simulation_result.propellant_cog[:, 0],  # type: ignore[attr-defined]
+            self.simulation_result.propellant_cog[:, 0],
             dtype=np.float64,
         ).copy()
 
@@ -157,7 +211,7 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
             Array of shape `(n_timesteps, 3, 3)` containing inertia tensors.
         """
         tensors = np.asarray(
-            self.simulation_result.propellant_moi,  # type: ignore[attr-defined]
+            self.simulation_result.propellant_moi,
             dtype=np.float64,
         ).copy()
 
@@ -191,7 +245,7 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
         return rocketpy.Function(data)
 
     @property
-    def propellant_I_11(self) -> rocketpy.Function:
+    def propellant_I_11(self) -> rocketpy.Function:  # pyright: ignore[reportIncompatibleMethodOverride]
         """
         Return inertia tensor `I_11` (`I_xx`) of the propellant over time.
 
@@ -204,7 +258,7 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
         return self._get_propellant_inertia_component(0, 0)
 
     @property
-    def propellant_I_12(self) -> rocketpy.Function:
+    def propellant_I_12(self) -> rocketpy.Function:  # pyright: ignore[reportIncompatibleMethodOverride]
         """
         Return inertia tensor `I_12` (`I_xy`) of the propellant over time.
 
@@ -214,7 +268,7 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
         return self._get_propellant_inertia_component(0, 1)
 
     @property
-    def propellant_I_13(self) -> rocketpy.Function:
+    def propellant_I_13(self) -> rocketpy.Function:  # pyright: ignore[reportIncompatibleMethodOverride]
         """
         Return inertia tensor `I_13` (`I_xz`) of the propellant over time.
 
@@ -224,7 +278,7 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
         return self._get_propellant_inertia_component(0, 2)
 
     @property
-    def propellant_I_22(self) -> rocketpy.Function:
+    def propellant_I_22(self) -> rocketpy.Function:  # pyright: ignore[reportIncompatibleMethodOverride]
         """
         Return inertia tensor `I_22` (`I_yy`) of the propellant over time.
 
@@ -237,7 +291,7 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
         return self._get_propellant_inertia_component(1, 1)
 
     @property
-    def propellant_I_23(self) -> rocketpy.Function:
+    def propellant_I_23(self) -> rocketpy.Function:  # pyright: ignore[reportIncompatibleMethodOverride]
         """
         Return inertia tensor `I_23` (`I_yz`) of the propellant over time.
 
@@ -247,7 +301,7 @@ class RocketPyMotorAdapter(abc.ABC, typing.Generic[R]):
         return self._get_propellant_inertia_component(1, 2)
 
     @property
-    def propellant_I_33(self) -> rocketpy.Function:
+    def propellant_I_33(self) -> rocketpy.Function:  # pyright: ignore[reportIncompatibleMethodOverride]
         """
         Return inertia tensor `I_33` (`I_zz`) of the propellant over time.
 
