@@ -16,11 +16,11 @@ organised around three concerns:
 
 A feed system delivers one [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine] per propellant, keyed by line name, and every cycle implementation extends [`FeedSystem`][machwave.models.feed_systems.base.FeedSystem] to supply the pressure at the head of every line:
 
-- `get_head_pressures(line_states) -> dict[str, float]`
+- `get_head_pressures(tank_states) -> dict[str, float]`
 
 From those, the base class assembles the state every line is fed with:
 
-- `get_head_states(line_states) -> dict[str, FluidState]`
+- `get_head_states(tank_states) -> dict[str, FluidState]`
 
 It then solves the flow of every line through its [`Injector`][machwave.models.thrust_chamber.injector.Injector] element together with its line loss:
 
@@ -30,7 +30,8 @@ A line stops feeding once its injector inlet pressure at zero flow is no more th
 
 - `get_zero_flow_inlet_pressures(head_states) -> dict[str, float]`
 
-`get_head_pressures` and `get_head_states` take the [`LineState`][machwave.models.feed_systems.lines.LineState] of every line — the fluid mass and the internal energy the integrator carries beside it — keyed by line name.
+`get_tank_states(line_states)` resolves every tank once from the [`LineState`][machwave.models.feed_systems.lines.LineState] of every line, the fluid mass and the internal energy the integrator carries beside it, keyed by line name.
+`get_head_pressures`, `get_head_states` and `get_propellant_mass_properties` take those tank states.
 
 The default head state is the tank fluid at the tank temperature and density, at the pressure the cycle delivers to the line, before the line loss.
 A cycle that heats or pressurizes a propellant on the way, such as a regenerative jacket or a pump, overrides `get_head_states` to say so.

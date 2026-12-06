@@ -216,13 +216,15 @@ class BiliquidEngineState(simulation_states.MotorState):
         propellant_mass = sum(fluid_masses.values())
         self.propellant_mass.append(propellant_mass)
 
+        tank_states = feed_system.get_tank_states(line_states)
+
         propellant_cog, propellant_moi = feed_system.get_propellant_mass_properties(
-            line_states
+            tank_states
         )
         self.propellant_cog.append(propellant_cog)
         self.propellant_moi.append(propellant_moi)
 
-        head_states = feed_system.get_head_states(line_states)
+        head_states = feed_system.get_head_states(tank_states)
 
         head_pressures = {name: head.pressure for name, head in head_states.items()}
         tank_temperatures = {
@@ -264,7 +266,7 @@ class BiliquidEngineState(simulation_states.MotorState):
         )
         mass_flows = injector_flows(chamber_pressure)
         vapor_head_states = self._get_vapor_head_states(
-            fluid_masses=fluid_masses,
+            tank_states=tank_states,
             head_states=head_states,
             mass_flows=mass_flows,
             time_step=d_t,
@@ -368,23 +370,21 @@ class BiliquidEngineState(simulation_states.MotorState):
         new_fluid_masses = {
             name: fluid_masses[name] - mass_consumed[name] for name in self.lines
         }
-        volumes = feed_system.get_tank_volumes(fluid_masses)
         new_volumes = feed_system.get_tank_volumes(new_fluid_masses)
         for name, line in self.lines.items():
             self.fluid_mass_per_line[name].append(new_fluid_masses[name])
             self.internal_energy_per_line[name] = self._drain_internal_energy(
                 tank=line.tank,
+                tank_state=tank_states[name],
                 internal_energy=self.internal_energy_per_line[name],
-                fluid_mass=fluid_masses[name],
                 mass_drained=mass_consumed[name],
-                volume=volumes[name],
-                swept_volume=new_volumes[name] - volumes[name],
+                swept_volume=new_volumes[name] - tank_states[name].volume,
             )
 
     def _get_vapor_head_states(
         self,
         *,
-        fluid_masses: Mapping[str, float],
+        tank_states: Mapping[str, tank_models.TankFluidState],
         head_states: Mapping[str, fluid_state_models.FluidState],
         mass_flows: Mapping[str, float],
         time_step: float,
@@ -397,7 +397,7 @@ class BiliquidEngineState(simulation_states.MotorState):
         liquid again after each one.
 
         Args:
-            fluid_masses: Fluid mass of every line at the start of the step [kg].
+            tank_states: Tank fluid state of every line at the start of the step.
             head_states: Line head states at the liquid outlet, keyed by line
                 name.
             mass_flows: Line flows from those head states [kg/s].
@@ -407,23 +407,16 @@ class BiliquidEngineState(simulation_states.MotorState):
             Head state at the tank vapor density of each line that switches to
             vapor, keyed by line name.
         """
-        volumes = self.motor.feed_system.get_tank_volumes(fluid_masses)
         vapor_head_states = {}
-        for name, line in self.lines.items():
+        for name in self.lines:
+            tank_state = tank_states[name]
             mass_drawn = mass_flows[name] * time_step
-            if mass_drawn >= fluid_masses[name]:
+            if mass_drawn >= tank_state.fluid_mass:
                 continue
-            internal_energy = self.internal_energy_per_line[name]
-            liquid_mass = line.tank.get_liquid_mass(
-                fluid_masses[name], internal_energy, volume=volumes[name]
-            )
-            if liquid_mass <= 0.0 or liquid_mass >= mass_drawn:
+            if tank_state.liquid_mass <= 0.0 or tank_state.liquid_mass >= mass_drawn:
                 continue
             vapor_head_states[name] = dataclasses.replace(
-                head_states[name],
-                density=line.tank.get_vapor_density(
-                    fluid_masses[name], internal_energy, volume=volumes[name]
-                ),
+                head_states[name], density=tank_state.vapor_density
             )
         return vapor_head_states
 
@@ -431,10 +424,9 @@ class BiliquidEngineState(simulation_states.MotorState):
     def _drain_internal_energy(
         *,
         tank: tank_models.Tank,
+        tank_state: tank_models.TankFluidState,
         internal_energy: float | None,
-        fluid_mass: float,
         mass_drained: float,
-        volume: float,
         swept_volume: float,
     ) -> float | None:
         """
@@ -445,11 +437,11 @@ class BiliquidEngineState(simulation_states.MotorState):
 
         Args:
             tank: Tank of the line.
+            tank_state: Tank fluid state at the start of the step.
             internal_energy: Internal energy at the start of the step [J].
-            fluid_mass: Fluid mass at the start of the step [kg].
             mass_drained: Mass drained over the step [kg].
-            volume: Volume the fluid fills at the start of the step [m^3].
-            swept_volume: How much that volume grows over the step [m^3].
+            swept_volume: How much the volume the fluid fills grows over the step
+                [m^3].
 
         Returns:
             The internal energy left in the tank [J], or None for an
@@ -459,11 +451,9 @@ class BiliquidEngineState(simulation_states.MotorState):
             return internal_energy
 
         outflow_specific_enthalpy = tank.get_outflow_specific_enthalpy(
-            fluid_mass, internal_energy, mass_drained=mass_drained, volume=volume
+            tank_state, mass_drained=mass_drained
         )
-        boundary_work = (
-            tank.get_pressure(fluid_mass, internal_energy, volume=volume) * swept_volume
-        )
+        boundary_work = tank_state.pressure * swept_volume
         return (
             internal_energy - mass_drained * outflow_specific_enthalpy - boundary_work
         )

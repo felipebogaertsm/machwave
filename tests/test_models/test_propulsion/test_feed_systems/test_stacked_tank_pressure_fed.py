@@ -59,7 +59,9 @@ class TestHeadStates:
     def test_every_line_gets_a_state_in_one_call(self):
         feed_system = build_triliquid()
 
-        head_states = feed_system.get_head_states(line_states(feed_system))
+        head_states = feed_system.get_head_states(
+            feed_system.get_tank_states(line_states(feed_system))
+        )
 
         assert set(head_states) == {"oxidizer", "fuel", "diluent"}
 
@@ -76,23 +78,34 @@ class TestHeadStates:
             oxidizer_line_resistance=RESISTANCE,
         )
 
-        head = feed_system.get_head_states(line_states(feed_system))["oxidizer"]
+        head = feed_system.get_head_states(
+            feed_system.get_tank_states(line_states(feed_system))
+        )["oxidizer"]
 
         assert head.fluid_name == "N2O"
         assert head.pressure == pytest.approx(
-            oxidizer_tank.get_pressure(
-                oxidizer_mass, oxidizer_tank.initial_internal_energy
-            )
+            oxidizer_tank.get_state(
+                line_models.LineState(
+                    fluid_mass=oxidizer_mass,
+                    internal_energy=oxidizer_tank.initial_internal_energy,
+                )
+            ).pressure
         )
         assert head.temperature == pytest.approx(
-            oxidizer_tank.get_temperature(
-                oxidizer_mass, oxidizer_tank.initial_internal_energy
-            )
+            oxidizer_tank.get_state(
+                line_models.LineState(
+                    fluid_mass=oxidizer_mass,
+                    internal_energy=oxidizer_tank.initial_internal_energy,
+                )
+            ).temperature
         )
         assert head.density == pytest.approx(
-            oxidizer_tank.get_density(
-                oxidizer_mass, oxidizer_tank.initial_internal_energy
-            )
+            oxidizer_tank.get_state(
+                line_models.LineState(
+                    fluid_mass=oxidizer_mass,
+                    internal_energy=oxidizer_tank.initial_internal_energy,
+                )
+            ).density
         )
 
     def test_the_fuel_head_is_piston_pressurized_fuel(self):
@@ -102,33 +115,53 @@ class TestHeadStates:
         oxidizer_mass = oxidizer_tank.initial_fluid_mass
         fuel_mass = fuel_tank.initial_fluid_mass
 
-        head = feed_system.get_head_states(line_states(feed_system))["fuel"]
+        head = feed_system.get_head_states(
+            feed_system.get_tank_states(line_states(feed_system))
+        )["fuel"]
 
         assert head.fluid_name == fuel_tank.fluid_name
         assert head.pressure == pytest.approx(
-            oxidizer_tank.get_pressure(
-                oxidizer_mass, oxidizer_tank.initial_internal_energy
-            )
+            oxidizer_tank.get_state(
+                line_models.LineState(
+                    fluid_mass=oxidizer_mass,
+                    internal_energy=oxidizer_tank.initial_internal_energy,
+                )
+            ).pressure
             - 2e5
         )
         assert head.temperature == pytest.approx(
-            fuel_tank.get_temperature(fuel_mass, fuel_tank.initial_internal_energy)
+            fuel_tank.get_state(
+                line_models.LineState(
+                    fluid_mass=fuel_mass,
+                    internal_energy=fuel_tank.initial_internal_energy,
+                )
+            ).temperature
         )
         assert head.density == pytest.approx(
-            fuel_tank.get_density(fuel_mass, fuel_tank.initial_internal_energy)
+            fuel_tank.get_state(
+                line_models.LineState(
+                    fluid_mass=fuel_mass,
+                    internal_energy=fuel_tank.initial_internal_energy,
+                )
+            ).density
         )
 
     def test_a_third_line_is_pressurized_through_the_piston_too(self):
         feed_system = build_triliquid(piston_loss=2e5)
         oxidizer_tank = feed_system.lines["oxidizer"].tank
 
-        head = feed_system.get_head_states(line_states(feed_system))["diluent"]
+        head = feed_system.get_head_states(
+            feed_system.get_tank_states(line_states(feed_system))
+        )["diluent"]
 
         assert head.fluid_name == "Water"
         assert head.pressure == pytest.approx(
-            oxidizer_tank.get_pressure(
-                oxidizer_tank.initial_fluid_mass, oxidizer_tank.initial_internal_energy
-            )
+            oxidizer_tank.get_state(
+                line_models.LineState(
+                    fluid_mass=oxidizer_tank.initial_fluid_mass,
+                    internal_energy=oxidizer_tank.initial_internal_energy,
+                )
+            ).pressure
             - 2e5
         )
 
@@ -138,7 +171,7 @@ class TestHeadStates:
         del states["diluent"]
 
         with pytest.raises(ValueError, match="diluent"):
-            feed_system.get_head_states(states)
+            feed_system.get_tank_states(states)
 
 
 class TestLineHeadPressure:
@@ -150,12 +183,17 @@ class TestLineHeadPressure:
         )
         oxidizer_tank = feed_system.lines["oxidizer"].tank
 
-        pressures = feed_system.get_head_pressures(line_states(feed_system))
+        pressures = feed_system.get_head_pressures(
+            feed_system.get_tank_states(line_states(feed_system))
+        )
 
         assert pressures["oxidizer"] == pytest.approx(
-            oxidizer_tank.get_pressure(
-                oxidizer_tank.initial_fluid_mass, oxidizer_tank.initial_internal_energy
-            )
+            oxidizer_tank.get_state(
+                line_models.LineState(
+                    fluid_mass=oxidizer_tank.initial_fluid_mass,
+                    internal_energy=oxidizer_tank.initial_internal_energy,
+                )
+            ).pressure
         )
 
     def test_the_fuel_head_is_the_stack_pressure_less_the_piston(self):
@@ -167,12 +205,17 @@ class TestLineHeadPressure:
         )
         oxidizer_tank = feed_system.lines["oxidizer"].tank
 
-        pressures = feed_system.get_head_pressures(line_states(feed_system))
+        pressures = feed_system.get_head_pressures(
+            feed_system.get_tank_states(line_states(feed_system))
+        )
 
         assert pressures["fuel"] == pytest.approx(
-            oxidizer_tank.get_pressure(
-                oxidizer_tank.initial_fluid_mass, oxidizer_tank.initial_internal_energy
-            )
+            oxidizer_tank.get_state(
+                line_models.LineState(
+                    fluid_mass=oxidizer_tank.initial_fluid_mass,
+                    internal_energy=oxidizer_tank.initial_internal_energy,
+                )
+            ).pressure
             - piston_loss
         )
 
@@ -188,7 +231,9 @@ class TestInjectorSeesTheLineLoss:
                 "fuel": InjectorElementFactory.build(area=8.2e-6 / 0.48),
             }
         )
-        head_states = feed_system.get_head_states(line_states(feed_system))
+        head_states = feed_system.get_head_states(
+            feed_system.get_tank_states(line_states(feed_system))
+        )
         flows = feed_system.get_line_mass_flows(
             TestInjectorSeesTheLineLoss.CHAMBER_PRESSURE,
             injector=injector,
@@ -337,7 +382,9 @@ class TestPropellantMassProperties:
         fuel_length = FUEL_TANK_VOLUME / bore_area
 
         center_of_gravity, moment_of_inertia = (
-            feed_system.get_propellant_mass_properties(line_states(feed_system))
+            feed_system.get_propellant_mass_properties(
+                feed_system.get_tank_states(line_states(feed_system))
+            )
         )
 
         expected_center_of_gravity, expected_moment_of_inertia = combine_columns(
@@ -375,7 +422,9 @@ class TestPropellantMassProperties:
         piston_position = STACK_AFT_END + fuel_length
 
         center_of_gravity, moment_of_inertia = (
-            feed_system.get_propellant_mass_properties(states)
+            feed_system.get_propellant_mass_properties(
+                feed_system.get_tank_states(states)
+            )
         )
 
         expected_center_of_gravity, expected_moment_of_inertia = combine_columns(
@@ -396,7 +445,9 @@ class TestPropellantMassProperties:
         feed_system = StackedTankPressureFedFeedSystemFactory.build()
 
         center_of_gravity, moment_of_inertia = (
-            feed_system.get_propellant_mass_properties(line_states(feed_system))
+            feed_system.get_propellant_mass_properties(
+                feed_system.get_tank_states(line_states(feed_system))
+            )
         )
 
         assert np.isnan(center_of_gravity).all()

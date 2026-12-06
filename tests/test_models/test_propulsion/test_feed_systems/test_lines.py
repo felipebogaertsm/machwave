@@ -219,7 +219,7 @@ class TestPropellantLineMassProperties:
         }[fill]
 
         center_of_gravity, moment_of_inertia = line.get_mass_properties(
-            line_models.LineState(fluid_mass=fluid_mass),
+            tank.get_state(line_models.LineState(fluid_mass=fluid_mass)),
             placement=build_tank_placement(),
         )
 
@@ -240,7 +240,9 @@ class TestPropellantLineMassProperties:
         vapor_mass = vapor_density * TANK_VOLUME / 2
 
         center_of_gravity, moment_of_inertia = line.get_mass_properties(
-            line_models.LineState(fluid_mass=liquid_mass + vapor_mass),
+            line.tank.get_state(
+                line_models.LineState(fluid_mass=liquid_mass + vapor_mass)
+            ),
             placement=build_tank_placement(),
         )
 
@@ -270,8 +272,10 @@ class TestPropellantLineMassProperties:
         )
 
     def test_an_empty_tank_has_no_center_of_gravity_and_no_inertia(self):
-        center_of_gravity, moment_of_inertia = build_line().get_mass_properties(
-            line_models.LineState(fluid_mass=0.0), placement=build_tank_placement()
+        line = build_line()
+        center_of_gravity, moment_of_inertia = line.get_mass_properties(
+            line.tank.get_state(line_models.LineState(fluid_mass=0.0)),
+            placement=build_tank_placement(),
         )
 
         assert np.isnan(center_of_gravity).all()
@@ -283,12 +287,14 @@ class TestPropellantLineMassProperties:
 
         energy_balance_center_of_gravity, energy_balance_moment_of_inertia = (
             energy_balance_line.get_mass_properties(
-                energy_balance_line.initial_state, placement=build_tank_placement()
+                energy_balance_line.tank.get_state(energy_balance_line.initial_state),
+                placement=build_tank_placement(),
             )
         )
         isothermal_center_of_gravity, isothermal_moment_of_inertia = (
             isothermal_line.get_mass_properties(
-                isothermal_line.initial_state, placement=build_tank_placement()
+                isothermal_line.tank.get_state(isothermal_line.initial_state),
+                placement=build_tank_placement(),
             )
         )
 

@@ -177,7 +177,7 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
         return volumes
 
     def get_propellant_mass_properties(
-        self, line_states: Mapping[str, line_models.LineState]
+        self, tank_states: Mapping[str, tank.TankFluidState]
     ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """
         Return the center of gravity and inertia of the propellant in the stack.
@@ -187,8 +187,8 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
         of them, and the top of the stack fills the bore forward of it.
 
         Args:
-            line_states: Fluid mass and internal energy of every line, keyed by
-                line name.
+            tank_states: Tank fluid state of every line, keyed by line name, from
+                `get_tank_states`.
 
         Returns:
             The center of gravity [m] in the engine frame, measured from the nozzle
@@ -200,9 +200,6 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
         if stack_placement is None:
             return np.full(3, np.nan), np.zeros((3, 3), dtype=np.float64)
 
-        volumes = self.get_tank_volumes(
-            {name: state.fluid_mass for name, state in line_states.items()}
-        )
         bore_area = geometric.get_circle_area(stack_placement.inner_diameter)
         aft_end = stack_placement.nozzle_exit_to_aft_end_distance
         placements = {}
@@ -211,11 +208,11 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
                 inner_diameter=stack_placement.inner_diameter,
                 nozzle_exit_to_aft_end_distance=aft_end,
             )
-            aft_end += volumes[name] / bore_area
-        return self._combine_line_mass_properties(line_states, placements, volumes)
+            aft_end += tank_states[name].volume / bore_area
+        return self._combine_line_mass_properties(tank_states, placements)
 
     def get_head_pressures(
-        self, line_states: Mapping[str, line_models.LineState]
+        self, tank_states: Mapping[str, tank.TankFluidState]
     ) -> dict[str, float]:
         """
         Return the pressure at the head of every line [Pa].
@@ -224,21 +221,13 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
         Every line below the piston takes the piston pressure loss.
 
         Args:
-            line_states: Fluid mass and internal energy of every line, keyed by
-                line name.
+            tank_states: Tank fluid state of every line, keyed by line name, from
+                `get_tank_states`.
 
         Returns:
             Line head pressure of every line [Pa], keyed by line name.
         """
-        pressurizing_state = line_states[self.pressurizing_line]
-        top_volume = self.get_tank_volumes(
-            {name: state.fluid_mass for name, state in line_states.items()}
-        )[self.pressurizing_line]
-        stack_pressure = self.lines[self.pressurizing_line].tank.get_pressure(
-            pressurizing_state.fluid_mass,
-            pressurizing_state.internal_energy,
-            volume=top_volume,
-        )
+        stack_pressure = tank_states[self.pressurizing_line].pressure
 
         return {
             name: stack_pressure

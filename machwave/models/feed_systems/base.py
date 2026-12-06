@@ -10,6 +10,7 @@ import scipy.optimize
 import machwave.common.fluid_state as fluid_state_models
 import machwave.core.mechanics as mechanics
 import machwave.models.feed_systems.lines as line_models
+import machwave.models.feed_systems.tank as tank_models
 import machwave.models.propellants.components as propellant_components
 import machwave.models.thrust_chamber.injector as injector_models
 
@@ -145,18 +146,49 @@ class FeedSystem(ABC):
         """Return every line carrying the given role, in the order they were given."""
         return tuple(line for line in self.lines.values() if line.role == role)
 
-    def get_propellant_mass_properties(
+    def get_tank_states(
         self, line_states: Mapping[str, line_models.LineState]
-    ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    ) -> dict[str, tank_models.TankFluidState]:
         """
-        Return the center of gravity and inertia of the propellant in every tank.
+        Return the state of the fluid in every tank.
 
-        Each line's fluid fills the volume `get_tank_volumes` gives, from the aft end
-        of its tank placement. A cycle whose tank boundaries move overrides this.
+        Each line's fluid fills the volume `get_tank_volumes` gives. Every other
+        query of the system reads these states, so each tank is resolved once.
 
         Args:
             line_states: Fluid mass and internal energy of every line, keyed by
                 line name.
+
+        Returns:
+            Tank fluid state of every line, keyed by line name.
+
+        Raises:
+            ValueError: If any line of the system has no state.
+        """
+        missing = [name for name in self.lines if name not in line_states]
+        if missing:
+            raise ValueError(f"no line state was given for {missing}")
+
+        volumes = self.get_tank_volumes(
+            {name: state.fluid_mass for name, state in line_states.items()}
+        )
+        return {
+            name: line.tank.get_state(line_states[name], volume=volumes[name])
+            for name, line in self.lines.items()
+        }
+
+    def get_propellant_mass_properties(
+        self, tank_states: Mapping[str, tank_models.TankFluidState]
+    ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """
+        Return the center of gravity and inertia of the propellant in every tank.
+
+        Each line's fluid fills its tank state volume, from the aft end of its tank
+        placement. A cycle whose tank boundaries move overrides this.
+
+        Args:
+            tank_states: Tank fluid state of every line, keyed by line name, from
+                `get_tank_states`.
 
         Returns:
             The center of gravity [m] in the engine frame, measured from the nozzle
@@ -172,26 +204,20 @@ class FeedSystem(ABC):
         if not placements:
             return np.full(3, np.nan), np.zeros((3, 3), dtype=np.float64)
 
-        volumes = self.get_tank_volumes(
-            {name: state.fluid_mass for name, state in line_states.items()}
-        )
-        return self._combine_line_mass_properties(line_states, placements, volumes)
+        return self._combine_line_mass_properties(tank_states, placements)
 
     def _combine_line_mass_properties(
         self,
-        line_states: Mapping[str, line_models.LineState],
+        tank_states: Mapping[str, tank_models.TankFluidState],
         placements: Mapping[str, line_models.TankPlacement],
-        volumes: Mapping[str, float],
     ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """Combine every line's fluid, each filling its volume from its placement."""
         line_mass_properties = [
-            line.get_mass_properties(
-                line_states[name], placement=placements[name], volume=volumes[name]
-            )
+            line.get_mass_properties(tank_states[name], placement=placements[name])
             for name, line in self.lines.items()
         ]
         return mechanics.get_combined_mass_properties(
-            masses=[line_states[name].fluid_mass for name in self.lines],
+            masses=[tank_states[name].fluid_mass for name in self.lines],
             centers_of_gravity=[
                 center_of_gravity for center_of_gravity, _ in line_mass_properties
             ],
@@ -201,52 +227,39 @@ class FeedSystem(ABC):
         )
 
     def get_head_states(
-        self, line_states: Mapping[str, line_models.LineState]
+        self, tank_states: Mapping[str, tank_models.TankFluidState]
     ) -> dict[str, fluid_state_models.FluidState]:
         """
         Return the state at the head of every line.
 
-        Each state is the tank fluid in the volume `get_tank_volumes` gives, at the
-        pressure the cycle delivers to the line. A cycle that heats or works on a
-        propellant on the way, such as a regenerative jacket or a pump, overrides this.
+        Each state is the tank fluid at the pressure the cycle delivers to the line.
+        A cycle that heats or works on a propellant on the way, such as a
+        regenerative jacket or a pump, overrides this.
 
         Args:
-            line_states: Fluid mass and internal energy of every line, keyed by
-                line name.
+            tank_states: Tank fluid state of every line, keyed by line name, from
+                `get_tank_states`.
 
         Returns:
             Line head state of every line, keyed by line name.
 
         Raises:
-            ValueError: If any line of the system has no state.
+            ValueError: If any line of the system has no tank state.
         """
-        missing = [name for name in self.lines if name not in line_states]
+        missing = [name for name in self.lines if name not in tank_states]
         if missing:
-            raise ValueError(f"no line state was given for {missing}")
+            raise ValueError(f"no tank state was given for {missing}")
 
-        head_pressures = self.get_head_pressures(line_states)
-        volumes = self.get_tank_volumes(
-            {name: state.fluid_mass for name, state in line_states.items()}
-        )
-
-        head_states = {}
-        for name, line in self.lines.items():
-            line_state = line_states[name]
-            head_states[name] = fluid_state_models.FluidState(
+        head_pressures = self.get_head_pressures(tank_states)
+        return {
+            name: fluid_state_models.FluidState(
                 fluid_name=line.tank.fluid_name,
                 pressure=head_pressures[name],
-                temperature=line.tank.get_temperature(
-                    line_state.fluid_mass,
-                    line_state.internal_energy,
-                    volume=volumes[name],
-                ),
-                density=line.tank.get_density(
-                    line_state.fluid_mass,
-                    line_state.internal_energy,
-                    volume=volumes[name],
-                ),
+                temperature=tank_states[name].temperature,
+                density=tank_states[name].density,
             )
-        return head_states
+            for name, line in self.lines.items()
+        }
 
     def get_line_mass_flows(
         self,
@@ -349,7 +362,7 @@ class FeedSystem(ABC):
 
     @abstractmethod
     def get_head_pressures(
-        self, line_states: Mapping[str, line_models.LineState]
+        self, tank_states: Mapping[str, tank_models.TankFluidState]
     ) -> dict[str, float]:
         """
         Compute the pressure delivered to the head of every line [Pa].
@@ -357,8 +370,8 @@ class FeedSystem(ABC):
         The line resistance is not taken here.
 
         Args:
-            line_states: Fluid mass and internal energy of every line, keyed by
-                line name.
+            tank_states: Tank fluid state of every line, keyed by line name, from
+                `get_tank_states`.
 
         Returns:
             Line head pressure of every line [Pa], keyed by line name.
