@@ -2,6 +2,7 @@ import abc
 import enum
 import functools
 import typing
+import warnings
 
 from .. import components as propellant_components
 from .. import properties as propellant_properties
@@ -62,6 +63,7 @@ class Propellant(abc.ABC):
         self.name = name
         self.components = list(components or [])
         self._evaluation_cache: dict = {}
+        self._warned_fallbacks: set["cea_service.CEAFallback"] = set()
 
     @functools.cached_property
     def thermochemical_service(self) -> "cea_service.RocketCEAService":
@@ -114,46 +116,32 @@ class Propellant(abc.ABC):
         expansion_ratio: float,
         mixture_ratio: float | None,
     ) -> propellant_properties.ThermochemicalProperties:
-        """Query the thermochemical service at the given conditions."""
-        service = self.thermochemical_service
+        """
+        Query the thermochemical service at the given conditions.
 
-        adiabatic_flame_temperature = service.get_adiabatic_flame_temperature(
-            chamber_pressure=chamber_pressure, mixture_ratio=mixture_ratio
-        )
-
-        molecular_weight_chamber, k_chamber = service.get_chamber_properties(
+        Warns:
+            UserWarning: The first time the service falls back to a substitute
+                value of each kind for this propellant.
+        """
+        evaluation = self.thermochemical_service.evaluate(
             chamber_pressure=chamber_pressure,
             expansion_ratio=expansion_ratio,
             mixture_ratio=mixture_ratio,
         )
-
-        molecular_weight_exhaust, k_exhaust = service.get_exhaust_properties(
-            chamber_pressure=chamber_pressure,
-            expansion_ratio=expansion_ratio,
-            mixture_ratio=mixture_ratio,
-        )
-
-        i_sp_frozen, i_sp_shifting = service.get_specific_impulse(
-            chamber_pressure=chamber_pressure,
-            expansion_ratio=expansion_ratio,
-            mixture_ratio=mixture_ratio,
-        )
-        qsi_chamber, qsi_exhaust = service.get_condensed_phase_content(
-            chamber_pressure=chamber_pressure,
-            expansion_ratio=expansion_ratio,
-            mixture_ratio=mixture_ratio,
-        )
+        for fallback in sorted(evaluation.fallbacks - self._warned_fallbacks):
+            warnings.warn(f"{self.name}: {fallback.value}.", stacklevel=3)
+            self._warned_fallbacks.add(fallback)
 
         return propellant_properties.ThermochemicalProperties(
-            k_chamber=k_chamber,
-            k_exhaust=k_exhaust,
-            adiabatic_flame_temperature=adiabatic_flame_temperature,
-            molecular_weight_chamber=molecular_weight_chamber,
-            molecular_weight_exhaust=molecular_weight_exhaust,
-            i_sp_frozen=i_sp_frozen,
-            i_sp_shifting=i_sp_shifting,
-            qsi_chamber=qsi_chamber,
-            qsi_exhaust=qsi_exhaust,
+            k_chamber=evaluation.chamber_isentropic_exponent,
+            k_exhaust=evaluation.exhaust_isentropic_exponent,
+            adiabatic_flame_temperature=evaluation.adiabatic_flame_temperature,
+            molecular_weight_chamber=evaluation.chamber_molecular_weight,
+            molecular_weight_exhaust=evaluation.exhaust_molecular_weight,
+            i_sp_frozen=evaluation.frozen_specific_impulse,
+            i_sp_shifting=evaluation.shifting_specific_impulse,
+            qsi_chamber=evaluation.chamber_condensed_phase_content,
+            qsi_exhaust=evaluation.exhaust_condensed_phase_content,
         )
 
     def evaluate(

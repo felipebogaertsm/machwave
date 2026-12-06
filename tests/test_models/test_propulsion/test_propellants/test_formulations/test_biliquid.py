@@ -1,4 +1,5 @@
 import dataclasses
+import warnings
 
 import CoolProp.CoolProp as CP
 import pytest
@@ -9,6 +10,7 @@ import machwave.models.propellants.components as propellant_components
 import machwave.models.propellants.formulations.biliquid as biliquid_formulations
 import machwave.services.cea as cea_service
 from tests.factories import (
+    BiliquidPropellantFactory,
     FuelComponentFactory,
     LiquidOxygenComponentFactory,
     OxidizerComponentFactory,
@@ -155,7 +157,10 @@ class TestBiliquidReactantCards:
         )
         # the card writes the enthalpy to 0.1 cal/mol, far below what moves the flame
         assert _flame_temperature(biliquid_formulations.LOX_LH2_6_0) == pytest.approx(
-            built_in.get_adiabatic_flame_temperature(_CHAMBER_PRESSURE), rel=1e-6
+            built_in.evaluate(
+                _CHAMBER_PRESSURE, _EXPANSION_RATIO
+            ).adiabatic_flame_temperature,
+            rel=1e-6,
         )
 
     def test_ethanol_factory_matches_rocketcea_built_in_card(self):
@@ -171,7 +176,10 @@ class TestBiliquidReactantCards:
         )
         # the card writes the enthalpy to 0.1 cal/mol, far below what moves the flame
         assert _flame_temperature(_nitrous_oxide_ethanol(oxidizer)) == pytest.approx(
-            built_in.get_adiabatic_flame_temperature(_CHAMBER_PRESSURE), rel=1e-6
+            built_in.evaluate(
+                _CHAMBER_PRESSURE, _EXPANSION_RATIO
+            ).adiabatic_flame_temperature,
+            rel=1e-6,
         )
 
     def test_liquid_nitrous_oxide_burns_cooler_than_the_gas(self):
@@ -259,3 +267,80 @@ class TestFromSaturatedLiquid:
     def test_rejects_temperature_outside_saturation_range(self, temperature):
         with pytest.raises(ValueError, match="saturated-liquid temperature"):
             OxidizerComponentFactory.build(initial_temperature=temperature)
+
+
+class _FallbackService:
+    """Stands in for the CEA service, reporting the same fallbacks at every call."""
+
+    def __init__(self, fallbacks: frozenset[cea_service.CEAFallback]):
+        self.fallbacks = fallbacks
+
+    def evaluate(
+        self,
+        chamber_pressure: float,
+        expansion_ratio: float,
+        mixture_ratio: float | None = None,
+    ) -> cea_service.CEAEvaluation:
+        return cea_service.CEAEvaluation(
+            adiabatic_flame_temperature=3000.0,
+            chamber_molecular_weight=0.025,
+            chamber_isentropic_exponent=1.2,
+            exhaust_molecular_weight=0.025,
+            exhaust_isentropic_exponent=1.25,
+            frozen_specific_impulse=240.0,
+            shifting_specific_impulse=250.0,
+            chamber_condensed_phase_content=0.0,
+            exhaust_condensed_phase_content=0.0,
+            fallbacks=self.fallbacks,
+        )
+
+
+class TestThermochemicalFallbackWarnings:
+    def test_each_fallback_warns_once_per_propellant(self):
+        fallbacks = frozenset(
+            {
+                cea_service.CEAFallback.EXHAUST_ISENTROPIC_EXPONENT_FROM_THROAT,
+                cea_service.CEAFallback.CONDENSED_PHASE_CONTENT_SET_TO_ZERO,
+            }
+        )
+        propellant = BiliquidPropellantFactory.build()
+        propellant.thermochemical_service = _FallbackService(fallbacks)  # type: ignore[misc]
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            for chamber_pressure in (1e6, 2e6, 3e6):
+                propellant.evaluate(chamber_pressure, _EXPANSION_RATIO)
+
+        assert sorted(str(warning.message) for warning in caught) == sorted(
+            f"{propellant.name}: {fallback.value}." for fallback in fallbacks
+        )
+
+    def test_another_propellant_warns_again(self):
+        fallbacks = frozenset(
+            {cea_service.CEAFallback.FROZEN_SPECIFIC_IMPULSE_FROM_SHIFTING}
+        )
+        first, second = (BiliquidPropellantFactory.build() for _ in range(2))
+        for propellant in (first, second):
+            propellant.thermochemical_service = _FallbackService(fallbacks)  # type: ignore[misc]
+
+        for propellant in (first, second):
+            with pytest.warns(UserWarning, match="no frozen specific impulse"):
+                propellant.evaluate(_CHAMBER_PRESSURE, _EXPANSION_RATIO)
+
+    def test_evaluation_maps_onto_the_thermochemical_properties(self):
+        propellant = BiliquidPropellantFactory.build()
+        propellant.thermochemical_service = _FallbackService(frozenset())  # type: ignore[misc]
+
+        properties = propellant.evaluate(_CHAMBER_PRESSURE, _EXPANSION_RATIO)
+
+        assert properties == propellants_models.ThermochemicalProperties(
+            k_chamber=1.2,
+            k_exhaust=1.25,
+            adiabatic_flame_temperature=3000.0,
+            molecular_weight_chamber=0.025,
+            molecular_weight_exhaust=0.025,
+            i_sp_frozen=240.0,
+            i_sp_shifting=250.0,
+            qsi_chamber=0.0,
+            qsi_exhaust=0.0,
+        )

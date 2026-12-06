@@ -230,3 +230,16 @@ def convert_mass_fraction_to_mol_per_100_g(
         Species content [mol/100 g].
     """
     return 100.0 * mass_fraction / molar_mass_g_per_mol
+
+
+def convert_g_per_mol_to_kg_per_mol(molar_mass_g_per_mol: float) -> float:
+    """
+    Converts molar mass in g/mol to kg/mol.
+
+    Args:
+        molar_mass_g_per_mol: Molar mass [g/mol].
+
+    Returns:
+        Molar mass [kg/mol].
+    """
+    return molar_mass_g_per_mol / scipy.constants.kilo

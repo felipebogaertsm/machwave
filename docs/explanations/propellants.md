@@ -72,9 +72,12 @@ The specific gas constant is $R = R_u / M$.
 
 The ratio $I_{sp,\,frozen} / I_{sp,\,shifting}$ bounds the effect of finite-rate recombination in the nozzle and drives the kinetics loss.
 When CEA returns no frozen specific impulse for a solid propellant, as for KNSU (65 % potassium nitrate, 35 % sucrose), the shifting value is used, so the kinetics loss is zero.
+When the frozen $k_e$ is at or below 1, the equilibrium exit values are used, and the throat values if those are also at or below 1.
+Each of these substitutes warns once per propellant.
 The condensed phase content drives the two-phase flow loss.
 KNSB at 1000 psi chamber pressure and expansion ratio 8, for example, has $\xi_e \approx 0.32$ mol/100 g (potassium salts).
 Propellants made only of H, C, N, O, halogens and noble gases cannot form condensed species at chamber conditions, so no condensed phase evaluation is made for them.
+When CEA fails to return the species mass fractions, the condensed phase content is set to zero, which also warns once per propellant.
 
 ### Fixed Properties
 

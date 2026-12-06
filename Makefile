@@ -40,6 +40,7 @@ test-core:
 		tests/test_optional_dependencies.py \
 		tests/test_common \
 		tests/test_core \
+		tests/test_services/test_cea_evaluation.py \
 		tests/test_services/test_eng.py \
 		--ignore=tests/test_core/test_two_phase_flow.py
 benchmark:
