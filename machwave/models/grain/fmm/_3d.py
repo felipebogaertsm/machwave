@@ -11,7 +11,6 @@ from scipy.interpolate import interp1d
 from scipy.ndimage import binary_erosion
 
 import machwave.common.extras as extras
-import machwave.core.filters as filters
 import machwave.core.geometric as geometric
 import machwave.core.mechanics as mechanics
 import machwave.models.grain as grain
@@ -443,16 +442,13 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
                 ([iso_surface_areas[0]], iso_surface_areas, [iso_surface_areas[-1]])
             )
 
-            burn_area_smoothed = filters.smooth_savitzky_golay(
-                iso_surface_areas, window_length=9, polyorder=3
-            )
             self.burn_area_interpolator = interp1d(
                 web_distances_denormalized,
-                burn_area_smoothed,
+                iso_surface_areas,
                 bounds_error=False,
                 fill_value=(
-                    float(burn_area_smoothed[0]),
-                    float(burn_area_smoothed[-1]),
+                    float(iso_surface_areas[0]),
+                    float(iso_surface_areas[-1]),
                 ),  # type: ignore[arg-type]
                 assume_sorted=True,
             )
