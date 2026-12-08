@@ -21,7 +21,7 @@ Numerical, with the fast marching method (Sethian, 1999):
 - [Rod-and-tube][machwave.models.grain.geometries.rod_and_tube.RodAndTubeGrainSegment] (2D)
 - [Conical][machwave.models.grain.geometries.conical.ConicalGrainSegment] (3D)
 - [Finocyl][machwave.models.grain.geometries.finocyl.FinocylGrainSegment] (3D)
-- [Grain from an STL mesh][machwave.models.grain.fmm.stl.FMMSTLGrainSegment] (3D)
+- [Any geometry through STL import][machwave.models.grain.fmm.stl.FMMSTLGrainSegment] (3D)
 
 ![Port geometries regressing](../assets/explanations/grain_regression/geometry_animations.svg)
 
