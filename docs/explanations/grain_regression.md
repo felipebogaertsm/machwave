@@ -311,7 +311,7 @@ where:
 
 - $T$ is the distance from the initial burning surface, which is the web burned when the front reaches the node [m]
 
-The equation says that $T$ grows by one metre per metre travelled away from the surface.
+The equation says that $T$ grows by one meter per meter traveled away from the surface.
 Machwave solves it with scikit-fmm, with its default second-order stencil.
 The method works outward from the wall, like the flame does.
 It accepts nodes in order of increasing $T$, and each new node is computed only from neighbours the front has already passed.
