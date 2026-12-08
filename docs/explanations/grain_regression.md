@@ -30,8 +30,8 @@ Both kinds rest on the same model of how a grain burns.
 The burning surface recedes along its local normal, at the same rate everywhere at a given instant (Piobert's law; Sutton & Biblarz 2001, Ch. 11).
 After a web $w$ has burned, the burning surface is therefore the set of points at distance $w$ from the initial burning surface, measured through the propellant.
 The whole problem is finding that offset surface and measuring it.
-For a BATES segment the offset surface has a formula.
-For every other geometry Machwave computes it on a grid.
+A closed form writes it as a formula in $w$.
+The numerical kind computes it on a grid.
 
 The assumptions behind both kinds are:
 
@@ -42,10 +42,54 @@ The assumptions behind both kinds are:
 
 ## Closed Form
 
-A BATES segment is a hollow cylinder that burns on its port and on both end faces, with the outer surface inhibited by the casing.
+Closed form means the regression is a formula.
+The burn area, the port area and the propellant volume are written as analytical functions of the web burned, and evaluating them at any $w$ costs a few arithmetic operations.
+There is no grid, no solver and no discretization error.
+
+A geometry has a closed form when its offset surface can be written down for every web.
+That takes two functions of $w$ for a segment with a uniform cross-section, the burning perimeter $P(w)$ and the face area $A_f(w)$.
+Everything else follows from them:
+
+$$
+A_b(w) = P(w)\, L(w) + n_\text{ends}\, A_f(w), \qquad V(w) = A_f(w)\, L(w), \qquad L(w) = L_0 - n_\text{ends}\, w
+$$
+
+where:
+
+- $A_b$ is the burn area [m$^2$]
+- $P$ is the burning perimeter of the cross-section [m]
+- $A_f$ is the face area, the propellant area of the cross-section [m$^2$]
+- $V$ is the propellant volume of the segment [m$^3$]
+- $L$ is the segment length [m]
+- $L_0$ is the initial segment length [m]
+- $n_\text{ends}$ is the number of exposed end faces (dimensionless)
+- $w$ is the web burned [m]
+
+The two functions are tied together, because each web increment burns a strip of width $dw$ along the perimeter:
+
+$$
+\frac{dA_f}{dw} = -P(w)
+$$
+
+With $dL/dw = -n_\text{ends}$, the volume and the burn area are then consistent at every web:
+
+$$
+\frac{dV}{dw} = L \frac{dA_f}{dw} + A_f \frac{dL}{dw} = -\left(P L + n_\text{ends} A_f\right) = -A_b
+$$
+
+Many classical geometries have such formulas.
+A tube and an end burner are the simplest.
+A star has one too, written phase by phase, with a different expression before and after the star points burn out (NASA SP-8076, 1972).
+
+Implemented in [`GrainSegment2D`][machwave.models.grain.base.GrainSegment2D], which builds the burn area and the volume from the port wall area and face area formulas of a geometry.
+
+## Closed Form of a BATES Segment
+
+BATES is the geometry Machwave computes in closed form.
+It is a hollow cylinder that burns on its port and on both end faces, with the outer surface inhibited by the casing.
 The port stays a cylinder as it burns, and each end face stays a flat annulus.
 The edge where the port meets an end face is a convex corner of propellant, so the two fronts meet in a sharp edge and no fillet grows there.
-The burning surface is then exactly a cylinder and two annuli at every web, and its area has a formula.
+The burning surface is then exactly a cylinder and two annuli at every web, with $P(w) = \pi\, d(w)$.
 
 ### Geometry Against Web
 
@@ -59,10 +103,7 @@ where:
 
 - $d$ is the port diameter [m]
 - $d_0$ is the initial port diameter [m]
-- $L$ is the segment length [m]
-- $L_0$ is the initial segment length [m]
-- $n_\text{ends}$ is the number of exposed end faces, 2 for a BATES segment (dimensionless)
-- $w$ is the web burned [m]
+- $n_\text{ends} = 2$ for a BATES segment
 
 The face area, the port area and the propellant volume follow from the two:
 
@@ -72,34 +113,22 @@ $$
 
 where:
 
-- $A_f$ is the face area, the propellant area of the cross-section [m$^2$]
 - $A_p$ is the port area [m$^2$]
-- $V$ is the propellant volume of the segment [m$^3$]
 - $D$ is the outer diameter of the segment [m]
 
 Implemented in [`get_face_area`][machwave.models.grain.geometries.bates.BatesSegment.get_face_area], [`get_port_area`][machwave.models.grain.geometries.bates.BatesSegment.get_port_area] and [`get_volume`][machwave.models.grain.base.GrainSegment2D.get_volume].
 
 ### Burn Area
 
-The burn area is the port wall plus the exposed end faces:
+The burn area is the port wall plus the two end faces:
 
 $$
 A_b(w) = \pi\, d(w)\, L(w) + n_\text{ends}\, A_f(w)
 $$
 
-where:
-
-- $A_b$ is the burn area [m$^2$]
+Here $dA_f/dw = -\pi d$, which is minus the perimeter, as the general form requires.
 
 Implemented in [`get_burn_area`][machwave.models.grain.base.GrainSegment2D.get_burn_area].
-
-Differentiating the volume gives back the burn area, since $dA_f/dw = -\pi d$ and $dL/dw = -n_\text{ends}$:
-
-$$
-\frac{dV}{dw} = L \frac{dA_f}{dw} + A_f \frac{dL}{dw} = -\left(\pi d L + n_\text{ends} A_f\right) = -A_b
-$$
-
-The propellant volume and the burn area that the mass balance reads are therefore consistent with each other at every web.
 
 ### Web Thickness
 
@@ -191,12 +220,15 @@ where:
 
 Implemented in [`get_center_of_gravity`][machwave.models.grain.geometries.bates.BatesSegment.get_center_of_gravity] and [`get_moment_of_inertia`][machwave.models.grain.geometries.bates.BatesSegment.get_moment_of_inertia].
 
-### Why Only BATES
+## Geometries Without a Closed Form in Machwave
 
-A closed form needs the burning surface to keep one simple shape for the whole burn.
-A star point rounds off, wagon wheel ports merge, and a D grain slot runs into the casing, so each of those needs a different formula for every phase of the burn and for every combination of inhibited surfaces.
-The numerical method below handles all of them with one procedure.
-On the 30.71 mm circular port, where the two can be compared, it traces the initial perimeter as 96.49 mm against 96.48 mm exact.
+Machwave computes every geometry other than BATES numerically, including those that have classical formulas.
+The formulas of a star change at each phase of the burn, and they change again for each combination of inhibited surfaces.
+A wagon wheel adds merging ports, and a D grain slot runs into the casing.
+The numerical method handles all of them with one procedure, at the cost of a grid.
+A 3D grain or a grain imported from an STL mesh has no formula at all.
+
+On a 30.71 mm circular port, where the two kinds can be compared, the numerical method traces the initial perimeter as 96.49 mm against 96.48 mm exact.
 
 ## Numerical
 
@@ -366,7 +398,7 @@ Before tracing, $T$ is continued past the wall with its local slope, so a front 
 The pieces of the contour on inhibited nodes are then dropped, and a front that crosses an inhibited casing is cut where it meets the casing.
 The burning perimeter $P(w_k)$ is the length of what is left.
 
-The burn area at each level is the port wall plus the exposed end faces, as for a BATES segment:
+The burn area at each level is the general form above, with the traced perimeter:
 
 $$
 A_b(w) = P(w)\, L(w) + n_\text{ends} \max\left(A_f(w), 0\right)
@@ -487,7 +519,7 @@ A finer grid shrinks each one, at a cost that grows with the square of the node 
 
 ## Implementation
 
-The closed form is [`BatesSegment`][machwave.models.grain.geometries.bates.BatesSegment], on the burn area and volume of [`GrainSegment2D`][machwave.models.grain.base.GrainSegment2D].
+The closed form of a BATES segment is [`BatesSegment`][machwave.models.grain.geometries.bates.BatesSegment], on the burn area and volume of [`GrainSegment2D`][machwave.models.grain.base.GrainSegment2D].
 It needs no grid and no extra.
 The numerical steps are:
 
@@ -510,6 +542,7 @@ The fast marching method and marching squares and cubes need the `fmm` extra (`p
 
 1. Sutton, G. P., & Biblarz, O. (2001). *Rocket Propulsion Elements* (7th ed.). Wiley. Ch. 11.
 2. Nakka, R. *Richard Nakka's Experimental Rocketry Web Site*. https://www.nakka-rocketry.net/th_grain.html
-3. Sethian, J. A. (1999). *Level Set Methods and Fast Marching Methods* (2nd ed.). Cambridge University Press.
-4. Osher, S., & Fedkiw, R. (2003). *Level Set Methods and Dynamic Implicit Surfaces*. Springer. Ch. 2.
-5. Lorensen, W. E., & Cline, H. E. (1987). *Marching Cubes: A High Resolution 3D Surface Construction Algorithm*. ACM SIGGRAPH Computer Graphics, 21(4), 163-169.
+3. NASA (1972). *Solid Propellant Grain Design and Internal Ballistics*. NASA SP-8076.
+4. Sethian, J. A. (1999). *Level Set Methods and Fast Marching Methods* (2nd ed.). Cambridge University Press.
+5. Osher, S., & Fedkiw, R. (2003). *Level Set Methods and Dynamic Implicit Surfaces*. Springer. Ch. 2.
+6. Lorensen, W. E., & Cline, H. E. (1987). *Marching Cubes: A High Resolution 3D Surface Construction Algorithm*. ACM SIGGRAPH Computer Graphics, 21(4), 163-169.
