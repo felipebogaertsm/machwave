@@ -9,6 +9,8 @@ biliquid engines, built on internal ballistics.
 - If the task grows into a new area, load that area's doc before editing there.
 - The code is the source of truth. If a doc and the code disagree, trust the code and
   fix the doc.
+- `CONTEXT.md` is the glossary of domain terms. Use its words in code, docs, issues and
+  pull requests.
 
 ## Before you edit
 
