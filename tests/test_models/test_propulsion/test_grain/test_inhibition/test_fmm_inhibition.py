@@ -1,4 +1,4 @@
-"""Tests that FMM face-map inhibition is applied correctly for 2D and 3D grains."""
+"""Tests that FMM seed inhibition is applied correctly for 2D and 3D grains."""
 
 import numpy as np
 
@@ -13,6 +13,7 @@ STAR_PARAMS = dict(
     number_of_points=5,
     point_length=15e-3,
     point_width=8e-3,
+    grid_resolution=100,
 )
 
 CONICAL_PARAMS = dict(
@@ -26,29 +27,17 @@ CONICAL_PARAMS = dict(
 # ── helpers ───────────────────────────────────────────────────────────────────
 
 
-def _burning_cells(masked_face) -> int:
-    """Count unmasked zero-valued (burning) pixels in a masked array."""
-    unmasked = ~np.ma.getmaskarray(masked_face)
-    return int(np.sum((masked_face.data == 0) & unmasked))
+def _outside_casing(segment):
+    map_x, map_y = segment.get_coordinate_grids()[:2]
+    return np.hypot(map_x, map_y) >= 1.0
 
 
-def _boundary_ring_cells(masked_face) -> int:
-    """
-    Count pixels that sit on the outermost ring of the unmasked region.
-    Used to verify that the outer surface is exposed (non-zero count) or
-    inhibited (zero count outside the bore).
-    """
-    from scipy.ndimage import binary_erosion
+def _in_port(segment):
+    return segment.get_port_signed_distance() < 0
 
-    # Work on a single 2-D slice for 2-D grains or the first interior slice for 3-D
-    if masked_face.ndim == 2:
-        data = masked_face
-    else:
-        data = masked_face[masked_face.shape[0] // 2]
 
-    inside = ~np.ma.getmaskarray(data)
-    boundary = inside & ~binary_erosion(inside)
-    return int(np.sum(boundary))
+def _is_masked(seed):
+    return np.ma.getmaskarray(seed)
 
 
 def _is_burning_end(segment, idx: int) -> bool:
@@ -67,90 +56,64 @@ def _is_burning_end(segment, idx: int) -> bool:
 
 
 def test_2d_outer_surface_inhibited_by_default():
-    """
-    Default config: outer surface IS inhibited → boundary ring = all propellant (1s).
-    """
-    seg = grain_geometries.StarGrainSegment(
-        **STAR_PARAMS
-    )  # outer_surface=True by default
-    mf = seg.get_masked_face()
+    seg = grain_geometries.StarGrainSegment(**STAR_PARAMS)
+    seed = seg.get_seed()
 
-    from scipy.ndimage import binary_erosion
-
-    inside = ~np.ma.getmaskarray(mf)
-    boundary = inside & ~binary_erosion(inside)
-    # No burning cell (0) should sit on the outer boundary
-    assert not np.any((mf.data == 0) & boundary), (
-        "Outer surface should be inhibited but has burning cells on the boundary ring."
-    )
+    assert np.all(_is_masked(seed)[_outside_casing(seg)])
 
 
-def test_2d_outer_surface_exposed():
-    """OD=F → outer boundary ring must contain burning cells."""
+def test_2d_outer_surface_exposed_seeds_from_the_casing():
     seg = grain_geometries.StarGrainSegment(
         **STAR_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(outer_surface=False),
     )
-    mf = seg.get_masked_face()
+    seed = seg.get_seed()
+    outside = _outside_casing(seg)
 
-    from scipy.ndimage import binary_erosion
-
-    inside = ~np.ma.getmaskarray(mf)
-    boundary = inside & ~binary_erosion(inside)
-    assert np.any((mf.data == 0) & boundary), (
-        "Outer surface should be exposed but has no burning cells on the boundary ring."
-    )
+    assert not np.any(_is_masked(seed)[outside])
+    assert np.all(np.ma.getdata(seed)[outside] <= 0)
+    assert np.all(np.ma.getmaskarray(seg.get_regression_map())[outside])
 
 
 # ── 2D: inner surface ─────────────────────────────────────────────────────────
 
 
 def test_2d_inner_surface_exposed_by_default():
-    """Default config: inner surface NOT inhibited → bore pixels are burning (0)."""
     seg = grain_geometries.StarGrainSegment(**STAR_PARAMS)
-    mf = seg.get_masked_face()
-    assert _burning_cells(mf) > 0, "Bore should be burning by default."
+    seed = seg.get_seed()
+    port = _in_port(seg)
+
+    assert not np.any(_is_masked(seed)[port])
+    assert np.all(np.ma.getdata(seed)[port] < 0)
 
 
-def test_2d_inner_surface_inhibited():
-    """ID=T → bore pixels are masked out, not burning."""
+def test_2d_inner_surface_inhibited_masks_the_port():
     seg = grain_geometries.StarGrainSegment(
         **STAR_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(inner_surface=True),
     )
-    mf = seg.get_masked_face()
-    # All unmasked region should be propellant (1), not bore
-    assert _burning_cells(mf) == 0, (
-        "Inner surface inhibited but bore pixels are still marked as burning."
-    )
+    seed = seg.get_seed()
+
+    assert np.all(_is_masked(seed)[_in_port(seg)])
+    assert not seg.has_cross_section_regression
 
 
 # ── 2D: OD=F + ID=T interaction ──────────────────────────────────────────────
 
 
 def test_2d_outer_exposed_inner_inhibited():
-    """
-    OD=F, ID=T → outer boundary burns, bore is masked; they must not cancel each other.
-    """
     seg = grain_geometries.StarGrainSegment(
         **STAR_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(
             outer_surface=False, inner_surface=True
         ),
     )
-    mf = seg.get_masked_face()
+    seed = seg.get_seed()
+    outside = _outside_casing(seg)
 
-    from scipy.ndimage import binary_erosion
-
-    inside = ~np.ma.getmaskarray(mf)
-    boundary = inside & ~binary_erosion(inside)
-
-    # Outer boundary must be burning
-    assert np.any((mf.data == 0) & boundary), "OD=F: outer boundary should be burning."
-    # No masked cell should appear inside the boundary (bore masked → outside mask)
-    # Bore is masked, so all unmasked burning cells come from the outer ring, not the
-    # bore
-    assert _burning_cells(mf) > 0, "There should be burning cells on the outer ring."
+    assert np.all(_is_masked(seed)[_in_port(seg)])
+    assert np.all(np.ma.getdata(seed)[outside] <= 0)
+    assert seg.has_cross_section_regression
 
 
 # ── 3D: end faces ─────────────────────────────────────────────────────────────
@@ -219,7 +182,7 @@ def test_3d_outer_exposed_upper_end_inhibited():
             outer_surface=False, upper_end=True
         ),
     )
-    mf = seg.get_masked_face()
+    mf = seg.get_seed()
 
     from scipy.ndimage import binary_erosion
 
@@ -242,7 +205,7 @@ def test_3d_outer_exposed_lower_end_inhibited():
             outer_surface=False, lower_end=True
         ),
     )
-    mf = seg.get_masked_face()
+    mf = seg.get_seed()
 
     from scipy.ndimage import binary_erosion
 

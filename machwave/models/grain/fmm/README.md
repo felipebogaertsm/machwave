@@ -14,11 +14,12 @@ Here is a step by step flow of how it works:
 
 ### 1. Model the geometry
 
-1. The geometry is mapped onto a 2D or 3D grid (`generate_initial_face_map`). Each grid
-   element is assigned a value: `1` means solid propellant; `0` means void. This method
-   needs to be implemented by every geometry.
+1. A 2D geometry returns the signed distance to its port wall
+   (`get_port_signed_distance`): negative in the port, positive in the propellant. A 3D
+   geometry maps itself onto the grid (`generate_initial_face_map`): `1` means solid
+   propellant; `0` means void. Every geometry implements one of these methods.
 
-   Example initial face map (simple circular port):
+   Example 3D initial face map slice (simple circular port):
 
    ```
    [[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -58,9 +59,9 @@ Here is a step by step flow of how it works:
 
 ### 2. Compute the regression distance map
 
-1. The initial face map is combined with the circular mask (`get_masked_face`) to
-   create a `MaskedArray`. This ensures FMM only operates within the valid grain
-   region.
+1. The initial seed is combined with the circular mask and the inhibited surfaces
+   (`get_seed`) to create a `MaskedArray`. This ensures FMM only operates within the
+   valid grain region.
 
    Example masked face (-- = masked):
 
