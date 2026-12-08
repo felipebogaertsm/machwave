@@ -26,12 +26,183 @@ Numerical:
 
 ![Port geometries regressing](../assets/explanations/grain_regression/geometry_animations.svg)
 
-The rest of the page is about the numerical kind.
+Both kinds rest on the same model of how a grain burns.
+The burning surface recedes along its local normal, at the same rate everywhere at a given instant (Piobert's law; Sutton & Biblarz 2001, Ch. 11).
+After a web $w$ has burned, the burning surface is therefore the set of points at distance $w$ from the initial burning surface, measured through the propellant.
+The whole problem is finding that offset surface and measuring it.
+For a BATES segment the offset surface has a formula.
+For every other geometry Machwave computes it on a grid.
 
-The burning surface recedes along its local normal (Piobert's law), so its shape after a web $w$ has burned is the set of points at distance $w$ from the initial burning surface.
-The regression is therefore a distance field.
-Each point holds the web at which the front reaches it, and every quantity above is read from the level sets of that field.
-The fast marching method computes that distance at every node of a grid.
+The assumptions behind both kinds are:
+
+- The burn rate is uniform over the burning surface at any instant, so there is no erosive burning and no pressure drop along the port.
+- Every exposed surface ignites at the same instant.
+- The propellant is homogeneous, so the burn rate has no preferred direction.
+- An inhibited surface never burns.
+
+## Closed Form
+
+A BATES segment is a hollow cylinder that burns on its port and on both end faces, with the outer surface inhibited by the casing.
+The port stays a cylinder as it burns, and each end face stays a flat annulus.
+The edge where the port meets an end face is a convex corner of propellant, so the two fronts meet in a sharp edge and no fillet grows there.
+The burning surface is then exactly a cylinder and two annuli at every web, and its area has a formula.
+
+### Geometry Against Web
+
+The port grows by one web on each side, and each burning end shortens the segment by one web:
+
+$$
+d(w) = d_0 + 2w, \qquad L(w) = L_0 - n_\text{ends}\, w
+$$
+
+where:
+
+- $d$ is the port diameter [m]
+- $d_0$ is the initial port diameter [m]
+- $L$ is the segment length [m]
+- $L_0$ is the initial segment length [m]
+- $n_\text{ends}$ is the number of exposed end faces, 2 for a BATES segment (dimensionless)
+- $w$ is the web burned [m]
+
+The face area, the port area and the propellant volume follow from the two:
+
+$$
+A_f(w) = \frac{\pi}{4}\left(D^2 - d(w)^2\right), \qquad A_p(w) = \frac{\pi}{4}\, d(w)^2, \qquad V(w) = A_f(w)\, L(w)
+$$
+
+where:
+
+- $A_f$ is the face area, the propellant area of the cross-section [m$^2$]
+- $A_p$ is the port area [m$^2$]
+- $V$ is the propellant volume of the segment [m$^3$]
+- $D$ is the outer diameter of the segment [m]
+
+Implemented in [`get_face_area`][machwave.models.grain.geometries.bates.BatesSegment.get_face_area], [`get_port_area`][machwave.models.grain.geometries.bates.BatesSegment.get_port_area] and [`get_volume`][machwave.models.grain.base.GrainSegment2D.get_volume].
+
+### Burn Area
+
+The burn area is the port wall plus the exposed end faces:
+
+$$
+A_b(w) = \pi\, d(w)\, L(w) + n_\text{ends}\, A_f(w)
+$$
+
+where:
+
+- $A_b$ is the burn area [m$^2$]
+
+Implemented in [`get_burn_area`][machwave.models.grain.base.GrainSegment2D.get_burn_area].
+
+Differentiating the volume gives back the burn area, since $dA_f/dw = -\pi d$ and $dL/dw = -n_\text{ends}$:
+
+$$
+\frac{dV}{dw} = L \frac{dA_f}{dw} + A_f \frac{dL}{dw} = -\left(\pi d L + n_\text{ends} A_f\right) = -A_b
+$$
+
+The propellant volume and the burn area that the mass balance reads are therefore consistent with each other at every web.
+
+### Web Thickness
+
+The segment burns out when the port reaches the casing or when the two end faces meet, whichever comes first:
+
+$$
+w_\text{max} = \min\left(\frac{D - d_0}{2},\ \frac{L_0}{n_\text{ends}}\right)
+$$
+
+where:
+
+- $w_\text{max}$ is the web thickness [m]
+
+The first term governs any segment longer than $D - d_0$.
+Past the web thickness the burn area and the volume are zero.
+At a radial burnout the burn area drops from $\pi D\, L(w_\text{max})$ to zero in one step, because the whole port wall reaches the casing at the same instant.
+
+Implemented in [`get_web_thickness`][machwave.models.grain.geometries.bates.BatesSegment.get_web_thickness].
+
+### Neutrality
+
+The port wall grows as the port opens up, and the end faces shrink.
+A BATES segment is popular because the two nearly cancel.
+Expanding the burn area with $n_\text{ends} = 2$ gives a parabola in web:
+
+$$
+A_b(w) = A_b(0) + 2\pi \left(L_0 - 2 d_0\right) w - 6\pi\, w^2
+$$
+
+The parabola opens downward, so the burn area rises, peaks and falls.
+The peak is at:
+
+$$
+w^* = \frac{L_0 - 2 d_0}{6}
+$$
+
+where:
+
+- $w^*$ is the web burned at the largest burn area [m]
+
+Where the peak falls against the web thickness sets the shape of the thrust curve (Sutton & Biblarz 2001, Ch. 11):
+
+| Length | Peak | Burn area |
+| --- | --- | --- |
+| $L_0 \le 2 d_0$ | At or before ignition | Regressive, falls throughout |
+| $L_0 = \tfrac{1}{2}\left(3D + d_0\right)$ | At half the web thickness | Closest to neutral, with equal burn area at ignition and at burnout |
+| $L_0 \ge 3D - d_0$ | At or after burnout | Progressive, rises throughout |
+
+The middle row is the usual design point (Nakka).
+It comes from $w^* = w_\text{max}/2$, which makes the parabola symmetric over the burn.
+The burn area then peaks above its initial value by:
+
+$$
+A_b(w^*) - A_b(0) = \frac{3\pi}{8}\left(D - d_0\right)^2
+$$
+
+A segment with a 100 mm outer diameter and a 40 mm port shows the numbers.
+Its web thickness is 30 mm and its neutral length is 170 mm:
+
+| Web burned | Port diameter | Length | Port wall | Two end faces | Burn area |
+| --- | --- | --- | --- | --- | --- |
+| 0 mm | 40 mm | 170 mm | 21 363 mm$^2$ | 13 195 mm$^2$ | 34 558 mm$^2$ |
+| 15 mm | 70 mm | 140 mm | 30 788 mm$^2$ | 8 011 mm$^2$ | 38 799 mm$^2$ |
+| 30 mm | 100 mm | 110 mm | 34 558 mm$^2$ | 0 mm$^2$ | 34 558 mm$^2$ |
+
+The burn area varies by 12.3% over the burn, and the chamber pressure follows it.
+
+![Burn area of a BATES segment against web](../assets/explanations/grain_regression/closed_form.svg)
+
+Implemented in [`get_optimal_length`][machwave.models.grain.geometries.bates.BatesSegment.get_optimal_length].
+
+### Mass Properties
+
+The segment stays a hollow cylinder, so its mass properties are those of one.
+Both ends regress at the same rate, so the center of gravity stays at mid-length.
+The inertia tensor about the center of gravity is diagonal:
+
+$$
+I_{xx} = \frac{m}{2}\left(r_i^2 + r_o^2\right), \qquad I_{yy} = I_{zz} = m \left(\frac{r_i^2 + r_o^2}{4} + \frac{L^2}{12}\right)
+$$
+
+where:
+
+- $I_{xx}$ is the moment of inertia about the motor axis [kg m$^2$]
+- $I_{yy}$, $I_{zz}$ are the moments of inertia about the two transverse axes [kg m$^2$]
+- $m$ is the propellant mass of the segment at the current web [kg]
+- $r_i = d/2$ is the port radius [m]
+- $r_o = D/2$ is the outer radius [m]
+
+Implemented in [`get_center_of_gravity`][machwave.models.grain.geometries.bates.BatesSegment.get_center_of_gravity] and [`get_moment_of_inertia`][machwave.models.grain.geometries.bates.BatesSegment.get_moment_of_inertia].
+
+### Why Only BATES
+
+A closed form needs the burning surface to keep one simple shape for the whole burn.
+A star point rounds off, wagon wheel ports merge, and a D grain slot runs into the casing, so each of those needs a different formula for every phase of the burn and for every combination of inhibited surfaces.
+The numerical method below handles all of them with one procedure.
+On the 30.71 mm circular port, where the two can be compared, it traces the initial perimeter as 96.49 mm against 96.48 mm exact.
+
+## Numerical
+
+The offset surface is a level set of a distance field.
+Each point holds the web at which the front reaches it, and the burning front at web $w$ is the set of points holding $w$.
+The fast marching method computes that distance at every node of a grid (Sethian, 1999).
 The field stays defined where fronts merge or reach the casing, so those events need no special case.
 
 A 2D segment has one cross-section along its length, so the distance is solved on a square grid of nodes over that cross-section.
@@ -285,7 +456,7 @@ A finer grid shrinks it at a cost that grows with the square of the node count p
 - **Face area at the web thickness.** The perimeter falls to zero within the last web level, so the sum leaves 0.02% to 0.34% of $A_{f,0}$ for the built-in 2D geometries at 400 nodes. A rod enclosed by an inhibited port never burns, so its area stays in the table: 4.3% of $A_{f,0}$ for a 19.37 mm rod in a 40.71 mm tube bore.
 - **Last cell in 3D.** The outer wall is resolved to the grid. For a tube with burning ends at 101 nodes, the burn area reads up to 61% low within the last cell before burnout.
 
-## Summary
+## Summary of the Numerical Steps
 
 | Step | Input | Output | Stays discrete | Changes continuously |
 | --- | --- | --- | --- | --- |
@@ -295,6 +466,10 @@ A finer grid shrinks it at a cost that grows with the square of the node count p
 | Tables | $T$ | Burning perimeter and face area against web | Web levels | Front position along each cell edge |
 
 ## Implementation
+
+The closed form is [`BatesSegment`][machwave.models.grain.geometries.bates.BatesSegment], on the burn area and volume of [`GrainSegment2D`][machwave.models.grain.base.GrainSegment2D].
+It needs no grid and no extra.
+The numerical steps are:
 
 | Step | Machwave |
 | --- | --- |
@@ -313,6 +488,8 @@ The fast marching method and marching squares and cubes need the `fmm` extra (`p
 
 # References
 
-1. Sethian, J. A. (1999). *Level Set Methods and Fast Marching Methods* (2nd ed.). Cambridge University Press.
-2. Osher, S., & Fedkiw, R. (2003). *Level Set Methods and Dynamic Implicit Surfaces*. Springer. Ch. 2.
-3. Lorensen, W. E., & Cline, H. E. (1987). *Marching Cubes: A High Resolution 3D Surface Construction Algorithm*. ACM SIGGRAPH Computer Graphics, 21(4), 163-169.
+1. Sutton, G. P., & Biblarz, O. (2001). *Rocket Propulsion Elements* (7th ed.). Wiley. Ch. 11.
+2. Nakka, R. *Richard Nakka's Experimental Rocketry Web Site*. https://www.nakka-rocketry.net/th_grain.html
+3. Sethian, J. A. (1999). *Level Set Methods and Fast Marching Methods* (2nd ed.). Cambridge University Press.
+4. Osher, S., & Fedkiw, R. (2003). *Level Set Methods and Dynamic Implicit Surfaces*. Springer. Ch. 2.
+5. Lorensen, W. E., & Cline, H. E. (1987). *Marching Cubes: A High Resolution 3D Surface Construction Algorithm*. ACM SIGGRAPH Computer Graphics, 21(4), 163-169.

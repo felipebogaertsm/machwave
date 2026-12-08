@@ -517,9 +517,90 @@ def write_geometry_animation() -> None:
     write_svg("geometry_animations.svg", 688, 212, body)
 
 
+def write_closed_form_figure() -> None:
+    """Write the burn area of three BATES segments of different length against web."""
+    port_diameter = 0.04
+    cases = [
+        ("Regressive", 2 * port_diameter, MUTED_COLOR),
+        ("Neutral", 0.5 * (3 * OUTER_DIAMETER + port_diameter), BURNING_COLOR),
+        ("Progressive", 3 * OUTER_DIAMETER - port_diameter, CASING_COLOR),
+    ]
+    left, top, width, height = 70.0, 50.0, 330.0, 250.0
+    ratio_minimum, ratio_maximum = 0.2, 1.4
+    sample_count = 61
+
+    def get_point(web_fraction: float, area_ratio: float) -> tuple[float, float]:
+        return (
+            left + web_fraction * width,
+            top
+            + (ratio_maximum - area_ratio) / (ratio_maximum - ratio_minimum) * height,
+        )
+
+    body = [text(30, 30, "Burn area of a BATES segment, 100 mm casing, 40 mm port", 14)]
+    for tick_index in range(7):
+        area_ratio = ratio_minimum + 0.2 * tick_index
+        x, y = get_point(0.0, area_ratio)
+        body += [
+            f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{x + width:.1f}" y2="{y:.1f}" '
+            f'stroke="{BORDER_COLOR}"/>',
+            text(x - 8, y + 4, f"{area_ratio:.1f}", 11, "end", MUTED_COLOR),
+        ]
+    for tick_index in range(5):
+        web_fraction = 0.25 * tick_index
+        x, y = get_point(web_fraction, ratio_minimum)
+        body.append(text(x, y + 18, f"{web_fraction:g}", 11, "middle", MUTED_COLOR))
+    body += [
+        f'<rect x="{left}" y="{top}" width="{width}" height="{height}" fill="none" '
+        f'stroke="{MASK_COLOR}"/>',
+        text(
+            left + width / 2,
+            top + height + 40,
+            "Web burned / web thickness",
+            12,
+            "middle",
+        ),
+        f'<text x="22" y="{top + height / 2:.1f}" font-size="12" text-anchor="middle" '
+        f'fill="{TEXT_COLOR}" transform="rotate(-90 22 {top + height / 2:.1f})">'
+        "Burn area / initial burn area</text>",
+    ]
+    legend_x = left + width + 30
+    for case_index, (label, length, color) in enumerate(cases):
+        segment = geometries.BatesSegment(
+            outer_diameter=OUTER_DIAMETER, core_diameter=port_diameter, length=length
+        )
+        web_thickness = segment.get_web_thickness()
+        initial_burn_area = segment.get_burn_area(0.0)
+        points = [
+            get_point(
+                web_fraction,
+                segment.get_burn_area(web_fraction * web_thickness) / initial_burn_area,
+            )
+            for web_fraction in np.linspace(0.0, 1.0, sample_count)
+        ]
+        path = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in points)
+        legend_y = 90.0 + 44.0 * case_index
+        length_mm = conversions.convert_meter_to_millimeter(length)
+        body += [
+            f'<path d="{path}" fill="none" stroke="{color}" stroke-width="2.5" '
+            'stroke-linejoin="round"/>',
+            f'<line x1="{legend_x}" y1="{legend_y}" x2="{legend_x + 30}" '
+            f'y2="{legend_y}" stroke="{color}" stroke-width="2.5"/>',
+            text(legend_x + 38, legend_y + 4, label, 12),
+            text(
+                legend_x + 38,
+                legend_y + 20,
+                f"Length {length_mm:.0f} mm",
+                11,
+                color=MUTED_COLOR,
+            ),
+        ]
+    write_svg("closed_form.svg", 640, 360, body)
+
+
 def main() -> None:
     """Write every figure of the grain regression page."""
     OUTPUT_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    write_closed_form_figure()
     write_sign_figure()
     write_inhibit_figure()
     write_solve_figure()
