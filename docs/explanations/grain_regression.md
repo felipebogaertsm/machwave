@@ -200,30 +200,34 @@ On the 30.71 mm circular port, where the two can be compared, it traces the init
 
 ## Numerical
 
-The offset surface is a level set of a distance field.
-Each point holds the web at which the front reaches it, and the burning front at web $w$ is the set of points holding $w$.
+Think of every point in the propellant as holding one number: the web burned when the flame gets there.
+That number is the distance from the point to the initial burning surface.
+Once it is known everywhere, the burning front at web $w$ is just the set of points holding $w$.
 The fast marching method computes that distance at every node of a grid (Sethian, 1999).
-The field stays defined where fronts merge or reach the casing, so those events need no special case.
 
-A 2D segment has one cross-section along its length, so the distance is solved on a square grid of nodes over that cross-section.
+The distance is defined everywhere, whatever the fronts do.
+Two ports merging or a front reaching the casing are ordinary points of the field, so neither needs a special case.
+
+A 2D segment has the same cross-section along its whole length, so the distance is solved once on a square grid over that cross-section.
 The regression runs in three steps, in this order:
 
 1. **Sign.** The geometry describes its port wall as a signed distance.
-2. **Inhibit.** Inhibited surfaces are removed from that field, and the port is clipped at the casing. The result is the seed.
+2. **Inhibit.** Inhibited surfaces are taken out of that field, and the port is clipped at the casing. The result is the seed.
 3. **Solve.** The fast marching method computes the distance from the initial burning surface, the zero level of the seed, over the whole cross-section.
 
 ## Sign
 
-The port wall rarely falls on a grid node.
-A signed distance carries the position of the wall between nodes, so the initial burning surface does not depend on how the grid lines up with the port.
+The solver has to know where the port wall is, and the wall almost never passes through a grid node.
+A signed distance solves this, because it tells the solver how far each node is from the wall and on which side.
 
 A 2D geometry returns the signed distance $\varphi$ to its port wall at every node.
-It is negative in the port, positive in the propellant, and close to the true distance within one node spacing of the wall.
+It is negative in the port and positive in the propellant.
+It only has to be close to the true distance within one node spacing of the wall, because that is all the solver reads.
 Circles, line segments, polygons and annular sectors have exact signed distances.
-A port made of several shapes is their union, the minimum of their fields.
-The minimum is enough where shapes overlap, because the solver reads only the sign of $\varphi$ and where it crosses zero.
+A port made of several shapes is their union, which is the minimum of their fields.
 
-On an edge between a port node $i$ and a propellant node $j$, the fast marching method places the wall where the linear interpolation of $\varphi$ crosses zero:
+Take two neighbouring nodes, node $i$ in the port and node $j$ in the propellant.
+The wall crosses the edge between them where $\varphi$, interpolated linearly, passes through zero:
 
 $$
 \theta = \frac{\varphi_i}{\varphi_i - \varphi_j}
@@ -235,22 +239,24 @@ where:
 - $\varphi_i$ is the signed distance at the port node [m]
 - $\varphi_j$ is the signed distance at the propellant node [m]
 
-Nodes at $\varphi_i = -0.3$ and $\varphi_j = +0.7$ node spacings put the wall at $\theta = 0.3$ of the cell.
+With $\varphi_i = -0.3$ and $\varphi_j = +0.7$ node spacings, the wall sits at $\theta = 0.3$ of the cell.
 
 A straight wall has a linear signed distance, so the interpolation places it exactly.
-A curved wall converges at second order in the node spacing.
+A curved wall converges at second order in the node spacing, so doubling the node count cuts the error by four.
 The zero level of a circular seed traces 0.026%, 0.0065%, 0.0016% and 0.0004% short at 101, 201, 401 and 801 nodes.
-For the 30.71 mm port on 400 nodes, the solved front traces 96.49 mm at ignition against 96.48 mm exact.
+For a 30.71 mm port on 400 nodes, the solved front traces 96.49 mm at ignition against 96.48 mm exact.
 
 ![Sign step](../assets/explanations/grain_regression/sign.svg)
 
 ## Inhibit
 
-Inhibition is a property of the segment, so a geometry returns only its port and knows nothing of the casing or of inhibited surfaces.
-The segment applies the same four cases to every geometry, so a new geometry gets all of them with no code of its own.
+Which surfaces burn is a property of the segment.
+A geometry therefore returns only its port, and knows nothing about the casing or about inhibitors.
+The segment applies the same four cases to every geometry, so a new geometry gets all of them for free.
 
-The inhibit step turns the signed distance into the seed and the mask.
-A masked node takes no part in the solve.
+The inhibit step turns the signed distance into two things, the seed and the mask.
+The seed is the field the solver starts from.
+The mask marks the nodes that take no part in the solve.
 For a casing of radius $R$, at a node of radius $r$, the cases are:
 
 | Case | Seed | Mask |
@@ -261,23 +267,25 @@ For a casing of radius $R$, at a node of radius $r$, the cases are:
 | Port inhibited | | Nodes with $\max(\varphi, r - R) < 0$ |
 
 $r - R$ is the signed distance to the casing, negative inside it.
-The maximum is the intersection of the port and the casing disk, so a port that crosses the casing ends exactly on it.
-The minimum with $R - r$ adds the casing to the initial burning surface.
+The maximum intersects the port with the casing disk, so a port that crosses the casing ends exactly on it.
+The minimum with $R - r$ adds the outer surface to the initial burning surface.
 
-A D grain slot crosses the casing.
-Take a node of such a slot just outside the casing, at $r = 1.02 R$ with $\varphi = -0.20 R$.
+A D grain shows why the clip matters, because its slot runs through the casing.
+Take a node of the slot just outside the casing, at $r = 1.02 R$ with $\varphi = -0.20 R$.
 Its seed is $\max(-0.20, 0.02) R = 0.02 R$.
-The node reads as propellant, and an inhibited outer surface masks it.
-With the outer surface exposed, the same node holds $\min(0.02, -0.02) R = -0.02 R$, inside the burning region.
+The node now reads as propellant, and an inhibited outer surface masks it.
+With the outer surface exposed, the same node holds $\min(0.02, -0.02) R = -0.02 R$, which puts it in the burning region.
 A propellant node at $r = 0.5 R$ with $\varphi = 0.3 R$ keeps $0.3 R$ in every case.
 
 ![Inhibit step](../assets/explanations/grain_regression/inhibit.svg)
 
 ## Solve
 
-The burn rate changes in time with the chamber pressure.
-At any instant it is the same at every point of every segment, because Machwave takes it from the chamber pressure alone through Saint Robert's law, with no erosive term (see [mass balance](mass_balance.md#solid-rocket-motor)).
-A front that recedes at one rate everywhere sits at distance $w$ from the initial burning surface after a web $w$, whatever pressure history burned it.
+The burn rate changes during the burn, because it follows the chamber pressure.
+At any one instant, though, it is the same at every point of every segment.
+Machwave takes it from the chamber pressure alone through Saint Robert's law, with no erosive term (see [mass balance](mass_balance.md#solid-rocket-motor)).
+A front that moves at one rate everywhere sits at distance $w$ from the initial burning surface after a web $w$, whatever pressure history got it there.
+So the geometry does not depend on the pressure history.
 The distance is solved once per segment and cached, and the simulation only converts time to web:
 
 $$
@@ -290,7 +298,7 @@ where:
 - $r_k$ is the burn rate at the chamber pressure of time step $k$ [m/s]
 - $\Delta t$ is the time step [s]
 
-The solve computes, at every unmasked node, the distance $T$ from the initial burning surface.
+The solve computes the distance $T$ from the initial burning surface at every unmasked node.
 $T$ is the solution of the eikonal equation with a unit burn rate:
 
 $$
@@ -303,9 +311,11 @@ where:
 
 - $T$ is the distance from the initial burning surface, which is the web burned when the front reaches the node [m]
 
+The equation says that $T$ grows by one metre per metre travelled away from the surface.
 Machwave solves it with scikit-fmm, with its default second-order stencil.
-The fast marching method accepts nodes in order of increasing $T$.
-Each node takes the root of the upwind update from its accepted neighbours, written here at first order:
+The method works outward from the wall, like the flame does.
+It accepts nodes in order of increasing $T$, and each new node is computed only from neighbours the front has already passed.
+The update is written here at first order:
 
 $$
 \left(\frac{T - T_x}{h}\right)^2 + \left(\frac{T - T_y}{h}\right)^2 = 1
@@ -317,12 +327,14 @@ where:
 - $h$ is the node spacing [m]
 
 In 1D, nodes at $-0.3$ and $+0.7$ node spacings march to $1.7$, $2.7$, and so on, so the wall stays at $0.3$ of the first cell.
-In 2D, with $T_x = T_y = h$, the update gives $T = (1 + 1/\sqrt{2}) h \approx 1.71 h$.
+In 2D, a node whose two neighbours both hold $h$ gets $T = (1 + 1/\sqrt{2}) h \approx 1.71 h$.
 
-Port nodes keep a negative $T$, and the web thickness is the largest $T$ over the cross-section.
+Port nodes keep a negative $T$.
+The web thickness is the largest $T$ over the cross-section.
 
-A segment with no unmasked node at or below zero has no burning surface in its cross-section, so it is an end burner.
-Every node holds $L / n_\text{ends}$, the segment length over the number of exposed ends, so no front is traced and the grain regresses along its length only.
+An end burner is the one case with nothing to solve.
+If no unmasked node is at or below zero, the cross-section has no burning surface.
+Every node then holds $L / n_\text{ends}$, the segment length over the number of exposed ends, and the grain regresses along its length only.
 Its face area stays $A_{f,0}$ until the ends meet.
 
 ![Solve step](../assets/explanations/grain_regression/solve.svg)
@@ -342,15 +354,19 @@ where:
 - $N = 200$ is the number of web levels (dimensionless)
 - $w_\text{max}$ is the web thickness [m]
 
-The perimeter varies smoothly with web between events such as ports merging or casing contact.
-A fixed number of levels resolves it in web, and the node spacing separately sets how well each front is traced.
+Two resolutions are at work here, and they are independent.
+The number of web levels sets how finely the burn is sampled in web.
+The node spacing sets how accurately each front is traced.
+The perimeter varies smoothly with web between events such as ports merging or casing contact, so 200 levels are enough on any grid.
+For the 5-point star of the figure above, the levels are 0.15 mm apart.
 
 Each contour is traced with marching squares, which interpolates $T$ linearly along each cell edge.
-Before tracing, $T$ is continued past inhibited walls with its local slope, so a front crosses the wall instead of running along it.
-Pieces of the contour on inhibited nodes are then dropped, and a front that crosses an inhibited casing is cut where it meets the casing.
-The burning perimeter $P(w_k)$ is the length of what remains.
+An inhibited wall needs one extra step.
+Before tracing, $T$ is continued past the wall with its local slope, so a front crosses the wall instead of running along it.
+The pieces of the contour on inhibited nodes are then dropped, and a front that crosses an inhibited casing is cut where it meets the casing.
+The burning perimeter $P(w_k)$ is the length of what is left.
 
-The burn area at each level is:
+The burn area at each level is the port wall plus the exposed end faces, as for a BATES segment:
 
 $$
 A_b(w) = P(w)\, L(w) + n_\text{ends} \max\left(A_f(w), 0\right)
@@ -365,16 +381,17 @@ where:
 - $A_f$ is the face area [m$^2$]
 
 Between web levels, the burn area and the face area are interpolated linearly.
-Nothing is smoothed, because a filter spreads every sharp change over its window.
+Nothing is smoothed.
+A filter spreads every sharp change over its window, and the sharp changes are real: they are where ports merge and where the front reaches the casing.
 On the 2D pseudo-finocyl at 401 nodes, beyond one node spacing of casing contact, a 31-level filter left the perimeter the simulation read up to 8.1% off.
-Read from the traced front, it is 0.73% off.
-For the 5-point star of the figure above, the levels are 0.15 mm apart.
+Read straight from the traced front, it is 0.73% off.
 
 ## Face Area
 
 The face area is the propellant area of the cross-section.
-A count of propellant nodes would change by whole cells and miss the cells the wall cuts.
-Machwave integrates the perimeter instead, since each web increment $dw$ removes a strip of width $dw$ along it:
+Counting propellant nodes is the obvious way to get it, but the count moves in whole cells and misses the cells the wall cuts through.
+Machwave integrates the perimeter instead.
+Each web increment $dw$ burns a strip of width $dw$ along the perimeter, so the area lost is $P\, dw$:
 
 $$
 A_f(w) = A_{f,0} - \int_0^w P(w')\, dw', \qquad A_{f,0} = \frac{\pi D^2}{4} - A_{p,0}
@@ -389,11 +406,11 @@ where:
 - $D$ is the casing diameter [m]
 - $A_{p,0}$ is the initial port area, the area enclosed by the port wall [m$^2$]
 
-$A_{p,0}$ is the area of the zero contour of the clipped signed distance, from the shoelace formula.
+$A_{p,0}$ is the area inside the zero contour of the clipped signed distance, from the shoelace formula.
 The integral is a trapezoidal sum over the web levels.
 The port area is $\pi D^2 / 4 - A_f$, and the propellant volume is $V = A_f L$.
 
-The integral ties the propellant volume to the burn area.
+Building the face area this way ties the propellant volume to the burn area, as in the closed form.
 With $dA_f / dw = -P$ and $dL / dw = -n_\text{ends}$:
 
 $$
@@ -404,9 +421,9 @@ where:
 
 - $V$ is the propellant volume of the segment [m$^3$]
 
-The simulation takes the free chamber volume from $V$ and its rate of change from $r A_b$, so the two agree.
+The simulation takes the free chamber volume from $V$ and its rate of change from $r A_b$, so the two always agree.
 
-A circular port of radius $r_0 = 15.355$ mm in a casing of radius 50 mm shows the method:
+A circular port of radius $r_0 = 15.355$ mm in a casing of radius 50 mm shows the method on a case with a known answer:
 
 | Quantity | Value |
 | --- | --- |
@@ -418,12 +435,13 @@ A circular port of radius $r_0 = 15.355$ mm in a casing of radius 50 mm shows th
 | $A_f(10\ \text{mm}) = \pi (R^2 - (r_0 + 10\ \text{mm})^2)$ | 5834.33 mm$^2$ |
 
 The perimeter of a circle grows linearly with web, so the trapezoid is exact for it.
-For any shape, the face area error is the integral of the perimeter error.
-The sum is not rescaled to reach zero at the web thickness, because the face area left there measures that error.
+For any other shape, the face area error is the integral of the perimeter error.
+The sum should reach zero at the web thickness, and whatever is left there measures that error.
+For that reason the sum is not rescaled to end at zero.
 
 ## 3D Segments
 
-A 3D segment, such as a finocyl or conical grain, varies along its length.
+A 3D segment, such as a finocyl or a conical grain, changes along its length.
 Its grid adds an axial direction, with a spacing close to the radial one.
 The cost grows with the cube of the node count, so 3D grids stay coarse.
 The three steps are the same, with two differences:
@@ -438,6 +456,8 @@ The propellant volume counts the nodes with $T > w$.
 
 ## Alternatives
 
+Each choice above had a serious alternative:
+
 | Choice | Alternative | Why not |
 | --- | --- | --- |
 | 2D signed distance from shape functions | Polygons from a geometry library | Adds a dependency, and a circle becomes 64 segments per quarter circle |
@@ -447,10 +467,10 @@ The propellant volume counts the nodes with $T > w$.
 
 ## Known Limits
 
-Each limit comes from the fixed grid.
-A finer grid shrinks it at a cost that grows with the square of the node count per axis in 2D and with its cube in 3D.
+Every limit below comes from the fixed grid.
+A finer grid shrinks each one, at a cost that grows with the square of the node count per axis in 2D and with its cube in 3D.
 
-- **Narrow tips.** A star tip or a wagon wheel port corner narrower than a node spacing has no port node inside it, so it is cut off from the seed. These shapes trace short and converge from below. A 5-point star of point length 35 mm and point width 12 mm in a 100 mm casing traces 7.95% short at ignition on 100 nodes and 1.84% short on 400. This is why 2D segments default to 400 nodes and 3D segments to 100. Neither accepts fewer than 100.
+- **Narrow tips.** A star tip or a wagon wheel port corner narrower than a node spacing has no port node inside it, so the seed never sees it. These shapes trace short and converge from below. A 5-point star of point length 35 mm and point width 12 mm in a 100 mm casing traces 7.95% short at ignition on 100 nodes and 1.84% short on 400. This is why 2D segments default to 400 nodes and 3D segments to 100. Neither accepts fewer than 100.
 - **Casing contact.** The instant the front reaches an inhibited casing is resolved to about one node spacing. On a 2D pseudo-finocyl at 400 nodes, the traced perimeter is up to 5.6% off within one node spacing of casing contact.
 - **Inhibited port wall.** The nodes in an inhibited port are masked, so the solve ends at the last propellant node. The wall is located to a node, up to one node spacing from its true position.
 - **Face area at the web thickness.** The perimeter falls to zero within the last web level, so the sum leaves 0.02% to 0.34% of $A_{f,0}$ for the built-in 2D geometries at 400 nodes. A rod enclosed by an inhibited port never burns, so its area stays in the table: 4.3% of $A_{f,0}$ for a 19.37 mm rod in a 40.71 mm tube bore.
