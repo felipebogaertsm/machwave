@@ -43,11 +43,8 @@ The regression runs in three steps, in this order:
 
 ## Sign
 
-A 0/1 map can only say whether a node is port or propellant.
-The solver then puts the wall on the port nodes, so the ignition front is a staircase through them with its corners cut diagonally.
-The staircase does not shrink with the grid.
-A circular port of 30.71 mm traces 4.4% to 5.3% long on 200 to 800 nodes.
-A signed distance carries the position of the wall between nodes.
+The port wall rarely falls on a grid node.
+A signed distance carries the position of the wall between nodes, so the initial burning surface does not depend on how the grid lines up with the port.
 
 A 2D geometry returns the signed distance $\varphi$ to its port wall at every node.
 It is negative in the port, positive in the propellant, and close to the true distance within one node spacing of the wall.
@@ -68,7 +65,6 @@ where:
 - $\varphi_j$ is the signed distance at the propellant node [m]
 
 Nodes at $\varphi_i = -0.3$ and $\varphi_j = +0.7$ node spacings put the wall at $\theta = 0.3$ of the cell.
-A 0/1 map, with 0 in the port and 1 in the propellant, gives the same edge $\varphi_i = 0$ and $\varphi_j = 1$, so $\theta = 0$ and the wall lies on node $i$.
 
 A straight wall has a linear signed distance, so the interpolation places it exactly.
 A curved wall converges at second order in the node spacing.
@@ -150,7 +146,6 @@ where:
 - $h$ is the node spacing [m]
 
 In 1D, nodes at $-0.3$ and $+0.7$ node spacings march to $1.7$, $2.7$, and so on, so the wall stays at $0.3$ of the first cell.
-A 0/1 map on the same nodes gives $0$, $1$, $2$, with the wall on the first node.
 In 2D, with $T_x = T_y = h$, the update gives $T = (1 + 1/\sqrt{2}) h \approx 1.71 h$.
 
 Port nodes keep a negative $T$, and the web thickness is the largest $T$ over the cross-section.
