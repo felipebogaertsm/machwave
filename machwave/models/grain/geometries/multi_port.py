@@ -1,5 +1,6 @@
 import numpy as np
 
+import machwave.core.signed_distance as signed_distance
 import machwave.models.grain as grain
 import machwave.models.grain.base as grain_base
 import machwave.models.grain.fmm as grain_fmm
@@ -16,7 +17,7 @@ class MultiPortGrainSegment(grain_fmm.FMMGrainSegment2D):
         port_radial_count: float,
         port_level_count: float,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION,
+        grid_resolution: int = grain_fmm.DEFAULT_2D_GRID_RESOLUTION,
         density_ratio: float = 1.0,
     ) -> None:
         """
@@ -68,26 +69,23 @@ class MultiPortGrainSegment(grain_fmm.FMMGrainSegment2D):
                 f"Port radial count must be positive, got {self.port_radial_count}"
             )
 
-    def generate_initial_face_map(self) -> np.typing.NDArray[np.int_]:
-        """NOTE: Still needs to correctly implement wagon wheel ports."""
+    def get_port_signed_distance(self) -> np.typing.NDArray[np.float64]:
+        """
+        Return the signed distance to the circular ports.
+
+        Ring `level` of `port_level_count` lies at `level / port_level_count` of the
+        outer radius, with `port_radial_count` ports evenly spaced around it.
+        """
         map_x, map_y = self.get_coordinate_grids()
-        core_map = self.get_empty_face_map()
+        port_radius = 0.5 * self.normalize(self.port_diameter)
 
-        outer_diameter_normalized = self.normalize(self.outer_diameter)
-        port_diameter_normalized = self.normalize(self.port_diameter)
-
-        for radius in range(self.port_radial_count):
-            angle = np.pi * 2 * radius / self.port_radial_count
-
+        ports = []
+        for radial_index in range(self.port_radial_count):
+            angle = 2 * np.pi * radial_index / self.port_radial_count
             for level in range(self.port_level_count):
-                radial_distance = (
-                    outer_diameter_normalized * level / (self.port_level_count) / 2
+                ring_radius = level / self.port_level_count
+                center = (ring_radius * np.cos(angle), ring_radius * np.sin(angle))
+                ports.append(
+                    signed_distance.get_circle(map_x, map_y, center, port_radius)
                 )
-
-                x_offset = radial_distance * np.cos(angle)
-                y_offset = radial_distance * np.sin(angle)
-
-                radius = np.sqrt((map_x - x_offset) ** 2 + (map_y - y_offset) ** 2)
-                core_map[radius < port_diameter_normalized / 2] = 0
-
-        return core_map
+        return signed_distance.get_union(*ports)

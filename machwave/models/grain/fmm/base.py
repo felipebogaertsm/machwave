@@ -3,7 +3,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.ndimage import binary_erosion, distance_transform_edt
+from scipy.ndimage import distance_transform_edt
 
 import machwave.common.extras as extras
 import machwave.models.grain as grain
@@ -11,6 +11,8 @@ import machwave.models.grain.base as grain_base
 
 MINIMUM_GRID_RESOLUTION = 100
 DEFAULT_GRID_RESOLUTION = 100
+# 2D star tips narrower than a node spacing are cut off from the seed
+DEFAULT_2D_GRID_RESOLUTION = 400
 
 
 def extrapolate_past_wall(
@@ -69,7 +71,7 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
             length: Segment length [m].
             outer_diameter: Outer diameter [m].
             inhibited_surfaces: Surfaces inhibited from burning.
-            grid_resolution: Resolution of the face map, x and y axes.
+            grid_resolution: Nodes per axis of the cross-section.
             density_ratio: Ratio of real to ideal propellant density.
 
         Raises:
@@ -84,7 +86,7 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         # Cache variables:
         self.coordinate_grids = None
         self.outer_diameter_mask = None
-        self.masked_face = None
+        self.seed = None
         self.regression_map = None
         self.web_thickness = None
 
@@ -126,15 +128,6 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
     def get_outer_diameter_mask(self) -> np.ndarray:
         """Return a boolean mask of cells outside the outer-diameter boundary."""
         pass
-
-    @abstractmethod
-    def generate_initial_face_map(self) -> np.typing.NDArray[np.int_]:
-        """Generate the initial face map for the geometry (1 = propellant, 0 = void)."""
-        pass
-
-    def get_empty_face_map(self) -> np.ndarray:
-        """Return a face map of all ones, shaped like the first stored map."""
-        return np.ones_like(self.get_coordinate_grids()[0])
 
     def normalize(self, value: int | float) -> float:
         """
@@ -191,90 +184,68 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         """
         return value * self.get_radial_grid_spacing() ** 2
 
-    def _apply_surface_inhibition(
-        self,
-        face_map: NDArray[np.int_],
-        excluded_mask: NDArray[np.bool_],
-    ) -> tuple[NDArray[np.int_], NDArray[np.bool_]]:
+    def get_seed(self) -> np.ma.MaskedArray:
         """
-        Apply surface inhibition maps.
+        Return the field the regression starts from.
 
-        Base implementation handles outer surface inhibition. 2D and 3D subclasses add
-        their own logic for other inhibited surfaces.
-
-        Args:
-            face_map: Mutable copy of the initial face map.
-            excluded_mask: Mutable copy of the outer diameter mask; cells excluded from
-                the burn domain, extended here with inhibited surfaces.
-
-        Returns:
-            `(face_map, excluded_mask)` with inhibition applied.
+        Its zero level is the initial burning surface. Masked nodes are excluded from
+        the regression.
         """
-        if not self.inhibited_surfaces.outer_surface:
-            inside = ~excluded_mask  # Invert the mask
-            eroded = binary_erosion(inside)  # Erode the inside to find the boundary
-            outer_surface_boundary = inside & np.logical_not(eroded)
-            face_map[outer_surface_boundary] = 0
+        if self.seed is None:
+            self.seed = self._inhibit(self._get_initial_seed())
+        return self.seed
 
-        return face_map, excluded_mask
-
-    def get_masked_face(self) -> np.ndarray:
-        """Return a masked representation of the face map."""
-        if self.masked_face is None:
-            face_map = self.generate_initial_face_map().copy()
-            excluded_mask = self.get_outer_diameter_mask().copy()
-
-            face_map, excluded_mask = self._apply_surface_inhibition(
-                face_map, excluded_mask
-            )
-
-            self.masked_face = np.ma.MaskedArray(face_map, excluded_mask)
-        return self.masked_face
-
-    @property
-    def has_cross_section_regression(self) -> bool:
-        """Return whether the cross-section has any burning surface."""
-        masked_face = self.get_masked_face()
-        unmasked = ~np.ma.getmaskarray(masked_face)
-        return bool(np.any(masked_face.data[np.asarray(unmasked, dtype=bool)] == 0))
-
-    def _compute_regression_distance(self, masked_face: np.ndarray) -> np.ndarray:
-        """Return the regression distance from the burning surface [normalized web]."""
-        skfmm = extras.require("skfmm", extras.FMM)
-        distance = skfmm.distance(masked_face, dx=self.get_radial_grid_spacing())
-        return distance * (2.0 / self.outer_diameter)
-
-    def get_regression_map(self):
+    def get_regression_map(self) -> np.ndarray:
         """
         Return the distance map for grain regression.
 
-        Uses the fast marching method (scikit-fmm) on the masked face. Each
-        value is the distance from the initial face along the cross-section.
-        With no burning surface (end burner), returns a static map set to the
-        axial burnout web, so the grain regresses along its length, not a cell.
+        Each value is the distance from the initial burning surface along the
+        cross-section [normalized web], from the fast marching method (scikit-fmm)
+        on the seed. With no burning surface (end burner), every value is the axial
+        burnout web, so the grain regresses along its length.
         """
         if self.regression_map is None:
-            masked_face = self.get_masked_face()
-
-            if self.has_cross_section_regression:
-                self.regression_map = self._compute_regression_distance(masked_face)
-            else:
-                # End burner: web = length split across exposed ends. Fill the
-                # whole array with one constant (not 0 outside the mask) so the
-                # perimeter tracer finds no spurious contour.
-                exposed_end_count = (not self.inhibited_surfaces.upper_end) + (
-                    not self.inhibited_surfaces.lower_end
-                )
-                normalized_axial_web_distance = (
-                    self.normalize(self.length / exposed_end_count)
-                    if exposed_end_count
-                    else 0.0
-                )
-                self.regression_map = np.ma.MaskedArray(
-                    np.full(masked_face.shape, normalized_axial_web_distance),
-                    mask=np.ma.getmaskarray(masked_face),
-                )
+            self.regression_map = self._solve(self.get_seed())
         return self.regression_map
+
+    @abstractmethod
+    def _get_initial_seed(self) -> np.ndarray:
+        """Return the uninhibited seed, at or below zero in the port."""
+        pass
+
+    @abstractmethod
+    def _inhibit(self, initial_seed: np.ndarray) -> np.ma.MaskedArray:
+        """Return the seed with the inhibited surfaces removed from it."""
+        pass
+
+    def _solve(self, seed: np.ma.MaskedArray) -> np.ndarray:
+        """Return the regression map for the seed [normalized web]."""
+        if self.has_cross_section_regression:
+            return self._compute_regression_distance(seed)
+
+        # end burner: one constant everywhere, so the perimeter tracer finds no contour
+        normalized_axial_web_distance = (
+            self.normalize(self.length / self.exposed_end_count)
+            if self.exposed_end_count
+            else 0.0
+        )
+        return np.ma.MaskedArray(
+            np.full(seed.shape, normalized_axial_web_distance),
+            mask=np.ma.getmaskarray(seed),
+        )
+
+    @property
+    def has_cross_section_regression(self) -> bool:
+        """Return whether some unmasked seed value is at or below zero."""
+        seed = self.get_seed()
+        is_burning = np.ma.getdata(seed) <= 0
+        return bool(np.any(is_burning & ~np.ma.getmaskarray(seed)))
+
+    def _compute_regression_distance(self, seed: np.ma.MaskedArray) -> np.ndarray:
+        """Return the distance from the zero level of the seed [normalized web]."""
+        skfmm = extras.require("skfmm", extras.FMM)
+        distance = skfmm.distance(seed, dx=self.get_radial_grid_spacing())
+        return distance * (2.0 / self.outer_diameter)
 
     def get_web_thickness(self) -> float:
         """

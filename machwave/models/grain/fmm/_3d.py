@@ -2,7 +2,7 @@ import concurrent.futures
 import math
 import multiprocessing
 import os
-from abc import ABC
+from abc import ABC, abstractmethod
 from collections.abc import Callable
 
 import numpy as np
@@ -267,11 +267,21 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
 
         return self.outer_diameter_mask
 
-    def _apply_surface_inhibition(
-        self,
-        face_map: NDArray[np.int_],
-        excluded_mask: NDArray[np.bool_],
-    ) -> tuple[NDArray[np.int_], NDArray[np.bool_]]:
+    @abstractmethod
+    def generate_initial_face_map(self) -> NDArray[np.int_]:
+        """Return the initial face map of the geometry (1 = propellant, 0 = void)."""
+        pass
+
+    def get_empty_face_map(self) -> np.ndarray:
+        """Return a face map of all ones, shaped like the coordinate grids."""
+        return np.ones_like(self.get_coordinate_grids()[0])
+
+    def _get_initial_seed(self) -> np.ndarray:
+        return self.generate_initial_face_map().copy()
+
+    def _inhibit(self, initial_seed: np.ndarray) -> np.ma.MaskedArray:
+        face_map = initial_seed
+        excluded_mask = self.get_outer_diameter_mask().copy()
         inner_surface_inhibited_cells = face_map == 0
 
         if not self.inhibited_surfaces.outer_surface:
@@ -287,7 +297,7 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
         if self.inhibited_surfaces.inner_surface:
             excluded_mask = excluded_mask | inner_surface_inhibited_cells
 
-        return face_map, excluded_mask
+        return np.ma.MaskedArray(face_map, excluded_mask)
 
     @property
     def has_cross_section_regression(self) -> bool:
@@ -301,7 +311,7 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
             int(not self.inhibited_surfaces.upper_end),
         )
 
-    def _pad_exposed_ends(self, masked_face: np.ndarray) -> np.ndarray:
+    def _pad_exposed_ends(self, seed: np.ndarray) -> np.ndarray:
         """
         Place a void slice beyond each exposed end face.
 
@@ -311,12 +321,12 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
         """
         lower, upper = self._get_exposed_end_padding()
         if not (lower or upper):
-            return masked_face
+            return seed
 
         pad_width = ((lower, upper), (0, 0), (0, 0))
-        data = np.pad(np.ma.getdata(masked_face), pad_width, constant_values=0)
+        data = np.pad(np.ma.getdata(seed), pad_width, constant_values=0)
         # The casing runs past the end faces, so the pad carries its mask.
-        mask = np.pad(np.ma.getmaskarray(masked_face), pad_width, mode="edge")
+        mask = np.pad(np.ma.getmaskarray(seed), pad_width, mode="edge")
         return np.ma.MaskedArray(data, mask)
 
     def _strip_exposed_ends(self, volume: np.ndarray) -> np.ndarray:
@@ -326,14 +336,14 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
             return volume
         return volume[lower : volume.shape[0] - upper]
 
-    def _compute_regression_distance(self, masked_face: np.ndarray) -> np.ndarray:
+    def _compute_regression_distance(self, seed: np.ma.MaskedArray) -> np.ndarray:
         # Regression speed needs to be calibrated for the z axes separately from the x
         # and y axes, because the 3D grid is anisotropic
         axial_grid_spacing = self.get_axial_grid_spacing()
         radial_grid_spacing = self.get_radial_grid_spacing()
         skfmm = extras.require("skfmm", extras.FMM)
         distance = skfmm.distance(
-            self._pad_exposed_ends(masked_face),
+            self._pad_exposed_ends(seed),
             dx=[axial_grid_spacing, radial_grid_spacing, radial_grid_spacing],
         )
         # The padded field keeps the end faces closed for the burn area mesh.
