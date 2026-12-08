@@ -4,15 +4,16 @@ At every time step the [simulation loop](simulation_loop.md) reads the burn area
 They set the mass generation rate and the free chamber volume of the [mass balance](mass_balance.md#solid-rocket-motor).
 The port area gives the mass flux in the results.
 Regression analysis computes these three as functions of web burned.
+
+![Animated grain regression](../assets/explanations/grain_regression/regression_animation.svg)
+
 Machwave has two kinds of regression analysis.
 
 Closed form:
 
 - [BATES][machwave.models.grain.geometries.bates.BatesSegment]
 
-![Animated grain regression](../assets/explanations/grain_regression/regression_animation.svg)
-
-Numerical, with the fast marching method (Sethian, 1999):
+Numerical:
 
 - [Star][machwave.models.grain.geometries.star.StarGrainSegment] (2D)
 - [Wagon wheel][machwave.models.grain.geometries.wagon_wheel.WagonWheelGrainSegment] (2D)
