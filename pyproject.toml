@@ -3,7 +3,7 @@ name = "machwave"
 dynamic = ["version"]
 description = "Rocket simulator"
 readme = "README.md"
-authors = [{ name = "Felipe Bogaerts de Mattos", email = "me@felipebm.com" }]
+authors = [{ name = "Felipe Bogaerts de Mattos", email = "felipebogaerts@gmail.com" }]
 license = { file = "license.txt" }
 classifiers = [
     "Programming Language :: Python :: 3",
