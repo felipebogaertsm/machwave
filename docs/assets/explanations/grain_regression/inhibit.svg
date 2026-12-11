@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="330" viewBox="0 0 720 330" font-family="sans-serif">
 <rect x="0.5" y="0.5" width="719" height="329" rx="12" fill="#ffffff" stroke="#e6e6e6"/>
 <defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#ffffff"/><line x1="0" y1="0" x2="0" y2="6" stroke="#9aa0a8" stroke-width="2"/></pattern></defs>
-<text x="30.0" y="30.0" font-size="14" text-anchor="start" fill="#3a3f47">Seed of a D grain, slot offset 19.37 mm, 100 nodes</text>
+<text x="30.0" y="30.0" font-size="14" text-anchor="start" fill="#3a3f47">Initial burning surface of a D grain, slot offset 19.37 mm, 100 nodes</text>
 <clipPath id="panel40"><rect x="34.0" y="44.0" width="202.0" height="202.0"/></clipPath>
 <g clip-path="url(#panel40)">
 <rect x="34.0" y="44.0" width="202.0" height="202.0" fill="#cdbb92"/>
@@ -30,9 +30,9 @@
 </g>
 <text x="585.0" y="270.0" font-size="13" text-anchor="middle" fill="#3a3f47">Port inhibited, outer exposed</text>
 <rect x="40" y="297.0" width="16" height="16" fill="#cdbb92"/>
-<text x="62.0" y="310.0" font-size="12" text-anchor="start" fill="#3a3f47">Seed &gt; 0</text>
+<text x="62.0" y="310.0" font-size="12" text-anchor="start" fill="#3a3f47">Field &gt; 0</text>
 <rect x="150" y="297.0" width="16" height="16" fill="#f7f2ea" stroke="#e6e6e6"/>
-<text x="172.0" y="310.0" font-size="12" text-anchor="start" fill="#3a3f47">Seed &lt; 0</text>
+<text x="172.0" y="310.0" font-size="12" text-anchor="start" fill="#3a3f47">Field &lt; 0</text>
 <rect x="260" y="297.0" width="16" height="16" fill="url(#hatch)"/>
 <text x="282.0" y="310.0" font-size="12" text-anchor="start" fill="#3a3f47">Masked</text>
 <line x1="360" y1="305.0" x2="390" y2="305.0" stroke="#e2683c" stroke-width="3"/>

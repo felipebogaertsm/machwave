@@ -234,20 +234,20 @@ def write_sign_figure() -> None:
     write_svg("sign.svg", 680, 360, body)
 
 
-def draw_seed_panel(
+def draw_inhibit_panel(
     segment: geometries.DGrainSegment, left: float, title: str
 ) -> list[str]:
-    """Return one panel of the inhibit figure: seed sign, mask and burning surface."""
-    seed = segment.get_seed()
-    seed_values = np.asarray(np.ma.getdata(seed), dtype=np.float64)
-    excluded_mask = np.ma.getmaskarray(seed)
+    """Return one panel of the inhibit figure: field sign, mask and burning surface."""
+    surface = segment.get_initial_burning_surface()
+    field_values = np.asarray(np.ma.getdata(surface), dtype=np.float64)
+    excluded_mask = np.ma.getmaskarray(surface)
     size = 190.0
     top = 50.0
     scale = size / (segment.grid_resolution - 1)
     origin = (left, top)
     clip_id = f"panel{int(left)}"
     port_path = get_path_data(
-        get_closed_contours(seed_values, 0.0), origin, scale, True
+        get_closed_contours(field_values, 0.0), origin, scale, True
     )
     mask_path = get_path_data(
         get_closed_contours(-excluded_mask.astype(np.float64), -0.5),
@@ -256,7 +256,7 @@ def draw_seed_panel(
         True,
     )
     burning_contours = fmm_contours.get_iso_contours(
-        seed_values, 0.0, mask=~excluded_mask
+        field_values, 0.0, mask=~excluded_mask
     )
     burning_path = get_path_data(burning_contours, origin, scale, False)
     return [
@@ -295,7 +295,12 @@ def write_inhibit_figure() -> None:
         f'<rect width="6" height="6" fill="#ffffff"/>'
         f'<line x1="0" y1="0" x2="0" y2="6" stroke="{MASK_COLOR}" '
         'stroke-width="2"/></pattern></defs>',
-        text(30, 30, "Seed of a D grain, slot offset 19.37 mm, 100 nodes", 14),
+        text(
+            30,
+            30,
+            "Initial burning surface of a D grain, slot offset 19.37 mm, 100 nodes",
+            14,
+        ),
     ]
     for index, (title, inhibited_surfaces) in enumerate(cases):
         segment = geometries.DGrainSegment(
@@ -305,16 +310,16 @@ def write_inhibit_figure() -> None:
             inhibited_surfaces=inhibited_surfaces,
             grid_resolution=COARSE_GRID_RESOLUTION,
         )
-        body += draw_seed_panel(segment, 40.0 + index * 225.0, title)
+        body += draw_inhibit_panel(segment, 40.0 + index * 225.0, title)
 
     legend_y = 305.0
     body += [
         f'<rect x="40" y="{legend_y - 8}" width="16" height="16" '
         f'fill="{PROPELLANT_COLOR}"/>',
-        text(62, legend_y + 5, "Seed &gt; 0", 12),
+        text(62, legend_y + 5, "Field &gt; 0", 12),
         f'<rect x="150" y="{legend_y - 8}" width="16" height="16" '
         f'fill="{PORT_COLOR}" stroke="{BORDER_COLOR}"/>',
-        text(172, legend_y + 5, "Seed &lt; 0", 12),
+        text(172, legend_y + 5, "Field &lt; 0", 12),
         f'<rect x="260" y="{legend_y - 8}" width="16" height="16" fill="url(#hatch)"/>',
         text(282, legend_y + 5, "Masked", 12),
         f'<line x1="360" y1="{legend_y}" x2="390" y2="{legend_y}" '

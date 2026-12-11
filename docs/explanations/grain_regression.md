@@ -244,8 +244,8 @@ A 2D segment has the same cross-section along its whole length, so the distance 
 The regression runs in three steps, in this order:
 
 1. **Sign.** The geometry describes its port wall as a signed distance.
-2. **Inhibit.** Inhibited surfaces are taken out of that field, and the port is clipped at the casing. The result is the seed.
-3. **Solve.** The fast marching method computes the distance from the initial burning surface, the zero level of the seed, over the whole cross-section.
+2. **Inhibit.** The port is clipped at the casing and the inhibited surfaces are applied. The result is the initial burning surface, as the zero level of a field.
+3. **Solve.** The fast marching method computes the distance from the initial burning surface over the whole cross-section.
 
 ## Sign
 
@@ -275,7 +275,7 @@ With $\varphi_i = -0.3$ and $\varphi_j = +0.7$ node spacings, the wall sits at $
 
 A straight wall has a linear signed distance, so the interpolation places it exactly.
 A curved wall converges at second order in the node spacing, so doubling the node count cuts the error by four.
-The zero level of a circular seed traces 0.026%, 0.0065%, 0.0016% and 0.0004% short at 101, 201, 401 and 801 nodes.
+The zero level of a circular port traces 0.026%, 0.0065%, 0.0016% and 0.0004% short at 101, 201, 401 and 801 nodes.
 For a 30.71 mm port on 400 nodes, the solved front traces 96.49 mm at ignition against 96.48 mm exact.
 
 ![Sign step](../assets/explanations/grain_regression/sign.svg)
@@ -286,12 +286,12 @@ Which surfaces burn is a property of the segment.
 A geometry therefore returns only its port, and knows nothing about the casing or about inhibitors.
 The segment applies the same four cases to every geometry, so a new geometry gets all of them for free.
 
-The inhibit step turns the signed distance into two things, the seed and the mask.
-The seed is the field the solver starts from.
+The inhibit step turns the signed distance into two things, a field whose zero level is the initial burning surface, and a mask.
+The solver starts from that field.
 The mask marks the nodes that take no part in the solve.
 For a casing of radius $R$, at a node of radius $r$, the cases are:
 
-| Case | Seed | Mask |
+| Case | Field | Mask |
 | --- | --- | --- |
 | Always | $\max(\varphi, r - R)$ | |
 | Outer surface exposed | $\min(\max(\varphi, r - R), R - r)$ | Outside the casing unmasked for the solve, masked again after it |
@@ -304,7 +304,7 @@ The minimum with $R - r$ adds the outer surface to the initial burning surface.
 
 A D grain shows why the clip matters, because its slot runs through the casing.
 Take a node of the slot just outside the casing, at $r = 1.02 R$ with $\varphi = -0.20 R$.
-Its seed is $\max(-0.20, 0.02) R = 0.02 R$.
+Its field value is $\max(-0.20, 0.02) R = 0.02 R$.
 The node now reads as propellant, and an inhibited outer surface masks it.
 With the outer surface exposed, the same node holds $\min(0.02, -0.02) R = -0.02 R$, which puts it in the burning region.
 A propellant node at $r = 0.5 R$ with $\varphi = 0.3 R$ keeps $0.3 R$ in every case.
@@ -495,14 +495,14 @@ Each choice above had a serious alternative:
 | 2D signed distance from shape functions | Polygons from a geometry library | Adds a dependency, and a circle becomes 64 segments per quarter circle |
 | Face area from the perimeter integral | Cut cells weighted by their propellant fraction | Slower and more code, and the face area does not follow from the burn area |
 | Face area sum as computed | Sum rescaled to end at zero | Hides the perimeter error that the face area left at burnout shows |
-| 0/1 seed in 3D | Exact signed distance | Measured no better at 101 and 151 nodes, and a mesh distance for STL grains adds two dependencies |
+| 0/1 map in 3D | Exact signed distance | Measured no better at 101 and 151 nodes, and a mesh distance for STL grains adds two dependencies |
 
 ## Known Limits
 
 Every limit below comes from the fixed grid.
 A finer grid shrinks each one, at a cost that grows with the square of the node count per axis in 2D and with its cube in 3D.
 
-- **Narrow tips.** A star tip or a wagon wheel port corner narrower than a node spacing has no port node inside it, so the seed never sees it. These shapes trace short and converge from below. A 5-point star of point length 35 mm and point width 12 mm in a 100 mm casing traces 7.95% short at ignition on 100 nodes and 1.84% short on 400. This is why 2D segments default to 400 nodes and 3D segments to 100. Neither accepts fewer than 100.
+- **Narrow tips.** A star tip or a wagon wheel port corner narrower than a node spacing has no port node inside it, so the initial burning surface misses it. These shapes trace short and converge from below. A 5-point star of point length 35 mm and point width 12 mm in a 100 mm casing traces 7.95% short at ignition on 100 nodes and 1.84% short on 400. This is why 2D segments default to 400 nodes and 3D segments to 100. Neither accepts fewer than 100.
 - **Casing contact.** The instant the front reaches an inhibited casing is resolved to about one node spacing. On a 2D pseudo-finocyl at 400 nodes, the traced perimeter is up to 5.6% off within one node spacing of casing contact.
 - **Inhibited port wall.** The nodes in an inhibited port are masked, so the solve ends at the last propellant node. The wall is located to a node, up to one node spacing from its true position.
 - **Face area at the web thickness.** The perimeter falls to zero within the last web level, so the sum leaves 0.02% to 0.34% of $A_{f,0}$ for the built-in 2D geometries at 400 nodes. A rod enclosed by an inhibited port never burns, so its area stays in the table: 4.3% of $A_{f,0}$ for a 19.37 mm rod in a 40.71 mm tube bore.
@@ -513,8 +513,8 @@ A finer grid shrinks each one, at a cost that grows with the square of the node 
 | Step | Input | Output | Stays discrete | Changes continuously |
 | --- | --- | --- | --- | --- |
 | Sign | Geometry parameters | Signed distance $\varphi$ at each node | Nodes | Wall position inside a cell |
-| Inhibit | $\varphi$, casing radius, inhibited surfaces | Seed and mask | Masked nodes | Clipped wall position inside a cell |
-| Solve | Seed | Distance $T$ at each node | Nodes | Front position inside a cell |
+| Inhibit | $\varphi$, casing radius, inhibited surfaces | Initial burning surface and mask | Masked nodes | Clipped wall position inside a cell |
+| Solve | Initial burning surface | Distance $T$ at each node | Nodes | Front position inside a cell |
 | Tables | $T$ | Burning perimeter and face area against web | Web levels | Front position along each cell edge |
 
 ## Implementation
@@ -527,7 +527,7 @@ The numerical steps are:
 | --- | --- |
 | Sign, 2D | [`get_port_signed_distance`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_port_signed_distance], built from `machwave.core.signed_distance` |
 | Sign, 3D | [`generate_initial_face_map`][machwave.models.grain.fmm._3d.FMMGrainSegment3D.generate_initial_face_map] |
-| Inhibit | [`get_seed`][machwave.models.grain.fmm.base.FMMGrainSegment.get_seed] |
+| Inhibit | [`get_initial_burning_surface`][machwave.models.grain.fmm.base.FMMGrainSegment.get_initial_burning_surface] |
 | Solve | [`get_regression_map`][machwave.models.grain.fmm.base.FMMGrainSegment.get_regression_map] and [`get_web_thickness`][machwave.models.grain.fmm.base.FMMGrainSegment.get_web_thickness] |
 | Burning front, 2D | [`get_contours`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_contours] and [`get_core_perimeter`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_core_perimeter] |
 | Initial port area, 2D | [`get_initial_port_area`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_initial_port_area] |
