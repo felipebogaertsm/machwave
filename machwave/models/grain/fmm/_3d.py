@@ -11,7 +11,6 @@ from scipy.interpolate import interp1d
 from scipy.ndimage import binary_erosion
 
 import machwave.common.extras as extras
-import machwave.core.filters as filters
 import machwave.core.geometric as geometric
 import machwave.core.mechanics as mechanics
 import machwave.models.grain as grain
@@ -438,27 +437,22 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
 
             # Levels 0 and max mesh the initial face and the wall; hold the end areas.
             iso_levels = np.linspace(0.0, max_iso_level, ISO_LEVEL_COUNT + 2)[1:-1]
-            iso_surface_areas = _compute_iso_surface_areas(
+            burn_areas = _compute_iso_surface_areas(
                 distance_field, inhibited_mask, iso_levels, grid_spacing
             )
             web_distances_denormalized = np.asarray(
                 self.denormalize(np.concatenate(([0.0], iso_levels, [max_iso_level]))),
                 dtype=np.float64,
             )
-            iso_surface_areas = np.concatenate(
-                ([iso_surface_areas[0]], iso_surface_areas, [iso_surface_areas[-1]])
-            )
+            burn_areas = np.concatenate(([burn_areas[0]], burn_areas, [burn_areas[-1]]))
 
-            burn_area_smoothed = filters.smooth_savitzky_golay(
-                iso_surface_areas, window_length=9, polyorder=3
-            )
             self.burn_area_interpolator = interp1d(
                 web_distances_denormalized,
-                burn_area_smoothed,
+                burn_areas,
                 bounds_error=False,
                 fill_value=(
-                    float(burn_area_smoothed[0]),
-                    float(burn_area_smoothed[-1]),
+                    float(burn_areas[0]),
+                    float(burn_areas[-1]),
                 ),  # type: ignore[arg-type]
                 assume_sorted=True,
             )

@@ -3,8 +3,7 @@ Constant-bore conical burn area versus the analytical hollow cylinder.
 
 With inhibited ends the grain is a pure-radial burner whose lateral burning
 area is exactly pi * (core + 2 * web) * length. Results depend on grid_resolution; the
-15% tolerance absorbs the marching-squares quantization and the Savitzky-Golay
-smoothing, and the sweep stops at 80% web.
+15% tolerance absorbs the marching-squares quantization, and the sweep stops at 80% web.
 """
 
 import numpy as np
