@@ -15,7 +15,7 @@ Here is a step by step flow of how it works:
 ### 1. Model the geometry
 
 1. A 2D geometry returns the signed distance to its port wall
-   (`get_port_signed_distance`): negative in the port, positive in the propellant. A 3D
+   (`get_port_wall_distance`): negative in the port, positive in the propellant. A 3D
    geometry maps itself onto the grid (`generate_initial_face_map`): `1` means solid
    propellant; `0` means void. Every geometry implements one of these methods.
 
