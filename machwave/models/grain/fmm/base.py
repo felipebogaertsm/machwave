@@ -11,7 +11,7 @@ import machwave.models.grain.base as grain_base
 
 MINIMUM_GRID_RESOLUTION = 100
 DEFAULT_GRID_RESOLUTION = 100
-# 2D star tips narrower than a node spacing are cut off from the seed
+# 2D star tips narrower than a node spacing are cut off from the port
 DEFAULT_2D_GRID_RESOLUTION = 400
 
 
@@ -86,7 +86,7 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         # Cache variables:
         self.coordinate_grids = None
         self.outer_diameter_mask = None
-        self.seed = None
+        self.initial_burning_surface = None
         self.regression_map = None
         self.web_thickness = None
 
@@ -184,44 +184,44 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         """
         return value * self.get_radial_grid_spacing() ** 2
 
-    def get_seed(self) -> np.ma.MaskedArray:
+    def get_initial_burning_surface(self) -> np.ma.MaskedArray:
         """
-        Return the field the regression starts from.
+        Return the initial burning surface, as the zero level of a field.
 
-        Its zero level is the initial burning surface. Masked nodes are excluded from
-        the regression.
+        The field is at or below zero in the port and positive in the propellant.
+        Masked nodes are excluded from the regression.
         """
-        if self.seed is None:
-            self.seed = self._inhibit(self._get_initial_seed())
-        return self.seed
+        if self.initial_burning_surface is None:
+            self.initial_burning_surface = self._inhibit(self._get_port())
+        return self.initial_burning_surface
 
     def get_regression_map(self) -> np.ndarray:
         """
         Return the distance map for grain regression.
 
         Each value is the distance from the initial burning surface along the
-        cross-section [normalized web], from the fast marching method (scikit-fmm)
-        on the seed. With no burning surface (end burner), every value is the axial
-        burnout web, so the grain regresses along its length.
+        cross-section [normalized web], from the fast marching method (scikit-fmm).
+        With no burning surface (end burner), every value is the axial burnout web,
+        so the grain regresses along its length.
         """
         if self.regression_map is None:
-            self.regression_map = self._solve(self.get_seed())
+            self.regression_map = self._solve(self.get_initial_burning_surface())
         return self.regression_map
 
     @abstractmethod
-    def _get_initial_seed(self) -> np.ndarray:
-        """Return the uninhibited seed, at or below zero in the port."""
+    def _get_port(self) -> np.ndarray:
+        """Return the port as a field, at or below zero in the port."""
         pass
 
     @abstractmethod
-    def _inhibit(self, initial_seed: np.ndarray) -> np.ma.MaskedArray:
-        """Return the seed with the inhibited surfaces removed from it."""
+    def _inhibit(self, port: np.ndarray) -> np.ma.MaskedArray:
+        """Return the initial burning surface: the port with inhibition applied."""
         pass
 
-    def _solve(self, seed: np.ma.MaskedArray) -> np.ndarray:
-        """Return the regression map for the seed [normalized web]."""
+    def _solve(self, initial_burning_surface: np.ma.MaskedArray) -> np.ndarray:
+        """Return the regression map [normalized web]."""
         if self.has_cross_section_regression:
-            return self._compute_regression_distance(seed)
+            return self._compute_regression_distance(initial_burning_surface)
 
         # end burner: one constant everywhere, so the perimeter tracer finds no contour
         normalized_axial_web_distance = (
@@ -230,21 +230,25 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
             else 0.0
         )
         return np.ma.MaskedArray(
-            np.full(seed.shape, normalized_axial_web_distance),
-            mask=np.ma.getmaskarray(seed),
+            np.full(initial_burning_surface.shape, normalized_axial_web_distance),
+            mask=np.ma.getmaskarray(initial_burning_surface),
         )
 
     @property
     def has_cross_section_regression(self) -> bool:
-        """Return whether some unmasked seed value is at or below zero."""
-        seed = self.get_seed()
-        is_burning = np.ma.getdata(seed) <= 0
-        return bool(np.any(is_burning & ~np.ma.getmaskarray(seed)))
+        """Return whether some unmasked node is on or inside the burning surface."""
+        surface = self.get_initial_burning_surface()
+        is_burning = np.ma.getdata(surface) <= 0
+        return bool(np.any(is_burning & ~np.ma.getmaskarray(surface)))
 
-    def _compute_regression_distance(self, seed: np.ma.MaskedArray) -> np.ndarray:
-        """Return the distance from the zero level of the seed [normalized web]."""
+    def _compute_regression_distance(
+        self, initial_burning_surface: np.ma.MaskedArray
+    ) -> np.ndarray:
+        """Return the distance from the initial burning surface [normalized web]."""
         skfmm = extras.require("skfmm", extras.FMM)
-        distance = skfmm.distance(seed, dx=self.get_radial_grid_spacing())
+        distance = skfmm.distance(
+            initial_burning_surface, dx=self.get_radial_grid_spacing()
+        )
         return distance * (2.0 / self.outer_diameter)
 
     def get_web_thickness(self) -> float:

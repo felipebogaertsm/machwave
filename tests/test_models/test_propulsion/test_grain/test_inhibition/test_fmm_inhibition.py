@@ -1,4 +1,4 @@
-"""Tests that FMM seed inhibition is applied correctly for 2D and 3D grains."""
+"""Tests that FMM inhibition is applied correctly for 2D and 3D grains."""
 
 import numpy as np
 
@@ -57,7 +57,7 @@ def _is_burning_end(segment, idx: int) -> bool:
 
 def test_2d_outer_surface_inhibited_by_default():
     seg = grain_geometries.StarGrainSegment(**STAR_PARAMS)
-    seed = seg.get_seed()
+    seed = seg.get_initial_burning_surface()
 
     assert np.all(_is_masked(seed)[_outside_casing(seg)])
 
@@ -67,7 +67,7 @@ def test_2d_outer_surface_exposed_seeds_from_the_casing():
         **STAR_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(outer_surface=False),
     )
-    seed = seg.get_seed()
+    seed = seg.get_initial_burning_surface()
     outside = _outside_casing(seg)
 
     assert not np.any(_is_masked(seed)[outside])
@@ -80,7 +80,7 @@ def test_2d_outer_surface_exposed_seeds_from_the_casing():
 
 def test_2d_inner_surface_exposed_by_default():
     seg = grain_geometries.StarGrainSegment(**STAR_PARAMS)
-    seed = seg.get_seed()
+    seed = seg.get_initial_burning_surface()
     port = _in_port(seg)
 
     assert not np.any(_is_masked(seed)[port])
@@ -92,7 +92,7 @@ def test_2d_inner_surface_inhibited_masks_the_port():
         **STAR_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(inner_surface=True),
     )
-    seed = seg.get_seed()
+    seed = seg.get_initial_burning_surface()
 
     assert np.all(_is_masked(seed)[_in_port(seg)])
     assert not seg.has_cross_section_regression
@@ -108,7 +108,7 @@ def test_2d_outer_exposed_inner_inhibited():
             outer_surface=False, inner_surface=True
         ),
     )
-    seed = seg.get_seed()
+    seed = seg.get_initial_burning_surface()
     outside = _outside_casing(seg)
 
     assert np.all(_is_masked(seed)[_in_port(seg)])
@@ -182,7 +182,7 @@ def test_3d_outer_exposed_upper_end_inhibited():
             outer_surface=False, upper_end=True
         ),
     )
-    mf = seg.get_seed()
+    mf = seg.get_initial_burning_surface()
 
     from scipy.ndimage import binary_erosion
 
@@ -205,7 +205,7 @@ def test_3d_outer_exposed_lower_end_inhibited():
             outer_surface=False, lower_end=True
         ),
     )
-    mf = seg.get_seed()
+    mf = seg.get_initial_burning_surface()
 
     from scipy.ndimage import binary_erosion
 
