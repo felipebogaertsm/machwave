@@ -40,7 +40,8 @@ PSEUDO_FINOCYL_SLOT_LENGTH = 0.01937
 COARSE_GRID = 101
 MEDIUM_GRID = 201
 FINE_GRID = 401
-# measured: at most 0.004 % on the fine grid, from the port area of the seed contour
+# measured: at most 0.004 % on the fine grid, from the port area of the initial
+# burning surface
 PROPELLANT_VOLUME_TOLERANCE = 1e-4
 # measured: at most 0.22 % on the fine grid, from the trapezoidal sum of the
 # perimeter over the web
