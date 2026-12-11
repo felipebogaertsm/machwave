@@ -1,4 +1,4 @@
-"""Tests that FMM face-map inhibition is applied correctly for 2D and 3D grains."""
+"""Tests that FMM inhibition is applied correctly for 2D and 3D grains."""
 
 import numpy as np
 
@@ -13,6 +13,7 @@ STAR_PARAMS = dict(
     number_of_points=5,
     point_length=15e-3,
     point_width=8e-3,
+    grid_resolution=100,
 )
 
 CONICAL_PARAMS = dict(
@@ -26,39 +27,27 @@ CONICAL_PARAMS = dict(
 # ── helpers ───────────────────────────────────────────────────────────────────
 
 
-def _burning_cells(masked_face) -> int:
-    """Count unmasked zero-valued (burning) pixels in a masked array."""
-    unmasked = ~np.ma.getmaskarray(masked_face)
-    return int(np.sum((masked_face.data == 0) & unmasked))
+def _is_outside_casing(segment):
+    map_x, map_y = segment.get_coordinate_grids()[:2]
+    return np.hypot(map_x, map_y) >= 1.0
 
 
-def _boundary_ring_cells(masked_face) -> int:
+def _is_in_port(segment):
+    return segment.get_port_wall_distance() < 0
+
+
+def _is_masked(surface):
+    return np.ma.getmaskarray(surface)
+
+
+def _is_burning_end(segment, slice_index: int) -> bool:
     """
-    Count pixels that sit on the outermost ring of the unmasked region.
-    Used to verify that the outer surface is exposed (non-zero count) or
-    inhibited (zero count outside the bore).
-    """
-    from scipy.ndimage import binary_erosion
-
-    # Work on a single 2-D slice for 2-D grains or the first interior slice for 3-D
-    if masked_face.ndim == 2:
-        data = masked_face
-    else:
-        data = masked_face[masked_face.shape[0] // 2]
-
-    inside = ~np.ma.getmaskarray(data)
-    boundary = inside & ~binary_erosion(inside)
-    return int(np.sum(boundary))
-
-
-def _is_burning_end(segment, idx: int) -> bool:
-    """
-    Report whether the end face at slice `idx` burns.
+    Report whether the end face at slice `slice_index` burns.
 
     An exposed end face leaves its whole slice one axial step from the burning
     surface; an inhibited one regresses from the bore, like the interior.
     """
-    end_slice_depth = float(segment.get_regression_map()[idx].max())
+    end_slice_depth = float(segment.get_regression_map()[slice_index].max())
     axial_step = segment.normalize(segment.get_axial_grid_spacing())
     return end_slice_depth <= 1.5 * axial_step
 
@@ -67,90 +56,64 @@ def _is_burning_end(segment, idx: int) -> bool:
 
 
 def test_2d_outer_surface_inhibited_by_default():
-    """
-    Default config: outer surface IS inhibited → boundary ring = all propellant (1s).
-    """
-    seg = grain_geometries.StarGrainSegment(
-        **STAR_PARAMS
-    )  # outer_surface=True by default
-    mf = seg.get_masked_face()
+    segment = grain_geometries.StarGrainSegment(**STAR_PARAMS)
+    surface = segment.get_initial_burning_surface()
 
-    from scipy.ndimage import binary_erosion
-
-    inside = ~np.ma.getmaskarray(mf)
-    boundary = inside & ~binary_erosion(inside)
-    # No burning cell (0) should sit on the outer boundary
-    assert not np.any((mf.data == 0) & boundary), (
-        "Outer surface should be inhibited but has burning cells on the boundary ring."
-    )
+    assert np.all(_is_masked(surface)[_is_outside_casing(segment)])
 
 
-def test_2d_outer_surface_exposed():
-    """OD=F → outer boundary ring must contain burning cells."""
-    seg = grain_geometries.StarGrainSegment(
+def test_2d_outer_surface_exposed_burns_from_the_casing():
+    segment = grain_geometries.StarGrainSegment(
         **STAR_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(outer_surface=False),
     )
-    mf = seg.get_masked_face()
+    surface = segment.get_initial_burning_surface()
+    outside = _is_outside_casing(segment)
 
-    from scipy.ndimage import binary_erosion
-
-    inside = ~np.ma.getmaskarray(mf)
-    boundary = inside & ~binary_erosion(inside)
-    assert np.any((mf.data == 0) & boundary), (
-        "Outer surface should be exposed but has no burning cells on the boundary ring."
-    )
+    assert not np.any(_is_masked(surface)[outside])
+    assert np.all(np.ma.getdata(surface)[outside] <= 0)
+    assert np.all(np.ma.getmaskarray(segment.get_regression_map())[outside])
 
 
 # ── 2D: inner surface ─────────────────────────────────────────────────────────
 
 
 def test_2d_inner_surface_exposed_by_default():
-    """Default config: inner surface NOT inhibited → bore pixels are burning (0)."""
-    seg = grain_geometries.StarGrainSegment(**STAR_PARAMS)
-    mf = seg.get_masked_face()
-    assert _burning_cells(mf) > 0, "Bore should be burning by default."
+    segment = grain_geometries.StarGrainSegment(**STAR_PARAMS)
+    surface = segment.get_initial_burning_surface()
+    port = _is_in_port(segment)
+
+    assert not np.any(_is_masked(surface)[port])
+    assert np.all(np.ma.getdata(surface)[port] < 0)
 
 
-def test_2d_inner_surface_inhibited():
-    """ID=T → bore pixels are masked out, not burning."""
-    seg = grain_geometries.StarGrainSegment(
+def test_2d_inner_surface_inhibited_masks_the_port():
+    segment = grain_geometries.StarGrainSegment(
         **STAR_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(inner_surface=True),
     )
-    mf = seg.get_masked_face()
-    # All unmasked region should be propellant (1), not bore
-    assert _burning_cells(mf) == 0, (
-        "Inner surface inhibited but bore pixels are still marked as burning."
-    )
+    surface = segment.get_initial_burning_surface()
+
+    assert np.all(_is_masked(surface)[_is_in_port(segment)])
+    assert not segment.has_cross_section_regression
 
 
 # ── 2D: OD=F + ID=T interaction ──────────────────────────────────────────────
 
 
 def test_2d_outer_exposed_inner_inhibited():
-    """
-    OD=F, ID=T → outer boundary burns, bore is masked; they must not cancel each other.
-    """
-    seg = grain_geometries.StarGrainSegment(
+    segment = grain_geometries.StarGrainSegment(
         **STAR_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(
             outer_surface=False, inner_surface=True
         ),
     )
-    mf = seg.get_masked_face()
+    surface = segment.get_initial_burning_surface()
+    outside = _is_outside_casing(segment)
 
-    from scipy.ndimage import binary_erosion
-
-    inside = ~np.ma.getmaskarray(mf)
-    boundary = inside & ~binary_erosion(inside)
-
-    # Outer boundary must be burning
-    assert np.any((mf.data == 0) & boundary), "OD=F: outer boundary should be burning."
-    # No masked cell should appear inside the boundary (bore masked → outside mask)
-    # Bore is masked, so all unmasked burning cells come from the outer ring, not the
-    # bore
-    assert _burning_cells(mf) > 0, "There should be burning cells on the outer ring."
+    assert np.all(_is_masked(surface)[_is_in_port(segment)])
+    assert np.all(np.ma.getdata(surface)[outside] <= 0)
+    assert segment.has_cross_section_regression
 
 
 # ── 3D: end faces ─────────────────────────────────────────────────────────────
@@ -158,54 +121,54 @@ def test_2d_outer_exposed_inner_inhibited():
 
 def test_3d_upper_end_exposed_by_default():
     """Default: UE=F → the upper end face burns."""
-    seg = grain_geometries.ConicalGrainSegment(
+    segment = grain_geometries.ConicalGrainSegment(
         **CONICAL_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(outer_surface=False),
     )
-    assert _is_burning_end(seg, -1), "Upper end should be burning by default."
+    assert _is_burning_end(segment, -1), "Upper end should be burning by default."
 
 
 def test_3d_upper_end_inhibited():
     """UE=T → the upper end face does not burn."""
-    seg = grain_geometries.ConicalGrainSegment(
+    segment = grain_geometries.ConicalGrainSegment(
         **CONICAL_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(
             outer_surface=False, upper_end=True
         ),
     )
-    assert not _is_burning_end(seg, -1), "Upper end inhibited but still burning."
+    assert not _is_burning_end(segment, -1), "Upper end inhibited but still burning."
 
 
 def test_3d_lower_end_exposed_by_default():
     """Default: LE=F → the lower end face burns."""
-    seg = grain_geometries.ConicalGrainSegment(
+    segment = grain_geometries.ConicalGrainSegment(
         **CONICAL_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(outer_surface=False),
     )
-    assert _is_burning_end(seg, 0), "Lower end should be burning by default."
+    assert _is_burning_end(segment, 0), "Lower end should be burning by default."
 
 
 def test_3d_lower_end_inhibited():
     """LE=T → the lower end face does not burn."""
-    seg = grain_geometries.ConicalGrainSegment(
+    segment = grain_geometries.ConicalGrainSegment(
         **CONICAL_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(
             outer_surface=False, lower_end=True
         ),
     )
-    assert not _is_burning_end(seg, 0), "Lower end inhibited but still burning."
+    assert not _is_burning_end(segment, 0), "Lower end inhibited but still burning."
 
 
 def test_3d_both_ends_inhibited():
     """UE=T, LE=T → neither end face burns."""
-    seg = grain_geometries.ConicalGrainSegment(
+    segment = grain_geometries.ConicalGrainSegment(
         **CONICAL_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(
             outer_surface=False, upper_end=True, lower_end=True
         ),
     )
-    assert not _is_burning_end(seg, -1), "Upper end inhibited but still burning."
-    assert not _is_burning_end(seg, 0), "Lower end inhibited but still burning."
+    assert not _is_burning_end(segment, -1), "Upper end inhibited but still burning."
+    assert not _is_burning_end(segment, 0), "Lower end inhibited but still burning."
 
 
 # ── 3D: OD=F + end inhibition interaction ────────────────────────────────────
@@ -213,45 +176,45 @@ def test_3d_both_ends_inhibited():
 
 def test_3d_outer_exposed_upper_end_inhibited():
     """OD=F, UE=T → outer surface burns along the body; upper face does not."""
-    seg = grain_geometries.ConicalGrainSegment(
+    segment = grain_geometries.ConicalGrainSegment(
         **CONICAL_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(
             outer_surface=False, upper_end=True
         ),
     )
-    mf = seg.get_masked_face()
+    surface = segment.get_initial_burning_surface()
 
     from scipy.ndimage import binary_erosion
 
-    mid = mf.shape[0] // 2
-    sl = mf[mid]
-    inside = ~np.ma.getmaskarray(sl)
+    middle_index = surface.shape[0] // 2
+    middle_slice = surface[middle_index]
+    inside = ~np.ma.getmaskarray(middle_slice)
     boundary = inside & ~binary_erosion(inside)
 
-    assert np.any((sl.data == 0) & boundary), (
-        "OD=F: outer boundary at mid-slice should be burning."
+    assert np.any((middle_slice.data == 0) & boundary), (
+        "OD=F: outer boundary at middle_index-slice should be burning."
     )
-    assert not _is_burning_end(seg, -1), "UE=T: upper end should not be burning."
+    assert not _is_burning_end(segment, -1), "UE=T: upper end should not be burning."
 
 
 def test_3d_outer_exposed_lower_end_inhibited():
     """OD=F, LE=T → outer surface burns along the body; lower face does not."""
-    seg = grain_geometries.ConicalGrainSegment(
+    segment = grain_geometries.ConicalGrainSegment(
         **CONICAL_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(
             outer_surface=False, lower_end=True
         ),
     )
-    mf = seg.get_masked_face()
+    surface = segment.get_initial_burning_surface()
 
     from scipy.ndimage import binary_erosion
 
-    mid = mf.shape[0] // 2
-    sl = mf[mid]
-    inside = ~np.ma.getmaskarray(sl)
+    middle_index = surface.shape[0] // 2
+    middle_slice = surface[middle_index]
+    inside = ~np.ma.getmaskarray(middle_slice)
     boundary = inside & ~binary_erosion(inside)
 
-    assert np.any((sl.data == 0) & boundary), (
-        "OD=F: outer boundary at mid-slice should be burning."
+    assert np.any((middle_slice.data == 0) & boundary), (
+        "OD=F: outer boundary at middle_index-slice should be burning."
     )
-    assert not _is_burning_end(seg, 0), "LE=T: lower end should not be burning."
+    assert not _is_burning_end(segment, 0), "LE=T: lower end should not be burning."

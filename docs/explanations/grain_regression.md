@@ -65,7 +65,7 @@ A `1` marks a cell outside the outer diameter ($x^2 + y^2 > 1$); the `0` cells a
 
 ![casing mask](../assets/explanations/grain_regression/mask.svg)
 
-**Carve the core: [`generate_initial_face_map()`][machwave.models.grain.fmm.base.FMMGrainSegment.generate_initial_face_map].**
+**Carve the core: [`generate_initial_face_map()`][machwave.models.grain.fmm._3d.FMMGrainSegment3D.generate_initial_face_map].**
 Each grain geometry draws its own shape here.
 This example uses a circular core. Empty cells are `0`, solid propellant is `1`.
 
@@ -87,7 +87,7 @@ This example uses a circular core. Empty cells are `0`, solid propellant is `1`.
 
 ![initial port](../assets/explanations/grain_regression/initial_face.svg)
 
-**Apply the inhibitors: [`get_masked_face()`][machwave.models.grain.fmm.base.FMMGrainSegment.get_masked_face].**
+**Apply the inhibitors: [`get_initial_burning_surface()`][machwave.models.grain.fmm.base.FMMGrainSegment.get_initial_burning_surface].**
 Lays the initial face over the outer-diameter mask, then `_apply_surface_inhibition` decides which of the grain's four surfaces are allowed to burn (an inhibited surface cannot burn).
 By default only the outer surface is inhibited.
 

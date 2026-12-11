@@ -1,5 +1,6 @@
 import numpy as np
 
+import machwave.core.signed_distance as signed_distance
 import machwave.models.grain as grain
 import machwave.models.grain.base as grain_base
 import machwave.models.grain.fmm as grain_fmm
@@ -16,7 +17,7 @@ class StarGrainSegment(grain_fmm.FMMGrainSegment2D):
         point_length: float,
         point_width: float,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION,
+        grid_resolution: int = grain_fmm.DEFAULT_2D_GRID_RESOLUTION,
         density_ratio: float = 1.0,
     ) -> None:
         """
@@ -69,26 +70,26 @@ class StarGrainSegment(grain_fmm.FMMGrainSegment2D):
                 f"Point width must be positive, got {self.point_width}"
             )
 
-    def generate_initial_face_map(self) -> np.typing.NDArray[np.int_]:
-        """Return the initial face map for a star grain segment."""
+    def get_port_wall_distance(self) -> np.typing.NDArray[np.float64]:
+        """
+        Return the signed distance to the star port.
+
+        Each point is a triangle with its base of `point_width` centered on the axis
+        and its tip `point_length` from the axis.
+        """
         map_x, map_y = self.get_coordinate_grids()
-        core_map = self.get_empty_face_map()
-
         point_length_normalized = self.normalize(self.point_length)
-        point_width_normalized = self.normalize(self.point_width)
+        half_width_normalized = 0.5 * self.normalize(self.point_width)
 
-        radius = (map_x**2 + map_y**2) ** 0.5
-
-        for i in range(0, self.number_of_points):
+        points = []
+        for i in range(self.number_of_points):
             theta = 2 * np.pi / self.number_of_points * i
-            rect = abs(np.cos(theta) * map_x + np.sin(theta) * map_y)
-
-            width = (
-                point_width_normalized / 2 * (1 - (radius / point_length_normalized))
-            )
-            vect = rect < width
-            near = np.sin(theta) * map_x - np.cos(theta) * map_y > -0.025
-
-            core_map[np.logical_and(vect, near)] = 0
-
-        return core_map
+            point_direction = np.array([np.sin(theta), -np.cos(theta)])
+            base_direction = np.array([np.cos(theta), np.sin(theta)])
+            triangle = [
+                point_length_normalized * point_direction,
+                half_width_normalized * base_direction,
+                -half_width_normalized * base_direction,
+            ]
+            points.append(signed_distance.get_polygon(map_x, map_y, triangle))
+        return signed_distance.get_union(*points)

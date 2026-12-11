@@ -1,5 +1,6 @@
 import numpy as np
 
+import machwave.core.signed_distance as signed_distance
 import machwave.models.grain as grain
 import machwave.models.grain.base as grain_base
 import machwave.models.grain.fmm as grain_fmm
@@ -15,7 +16,7 @@ class RodAndTubeGrainSegment(grain_fmm.FMMGrainSegment2D):
         rod_outer_diameter: float,
         tube_inner_diameter: float,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION,
+        grid_resolution: int = grain_fmm.DEFAULT_2D_GRID_RESOLUTION,
         density_ratio: float = 1.0,
     ) -> None:
         """
@@ -60,19 +61,13 @@ class RodAndTubeGrainSegment(grain_fmm.FMMGrainSegment2D):
                 f"outer diameter ({self.outer_diameter})"
             )
 
-    def generate_initial_face_map(self) -> np.typing.NDArray[np.int_]:
-        """NOTE: Still needs to correctly implement wagon wheel ports."""
+    def get_port_wall_distance(self) -> np.typing.NDArray[np.float64]:
+        """Return the signed distance to the annular port between rod and tube."""
         map_x, map_y = self.get_coordinate_grids()
-        core_map = self.get_empty_face_map()
-
-        rod_outer_diameter_normalized = self.normalize(self.rod_outer_diameter)
-        tube_inner_diameter_normalized = self.normalize(self.tube_inner_diameter)
-
-        radius = np.sqrt(map_x**2 + map_y**2)
-
-        core_map[
-            (radius > rod_outer_diameter_normalized / 2)
-            & (radius < tube_inner_diameter_normalized / 2)
-        ] = 0
-
-        return core_map
+        rod = signed_distance.get_circle(
+            map_x, map_y, (0.0, 0.0), 0.5 * self.normalize(self.rod_outer_diameter)
+        )
+        tube_bore = signed_distance.get_circle(
+            map_x, map_y, (0.0, 0.0), 0.5 * self.normalize(self.tube_inner_diameter)
+        )
+        return signed_distance.get_intersection(-rod, tube_bore)

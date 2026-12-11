@@ -19,3 +19,13 @@ def test_get_cylinder_surface_area():
         pytest.approx(geometric.get_cylinder_surface_area(length, diameter), rel=1e-4)
         == expected_area
     )
+
+
+def test_polygon_signed_area_is_positive_counterclockwise():
+    rectangle = [(0.0, 0.0), (3.0, 0.0), (3.0, 2.0), (0.0, 2.0)]
+
+    assert geometric.get_polygon_signed_area(rectangle) == pytest.approx(6.0)
+    assert geometric.get_polygon_signed_area(rectangle[::-1]) == pytest.approx(-6.0)
+    assert geometric.get_polygon_signed_area(
+        [*rectangle, rectangle[0]]
+    ) == pytest.approx(6.0)
