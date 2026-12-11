@@ -525,7 +525,7 @@ The numerical steps are:
 
 | Step | Machwave |
 | --- | --- |
-| Sign, 2D | [`get_port_signed_distance`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_port_signed_distance], built from `machwave.core.signed_distance` |
+| Sign, 2D | [`get_port_wall_distance`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_port_wall_distance], built from `machwave.core.signed_distance` |
 | Sign, 3D | [`generate_initial_face_map`][machwave.models.grain.fmm._3d.FMMGrainSegment3D.generate_initial_face_map] |
 | Inhibit | [`get_initial_burning_surface`][machwave.models.grain.fmm.base.FMMGrainSegment.get_initial_burning_surface] |
 | Solve | [`get_regression_map`][machwave.models.grain.fmm.base.FMMGrainSegment.get_regression_map] and [`get_web_thickness`][machwave.models.grain.fmm.base.FMMGrainSegment.get_web_thickness] |

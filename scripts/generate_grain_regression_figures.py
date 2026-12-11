@@ -59,7 +59,7 @@ def write_svg(name: str, width: float, height: float, body: Iterable[str]) -> No
     (OUTPUT_DIRECTORY / name).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def text(
+def get_text_element(
     x: float,
     y: float,
     content: str,
@@ -74,7 +74,7 @@ def text(
     )
 
 
-def get_path_data(
+def get_svg_path(
     contours: Iterable[NDArray[np.float64]],
     origin: tuple[float, float],
     scale: float,
@@ -82,7 +82,7 @@ def get_path_data(
     minimum_step: float = 0.1,
 ) -> str:
     """
-    Return SVG path data for contours given as `(row, col)` node indices.
+    Return SVG path data for contours given as `(row, column)` node indices.
 
     Points are rounded to 0.1 px, and a point closer than `minimum_step` [px] to the
     last one kept is dropped.
@@ -90,9 +90,9 @@ def get_path_data(
     commands = []
     for contour in contours:
         points: list[tuple[float, float]] = []
-        for row, col in contour:
+        for row, column in contour:
             point = (
-                round(origin[0] + col * scale, 1),
+                round(origin[0] + column * scale, 1),
                 round(origin[1] + row * scale, 1),
             )
             if not points or math.dist(point, points[-1]) >= minimum_step:
@@ -117,7 +117,7 @@ def get_closed_contours(
     ]
 
 
-def get_star() -> geometries.StarGrainSegment:
+def build_star_segment() -> geometries.StarGrainSegment:
     """Return the 5-point star the explanation page uses."""
     return geometries.StarGrainSegment(
         length=LENGTH,
@@ -133,43 +133,43 @@ def write_sign_figure() -> None:
     body = []
 
     # one cell in 1D
-    port_value, propellant_value = -0.3, 0.7
-    wall_fraction = port_value / (port_value - propellant_value)
+    port_node_distance, propellant_node_distance = -0.3, 0.7
+    wall_fraction = port_node_distance / (port_node_distance - propellant_node_distance)
     left, right, zero_y, unit = 110.0, 320.0, 150.0, 70.0
     wall_x = left + wall_fraction * (right - left)
     body += [
-        text(30, 30, "One cell", 14),
+        get_text_element(30, 30, "One cell", 14),
         f'<line x1="{left - 30}" y1="{zero_y}" x2="{right + 30}" y2="{zero_y}" '
         f'stroke="{MUTED_COLOR}" stroke-width="1"/>',
-        text(right + 34, zero_y + 4, "φ = 0", 12, color=MUTED_COLOR),
-        f'<line x1="{left}" y1="{zero_y - port_value * unit}" x2="{right}" '
-        f'y2="{zero_y - propellant_value * unit}" stroke="{MUTED_COLOR}" '
+        get_text_element(right + 34, zero_y + 4, "φ = 0", 12, color=MUTED_COLOR),
+        f'<line x1="{left}" y1="{zero_y - port_node_distance * unit}" x2="{right}" '
+        f'y2="{zero_y - propellant_node_distance * unit}" stroke="{MUTED_COLOR}" '
         'stroke-width="1.5" stroke-dasharray="5 4"/>',
         f'<line x1="{left}" y1="{zero_y}" x2="{left}" '
-        f'y2="{zero_y - port_value * unit}" stroke="{MUTED_COLOR}"/>',
+        f'y2="{zero_y - port_node_distance * unit}" stroke="{MUTED_COLOR}"/>',
         f'<line x1="{right}" y1="{zero_y}" x2="{right}" '
-        f'y2="{zero_y - propellant_value * unit}" stroke="{MUTED_COLOR}"/>',
-        f'<circle cx="{left}" cy="{zero_y - port_value * unit:.1f}" r="7" '
+        f'y2="{zero_y - propellant_node_distance * unit}" stroke="{MUTED_COLOR}"/>',
+        f'<circle cx="{left}" cy="{zero_y - port_node_distance * unit:.1f}" r="7" '
         f'fill="{PORT_COLOR}" stroke="{TEXT_COLOR}"/>',
-        f'<circle cx="{right}" cy="{zero_y - propellant_value * unit:.1f}" r="7" '
+        f'<circle cx="{right}" cy="{zero_y - propellant_node_distance * unit:.1f}" r="7" '
         f'fill="{PROPELLANT_COLOR}" stroke="{TEXT_COLOR}"/>',
-        text(
+        get_text_element(
             left - 12,
-            zero_y - port_value * unit + 4,
+            zero_y - port_node_distance * unit + 4,
             'φ<tspan baseline-shift="sub" font-size="9">i</tspan> = −0.3',
             12,
             "end",
         ),
-        text(
+        get_text_element(
             right,
-            zero_y - propellant_value * unit - 14,
+            zero_y - propellant_node_distance * unit - 14,
             'φ<tspan baseline-shift="sub" font-size="9">j</tspan> = +0.7',
             12,
             "middle",
         ),
         f'<line x1="{wall_x:.1f}" y1="{zero_y - 60}" x2="{wall_x:.1f}" '
         f'y2="{zero_y + 60}" stroke="{BURNING_COLOR}" stroke-width="3"/>',
-        text(wall_x, zero_y + 76, f"θ = {wall_fraction:.1f}", 12),
+        get_text_element(wall_x, zero_y + 76, f"θ = {wall_fraction:.1f}", 12),
     ]
 
     # nodes around the wall of a 30.71 mm circular port, 100 nodes
@@ -182,48 +182,53 @@ def write_sign_figure() -> None:
         grid_resolution=COARSE_GRID_RESOLUTION,
     )
     node_spacings_per_unit = (COARSE_GRID_RESOLUTION - 1) / 2
-    port_distance = segment.get_port_signed_distance() * node_spacings_per_unit
+    port_distance = segment.get_port_wall_distance() * node_spacings_per_unit
     window_size = 6
-    first_row, first_col = 59, 57
+    first_row, first_column = 59, 57
     window = port_distance[
-        first_row : first_row + window_size, first_col : first_col + window_size
+        first_row : first_row + window_size, first_column : first_column + window_size
     ]
     origin, spacing = (420.0, 60.0), 44.0
-    signed_distance_wall = get_path_data(
+    port_wall_path = get_svg_path(
         fmm_contours.get_iso_contours(window, 0.0), origin, spacing, False
     )
     body += [
-        text(400, 30, "Circular port of 30.71 mm, 100 nodes", 14),
+        get_text_element(400, 30, "Circular port of 30.71 mm, 100 nodes", 14),
         '<clipPath id="window"><rect x="408" y="48" width="244" height="244"/>'
         "</clipPath>",
-        f'<path d="{signed_distance_wall}" '
+        f'<path d="{port_wall_path}" '
         f'fill="none" stroke="{BURNING_COLOR}" stroke-width="3" '
         'clip-path="url(#window)"/>',
     ]
     for row in range(window_size):
-        for col in range(window_size):
-            value = float(window[row, col])
-            x = origin[0] + col * spacing
+        for column in range(window_size):
+            wall_distance_in_spacings = float(window[row, column])
+            x = origin[0] + column * spacing
             y = origin[1] + row * spacing
-            fill = PORT_COLOR if value < 0 else PROPELLANT_COLOR
+            fill = PORT_COLOR if wall_distance_in_spacings < 0 else PROPELLANT_COLOR
             body += [
                 f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="{fill}" '
                 f'stroke="{TEXT_COLOR}"/>',
-                text(x + 7, y - 7, f"{value:+.1f}".replace("-", "−"), 10),
+                get_text_element(
+                    x + 7,
+                    y - 7,
+                    f"{wall_distance_in_spacings:+.1f}".replace("-", "−"),
+                    10,
+                ),
             ]
 
     legend_y = 320.0
     body += [
         f'<line x1="30" y1="{legend_y}" x2="60" y2="{legend_y}" '
         f'stroke="{BURNING_COLOR}" stroke-width="3"/>',
-        text(68, legend_y + 4, "Wall from the signed distance", 12),
+        get_text_element(68, legend_y + 4, "Port wall", 12),
         f'<circle cx="290" cy="{legend_y}" r="5" fill="{PORT_COLOR}" '
         f'stroke="{TEXT_COLOR}"/>',
-        text(300, legend_y + 4, "φ &lt; 0", 12),
+        get_text_element(300, legend_y + 4, "φ &lt; 0", 12),
         f'<circle cx="360" cy="{legend_y}" r="5" fill="{PROPELLANT_COLOR}" '
         f'stroke="{TEXT_COLOR}"/>',
-        text(370, legend_y + 4, "φ &gt; 0", 12),
-        text(
+        get_text_element(370, legend_y + 4, "φ &gt; 0", 12),
+        get_text_element(
             30,
             legend_y + 26,
             "φ in node spacings",
@@ -239,26 +244,26 @@ def draw_inhibit_panel(
 ) -> list[str]:
     """Return one panel of the inhibit figure: field sign, mask and burning surface."""
     surface = segment.get_initial_burning_surface()
-    field_values = np.asarray(np.ma.getdata(surface), dtype=np.float64)
+    surface_field = np.asarray(np.ma.getdata(surface), dtype=np.float64)
     excluded_mask = np.ma.getmaskarray(surface)
     size = 190.0
     top = 50.0
     scale = size / (segment.grid_resolution - 1)
     origin = (left, top)
     clip_id = f"panel{int(left)}"
-    port_path = get_path_data(
-        get_closed_contours(field_values, 0.0), origin, scale, True
+    port_path = get_svg_path(
+        get_closed_contours(surface_field, 0.0), origin, scale, True
     )
-    mask_path = get_path_data(
+    mask_path = get_svg_path(
         get_closed_contours(-excluded_mask.astype(np.float64), -0.5),
         origin,
         scale,
         True,
     )
     burning_contours = fmm_contours.get_iso_contours(
-        field_values, 0.0, mask=~excluded_mask
+        surface_field, 0.0, mask=~excluded_mask
     )
-    burning_path = get_path_data(burning_contours, origin, scale, False)
+    burning_path = get_svg_path(burning_contours, origin, scale, False)
     return [
         f'<clipPath id="{clip_id}"><rect x="{left - 6}" y="{top - 6}" '
         f'width="{size + 12}" height="{size + 12}"/></clipPath>',
@@ -272,7 +277,7 @@ def draw_inhibit_panel(
         f'<path d="{burning_path}" fill="none" stroke="{BURNING_COLOR}" '
         'stroke-width="3" stroke-linejoin="round"/>',
         "</g>",
-        text(left + size / 2, top + size + 30, title, 13, "middle"),
+        get_text_element(left + size / 2, top + size + 30, title, 13, "middle"),
     ]
 
 
@@ -295,7 +300,7 @@ def write_inhibit_figure() -> None:
         f'<rect width="6" height="6" fill="#ffffff"/>'
         f'<line x1="0" y1="0" x2="0" y2="6" stroke="{MASK_COLOR}" '
         'stroke-width="2"/></pattern></defs>',
-        text(
+        get_text_element(
             30,
             30,
             "Initial burning surface of a D grain, slot offset 19.37 mm, 100 nodes",
@@ -316,15 +321,15 @@ def write_inhibit_figure() -> None:
     body += [
         f'<rect x="40" y="{legend_y - 8}" width="16" height="16" '
         f'fill="{PROPELLANT_COLOR}"/>',
-        text(62, legend_y + 5, "Field &gt; 0", 12),
+        get_text_element(62, legend_y + 5, "Field &gt; 0", 12),
         f'<rect x="150" y="{legend_y - 8}" width="16" height="16" '
         f'fill="{PORT_COLOR}" stroke="{BORDER_COLOR}"/>',
-        text(172, legend_y + 5, "Field &lt; 0", 12),
+        get_text_element(172, legend_y + 5, "Field &lt; 0", 12),
         f'<rect x="260" y="{legend_y - 8}" width="16" height="16" fill="url(#hatch)"/>',
-        text(282, legend_y + 5, "Masked", 12),
+        get_text_element(282, legend_y + 5, "Masked", 12),
         f'<line x1="360" y1="{legend_y}" x2="390" y2="{legend_y}" '
         f'stroke="{BURNING_COLOR}" stroke-width="3"/>',
-        text(398, legend_y + 5, "Initial burning surface", 12),
+        get_text_element(398, legend_y + 5, "Initial burning surface", 12),
     ]
     write_svg("inhibit.svg", 720, 330, body)
 
@@ -339,13 +344,13 @@ def get_color_between(start_color: str, end_color: str, fraction: float) -> str:
 
 def write_solve_figure() -> None:
     """Write the solve step: burning fronts of a 5-point star at equal web levels."""
-    segment = get_star()
+    segment = build_star_segment()
     size = 280.0
     left, top = 30.0, 50.0
     scale = size / (segment.grid_resolution - 1)
     web_thickness = segment.get_web_thickness()
     regression_map = segment.get_regression_map()
-    port_path = get_path_data(
+    port_path = get_svg_path(
         get_closed_contours(
             np.ma.filled(regression_map, float(np.max(regression_map)) + 1.0), 0.0
         ),
@@ -355,7 +360,7 @@ def write_solve_figure() -> None:
     )
     center = (left + size / 2, top + size / 2)
     body = [
-        text(30, 30, "Burning front of a 5-point star, 400 nodes", 14),
+        get_text_element(30, 30, "Burning front of a 5-point star, 400 nodes", 14),
         '<clipPath id="casing">'
         f'<circle cx="{center[0]}" cy="{center[1]}" r="{size / 2}"/></clipPath>',
         f'<circle cx="{center[0]}" cy="{center[1]}" r="{size / 2 + 6}" '
@@ -369,7 +374,7 @@ def write_solve_figure() -> None:
         fraction = level_index / (SOLVE_WEB_LEVEL_COUNT - 1)
         color = get_color_between(BURNING_COLOR, CASING_COLOR, fraction)
         width = 3.0 if level_index == 0 else 1.5
-        path = get_path_data(
+        path = get_svg_path(
             segment.get_contours(web_distance), (left, top), scale, False
         )
         body.append(
@@ -384,17 +389,17 @@ def write_solve_figure() -> None:
     body += [
         f'<line x1="{legend_x}" y1="90" x2="{legend_x + 30}" y2="90" '
         f'stroke="{BURNING_COLOR}" stroke-width="3"/>',
-        text(legend_x + 38, 94, "Initial burning surface, w = 0", 12),
+        get_text_element(legend_x + 38, 94, "Initial burning surface, w = 0", 12),
         f'<line x1="{legend_x}" y1="120" x2="{legend_x + 30}" y2="120" '
         f'stroke="{get_color_between(BURNING_COLOR, CASING_COLOR, 0.6)}" '
         'stroke-width="1.5"/>',
-        text(
+        get_text_element(
             legend_x + 38,
             124,
             f"Front every {level_spacing_mm:.2f} mm of web",
             12,
         ),
-        text(
+        get_text_element(
             legend_x,
             160,
             f"Web thickness "
@@ -402,7 +407,7 @@ def write_solve_figure() -> None:
             12,
             color=MUTED_COLOR,
         ),
-        text(
+        get_text_element(
             legend_x,
             180,
             "Fronts past the casing are clipped at it",
@@ -425,7 +430,7 @@ def get_burned_region_path(
     """Return the region burned at a web distance, before clipping at the casing."""
     regression_map = segment.get_regression_map()
     field = np.ma.filled(regression_map, float(np.max(regression_map)) + 1.0)
-    return get_path_data(
+    return get_svg_path(
         get_closed_contours(
             np.asarray(field, dtype=np.float64), segment.normalize(web_distance)
         ),
@@ -439,7 +444,7 @@ def get_burned_region_path(
 def write_geometry_animation() -> None:
     """Write the regression of four 2D geometries as a looping SMIL animation."""
     segments = [
-        ("Star", get_star()),
+        ("Star", build_star_segment()),
         (
             "Rod and tube",
             geometries.RodAndTubeGrainSegment(
@@ -491,12 +496,12 @@ def write_geometry_animation() -> None:
             if frame == 0:
                 body.append(f'<path d="{path}" {style}/>')
                 continue
-            appear = ANIMATION_BURN_SHARE * frame / ANIMATION_FRAME_COUNT
-            fade_start = appear - ANIMATION_BURN_SHARE / ANIMATION_FRAME_COUNT
+            appear_time = ANIMATION_BURN_SHARE * frame / ANIMATION_FRAME_COUNT
+            fade_start = appear_time - ANIMATION_BURN_SHARE / ANIMATION_FRAME_COUNT
             body.append(
                 f'<path d="{path}" {style} opacity="0"><animate '
                 'attributeName="opacity" values="0;0;1;1" '
-                f'keyTimes="0;{fade_start:.4f};{appear:.4f};1" '
+                f'keyTimes="0;{fade_start:.4f};{appear_time:.4f};1" '
                 f'dur="{ANIMATION_DURATION:g}s" repeatCount="indefinite"/></path>'
             )
         body += [
@@ -504,7 +509,7 @@ def write_geometry_animation() -> None:
             f'<circle cx="{center_x}" cy="{center_y}" '
             f'r="{propellant_radius + casing_width / 2}" fill="none" '
             f'stroke="{CASING_COLOR}" stroke-width="{casing_width}"/>',
-            text(center_x, 190, title, 13, "middle"),
+            get_text_element(center_x, 190, title, 13, "middle"),
         ]
     write_svg("geometry_animations.svg", 688, 212, body)
 
@@ -528,23 +533,29 @@ def write_closed_form_figure() -> None:
             + (ratio_maximum - area_ratio) / (ratio_maximum - ratio_minimum) * height,
         )
 
-    body = [text(30, 30, "Burn area of a BATES segment, 100 mm casing, 40 mm port", 14)]
+    body = [
+        get_text_element(
+            30, 30, "Burn area of a BATES segment, 100 mm casing, 40 mm port", 14
+        )
+    ]
     for tick_index in range(7):
         area_ratio = ratio_minimum + 0.2 * tick_index
         x, y = get_point(0.0, area_ratio)
         body += [
             f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{x + width:.1f}" y2="{y:.1f}" '
             f'stroke="{BORDER_COLOR}"/>',
-            text(x - 8, y + 4, f"{area_ratio:.1f}", 11, "end", MUTED_COLOR),
+            get_text_element(x - 8, y + 4, f"{area_ratio:.1f}", 11, "end", MUTED_COLOR),
         ]
     for tick_index in range(5):
         web_fraction = 0.25 * tick_index
         x, y = get_point(web_fraction, ratio_minimum)
-        body.append(text(x, y + 18, f"{web_fraction:g}", 11, "middle", MUTED_COLOR))
+        body.append(
+            get_text_element(x, y + 18, f"{web_fraction:g}", 11, "middle", MUTED_COLOR)
+        )
     body += [
         f'<rect x="{left}" y="{top}" width="{width}" height="{height}" fill="none" '
         f'stroke="{MASK_COLOR}"/>',
-        text(
+        get_text_element(
             left + width / 2,
             top + height + 40,
             "Web burned / web thickness",
@@ -577,8 +588,8 @@ def write_closed_form_figure() -> None:
             'stroke-linejoin="round"/>',
             f'<line x1="{legend_x}" y1="{legend_y}" x2="{legend_x + 30}" '
             f'y2="{legend_y}" stroke="{color}" stroke-width="2.5"/>',
-            text(legend_x + 38, legend_y + 4, label, 12),
-            text(
+            get_text_element(legend_x + 38, legend_y + 4, label, 12),
+            get_text_element(
                 legend_x + 38,
                 legend_y + 20,
                 f"Length {length_mm:.0f} mm",
