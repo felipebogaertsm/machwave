@@ -56,7 +56,7 @@ ROUND_OFF_TOLERANCE = 1e-9
 class _PseudoFinocylSegment(fmm.FMMGrainSegment2D):
     """Circular core with rectangular slots, the 2D pseudo-finocyl study shape."""
 
-    def get_port_signed_distance(self) -> np.typing.NDArray[np.float64]:
+    def get_port_wall_distance(self) -> np.typing.NDArray[np.float64]:
         map_x, map_y = self.get_coordinate_grids()
         core_radius = 0.5 * self.normalize(PSEUDO_FINOCYL_CORE_DIAMETER)
         slot_half_width = 0.5 * self.normalize(PSEUDO_FINOCYL_SLOT_WIDTH)
@@ -226,7 +226,7 @@ GEOMETRY_BUILDERS = [
 ]
 
 
-def _get_web_levels(segment):
+def _get_web_distances(segment):
     return np.linspace(0.0, segment.get_web_thickness(), fmm_2d.WEB_LEVEL_COUNT)
 
 
@@ -301,12 +301,14 @@ def test_burn_area_between_web_levels_follows_the_traced_contour(build):
 
 def test_pseudo_finocyl_burn_area_at_each_web_level_is_the_traced_contour():
     segment = _build_pseudo_finocyl(MEDIUM_GRID)
-    web_levels = _get_web_levels(segment)
+    web_distances = _get_web_distances(segment)
 
-    table = [segment.get_burn_area(float(web_distance)) for web_distance in web_levels]
+    table = [
+        segment.get_burn_area(float(web_distance)) for web_distance in web_distances
+    ]
     traced = [
         _get_traced_burn_area(segment, float(web_distance))
-        for web_distance in web_levels
+        for web_distance in web_distances
     ]
 
     assert table == pytest.approx(traced, rel=ROUND_OFF_TOLERANCE)
