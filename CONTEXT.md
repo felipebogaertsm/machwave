@@ -14,21 +14,17 @@ _Avoid_: Core wall, inner wall
 **Initial burning surface**:
 Every propellant surface that burns from ignition.
 It is the port wall, plus the outer surface when the casing does not inhibit it.
-_Avoid_: Initial face, ignition front
+_Avoid_: Initial face, ignition front, seed
 
 **Signed distance**:
 A field that is negative in the port and positive in the propellant, and close to the true distance to the port wall within one cell of it.
 _Avoid_: Level set, distance map
 
-**Seed**:
-The field the regression starts from, whose zero level is the initial burning surface.
-_Avoid_: Initial map, masked face
-
 **Sign**:
 The first step of the regression, in which a geometry describes its port wall as a signed distance.
 
 **Inhibit**:
-The second step of the regression, in which inhibited surfaces are removed from the seed and the port is clipped at the casing.
+The second step of the regression, in which the port is clipped at the casing and the inhibited surfaces are applied, giving the initial burning surface.
 
 **Solve**:
 The third step of the regression, in which the distance from the initial burning surface is computed for the whole cross-section.

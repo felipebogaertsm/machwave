@@ -104,30 +104,33 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         casing_radius = self.normalize(0.5 * self.outer_diameter)
         return signed_distance.get_circle(map_x, map_y, (0.0, 0.0), casing_radius)
 
-    def _get_initial_seed(self) -> NDArray[np.float64]:
+    def _get_port(self) -> NDArray[np.float64]:
         return self.get_port_signed_distance()
 
-    def _inhibit(self, initial_seed: np.ndarray) -> np.ma.MaskedArray:
+    def _inhibit(self, port: np.ndarray) -> np.ma.MaskedArray:
         """
         Return the port clipped at the casing, with the inhibited surfaces applied.
 
-        An exposed outer surface seeds from the casing and leaves the outside unmasked
-        for the solve, which masks it again. An inhibited port is masked.
+        An exposed outer surface adds the casing to the initial burning surface and
+        leaves the outside unmasked for the solve, which masks it again. An inhibited
+        port is masked.
         """
         casing = self._get_casing_signed_distance()
-        port = signed_distance.get_intersection(initial_seed, casing)
-        seed = port
-        excluded_mask = np.zeros(port.shape, dtype=bool)
+        clipped_port = signed_distance.get_intersection(port, casing)
+        initial_burning_surface = clipped_port
+        excluded_mask = np.zeros(clipped_port.shape, dtype=bool)
         if self.inhibited_surfaces.outer_surface:
             excluded_mask |= self.get_outer_diameter_mask()
         else:
-            seed = signed_distance.get_union(seed, -casing)
+            initial_burning_surface = signed_distance.get_union(
+                initial_burning_surface, -casing
+            )
         if self.inhibited_surfaces.inner_surface:
-            excluded_mask |= port < 0
-        return np.ma.MaskedArray(seed, excluded_mask)
+            excluded_mask |= clipped_port < 0
+        return np.ma.MaskedArray(initial_burning_surface, excluded_mask)
 
-    def _solve(self, seed: np.ma.MaskedArray) -> np.ndarray:
-        regression_map = super()._solve(seed)
+    def _solve(self, initial_burning_surface: np.ma.MaskedArray) -> np.ndarray:
+        regression_map = super()._solve(initial_burning_surface)
         return np.ma.MaskedArray(
             np.ma.getdata(regression_map),
             mask=np.ma.getmaskarray(regression_map) | self.get_outer_diameter_mask(),

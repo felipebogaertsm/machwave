@@ -59,9 +59,9 @@ Here is a step by step flow of how it works:
 
 ### 2. Compute the regression distance map
 
-1. The initial seed is combined with the circular mask and the inhibited surfaces
-   (`get_seed`) to create a `MaskedArray`. This ensures FMM only operates within the
-   valid grain region.
+1. The port is combined with the circular mask and the inhibited surfaces
+   (`get_initial_burning_surface`) to create a `MaskedArray`. This ensures FMM only
+   operates within the valid grain region.
 
    Example masked face (-- = masked):
 
