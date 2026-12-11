@@ -193,7 +193,7 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
         length: float,
         outer_diameter: float,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = fmm_base.DEFAULT_GRID_RESOLUTION,
+        grid_resolution: int = fmm_base.DEFAULT_3D_GRID_RESOLUTION,
         density_ratio: float = 1.0,
     ) -> None:
         self.burn_area_interpolator: Callable[[float], float] | None = None
