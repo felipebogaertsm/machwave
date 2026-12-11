@@ -1,4 +1,4 @@
-"""Tests that FMM seed inhibition is applied correctly for 2D and 3D grains."""
+"""Tests that FMM inhibition is applied correctly for 2D and 3D grains."""
 
 import numpy as np
 
@@ -36,8 +36,8 @@ def _in_port(segment):
     return segment.get_port_signed_distance() < 0
 
 
-def _is_masked(seed):
-    return np.ma.getmaskarray(seed)
+def _is_masked(surface):
+    return np.ma.getmaskarray(surface)
 
 
 def _is_burning_end(segment, idx: int) -> bool:
@@ -57,21 +57,21 @@ def _is_burning_end(segment, idx: int) -> bool:
 
 def test_2d_outer_surface_inhibited_by_default():
     seg = grain_geometries.StarGrainSegment(**STAR_PARAMS)
-    seed = seg.get_seed()
+    surface = seg.get_initial_burning_surface()
 
-    assert np.all(_is_masked(seed)[_outside_casing(seg)])
+    assert np.all(_is_masked(surface)[_outside_casing(seg)])
 
 
-def test_2d_outer_surface_exposed_seeds_from_the_casing():
+def test_2d_outer_surface_exposed_burns_from_the_casing():
     seg = grain_geometries.StarGrainSegment(
         **STAR_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(outer_surface=False),
     )
-    seed = seg.get_seed()
+    surface = seg.get_initial_burning_surface()
     outside = _outside_casing(seg)
 
-    assert not np.any(_is_masked(seed)[outside])
-    assert np.all(np.ma.getdata(seed)[outside] <= 0)
+    assert not np.any(_is_masked(surface)[outside])
+    assert np.all(np.ma.getdata(surface)[outside] <= 0)
     assert np.all(np.ma.getmaskarray(seg.get_regression_map())[outside])
 
 
@@ -80,11 +80,11 @@ def test_2d_outer_surface_exposed_seeds_from_the_casing():
 
 def test_2d_inner_surface_exposed_by_default():
     seg = grain_geometries.StarGrainSegment(**STAR_PARAMS)
-    seed = seg.get_seed()
+    surface = seg.get_initial_burning_surface()
     port = _in_port(seg)
 
-    assert not np.any(_is_masked(seed)[port])
-    assert np.all(np.ma.getdata(seed)[port] < 0)
+    assert not np.any(_is_masked(surface)[port])
+    assert np.all(np.ma.getdata(surface)[port] < 0)
 
 
 def test_2d_inner_surface_inhibited_masks_the_port():
@@ -92,9 +92,9 @@ def test_2d_inner_surface_inhibited_masks_the_port():
         **STAR_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(inner_surface=True),
     )
-    seed = seg.get_seed()
+    surface = seg.get_initial_burning_surface()
 
-    assert np.all(_is_masked(seed)[_in_port(seg)])
+    assert np.all(_is_masked(surface)[_in_port(seg)])
     assert not seg.has_cross_section_regression
 
 
@@ -108,11 +108,11 @@ def test_2d_outer_exposed_inner_inhibited():
             outer_surface=False, inner_surface=True
         ),
     )
-    seed = seg.get_seed()
+    surface = seg.get_initial_burning_surface()
     outside = _outside_casing(seg)
 
-    assert np.all(_is_masked(seed)[_in_port(seg)])
-    assert np.all(np.ma.getdata(seed)[outside] <= 0)
+    assert np.all(_is_masked(surface)[_in_port(seg)])
+    assert np.all(np.ma.getdata(surface)[outside] <= 0)
     assert seg.has_cross_section_regression
 
 
@@ -182,7 +182,7 @@ def test_3d_outer_exposed_upper_end_inhibited():
             outer_surface=False, upper_end=True
         ),
     )
-    mf = seg.get_seed()
+    mf = seg.get_initial_burning_surface()
 
     from scipy.ndimage import binary_erosion
 
@@ -205,7 +205,7 @@ def test_3d_outer_exposed_lower_end_inhibited():
             outer_surface=False, lower_end=True
         ),
     )
-    mf = seg.get_seed()
+    mf = seg.get_initial_burning_surface()
 
     from scipy.ndimage import binary_erosion
 
