@@ -49,8 +49,8 @@ MEDIUM_GRID_TOLERANCE = 1e-2
 STAR_MEDIUM_GRID_TOLERANCE = 2e-2
 CIRCLE_AREA_TOLERANCE = 1e-4
 # marching squares on a linear field is second order
-SEED_CONTOUR_ORDER = 2.0
-SEED_CONTOUR_ORDER_TOLERANCE = 0.2
+INITIAL_BURNING_SURFACE_ORDER = 2.0
+INITIAL_BURNING_SURFACE_ORDER_TOLERANCE = 0.2
 
 
 def _build_circle(grid_resolution, port_diameter=CIRCLE_DIAMETER, **overrides):
@@ -295,7 +295,7 @@ def test_initial_burning_surface_of_a_circle_converges_at_second_order():
     observed_orders = np.log2(np.asarray(errors[:-1]) / np.asarray(errors[1:]))
 
     assert observed_orders == pytest.approx(
-        SEED_CONTOUR_ORDER, abs=SEED_CONTOUR_ORDER_TOLERANCE
+        INITIAL_BURNING_SURFACE_ORDER, abs=INITIAL_BURNING_SURFACE_ORDER_TOLERANCE
     )
 
 
