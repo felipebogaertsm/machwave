@@ -69,7 +69,7 @@ class MultiPortGrainSegment(grain_fmm.FMMGrainSegment2D):
                 f"Port radial count must be positive, got {self.port_radial_count}"
             )
 
-    def get_port_signed_distance(self) -> np.typing.NDArray[np.float64]:
+    def get_port_wall_distance(self) -> np.typing.NDArray[np.float64]:
         """
         Return the signed distance to the circular ports.
 

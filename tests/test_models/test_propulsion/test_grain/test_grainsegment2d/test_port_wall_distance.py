@@ -147,11 +147,11 @@ def _get_wagon_wheel_perimeter():
     return 2 * math.pi * core_radius + WAGON_WHEEL_PORT_COUNT * spoke_port
 
 
-def _relative_error(measured, exact):
+def _get_relative_error(measured, exact):
     return abs(measured - exact) / exact
 
 
-def _star_reference_port(map_x, map_y, segment):
+def _get_star_reference_port(map_x, map_y, segment):
     radius = np.hypot(map_x, map_y)
     point_length = segment.normalize(STAR_POINT_LENGTH)
     point_width = segment.normalize(STAR_POINT_WIDTH)
@@ -166,7 +166,7 @@ def _star_reference_port(map_x, map_y, segment):
     return port
 
 
-def _wagon_wheel_reference_port(map_x, map_y, segment):
+def _get_wagon_wheel_reference_port(map_x, map_y, segment):
     radius = np.hypot(map_x, map_y)
     port = radius < segment.normalize(WAGON_WHEEL["core_diameter"]) / 2
     port_count = segment.number_of_ports
@@ -184,7 +184,7 @@ def _wagon_wheel_reference_port(map_x, map_y, segment):
     return port
 
 
-def _multi_port_reference_port(map_x, map_y, segment):
+def _get_multi_port_reference_port(map_x, map_y, segment):
     port = np.zeros_like(map_x, dtype=bool)
     for radial_index in range(3):
         angle = 2 * np.pi * radial_index / 3
@@ -196,11 +196,11 @@ def _multi_port_reference_port(map_x, map_y, segment):
     return port
 
 
-def _slot_reference_port(map_x, map_y, segment):
+def _get_slot_reference_port(map_x, map_y, segment):
     return map_x > segment.normalize(SLOT_OFFSET)
 
 
-def _rod_and_tube_reference_port(map_x, map_y, segment):
+def _get_rod_and_tube_reference_port(map_x, map_y, segment):
     radius = np.hypot(map_x, map_y)
     return (radius > segment.normalize(ROD_OUTER_DIAMETER) / 2) & (
         radius < segment.normalize(TUBE_INNER_DIAMETER) / 2
@@ -211,15 +211,15 @@ def _rod_and_tube_reference_port(map_x, map_y, segment):
 @pytest.mark.parametrize(
     ("build", "reference_port"),
     [
-        (_build_star, _star_reference_port),
-        (_build_wagon_wheel, _wagon_wheel_reference_port),
+        (_build_star, _get_star_reference_port),
+        (_build_wagon_wheel, _get_wagon_wheel_reference_port),
         (
             functools.partial(_build_wagon_wheel, number_of_ports=4),
-            _wagon_wheel_reference_port,
+            _get_wagon_wheel_reference_port,
         ),
-        (_build_multi_port, _multi_port_reference_port),
-        (_build_slot, _slot_reference_port),
-        (_build_rod_and_tube, _rod_and_tube_reference_port),
+        (_build_multi_port, _get_multi_port_reference_port),
+        (_build_slot, _get_slot_reference_port),
+        (_build_rod_and_tube, _get_rod_and_tube_reference_port),
     ],
 )
 def test_port_sign_agrees_with_cell_inequalities_away_from_the_wall(
@@ -233,10 +233,10 @@ def test_port_sign_agrees_with_cell_inequalities_away_from_the_wall(
     )
     away_from_wall = nodes_to_wall > SIGN_MARGIN_IN_NODE_SPACINGS
 
-    port_signed_distance = segment.get_port_signed_distance()
+    port_wall_distance = segment.get_port_wall_distance()
 
     assert np.array_equal(
-        port_signed_distance[away_from_wall] < 0, is_port[away_from_wall]
+        port_wall_distance[away_from_wall] < 0, is_port[away_from_wall]
     )
 
 
@@ -253,7 +253,7 @@ def test_circle_and_slot_ignition_perimeters_hold_on_every_grid(
 ):
     perimeter = build(grid_resolution).get_core_perimeter(0.0)
 
-    assert _relative_error(perimeter, exact_perimeter) < tolerance
+    assert _get_relative_error(perimeter, exact_perimeter) < tolerance
 
 
 @pytest.mark.parametrize(
@@ -266,10 +266,10 @@ def test_circle_and_slot_ignition_perimeters_hold_on_every_grid(
 def test_circle_and_slot_ignition_perimeters_approach_the_exact_value(
     build, exact_perimeter
 ):
-    coarse_error = _relative_error(
+    coarse_error = _get_relative_error(
         build(COARSE_GRID).get_core_perimeter(0.0), exact_perimeter
     )
-    fine_error = _relative_error(
+    fine_error = _get_relative_error(
         build(FINE_GRID).get_core_perimeter(0.0), exact_perimeter
     )
 
@@ -289,7 +289,9 @@ def test_initial_burning_surface_of_a_circle_converges_at_second_order():
             for contour in fmm_contours.get_iso_contours(surface, 0.0)
         )
         errors.append(
-            _relative_error(segment.cells_to_meters(contour_length), exact_perimeter)
+            _get_relative_error(
+                segment.cells_to_meters(contour_length), exact_perimeter
+            )
         )
 
     observed_orders = np.log2(np.asarray(errors[:-1]) / np.asarray(errors[1:]))
@@ -306,7 +308,7 @@ def test_exposed_outer_surface_adds_the_exact_casing_perimeter():
     )
 
     assert (
-        _relative_error(
+        _get_relative_error(
             segment.get_core_perimeter(0.0),
             math.pi * (CIRCLE_DIAMETER + OUTER_DIAMETER),
         )
@@ -331,13 +333,13 @@ def test_exposed_outer_surface_adds_the_exact_casing_perimeter():
 def test_ignition_perimeter_on_the_medium_grid(build, exact_perimeter, tolerance):
     perimeter = build(MEDIUM_GRID).get_core_perimeter(0.0)
 
-    assert _relative_error(perimeter, exact_perimeter) < tolerance
+    assert _get_relative_error(perimeter, exact_perimeter) < tolerance
 
 
 def test_initial_port_area_of_a_circle():
     area = _build_circle(MEDIUM_GRID).get_initial_port_area()
 
-    assert _relative_error(area, math.pi * (0.5 * CIRCLE_DIAMETER) ** 2) < (
+    assert _get_relative_error(area, math.pi * (0.5 * CIRCLE_DIAMETER) ** 2) < (
         CIRCLE_AREA_TOLERANCE
     )
 
@@ -346,7 +348,7 @@ def test_initial_port_area_excludes_the_rod_of_a_rod_and_tube():
     area = _build_rod_and_tube(MEDIUM_GRID).get_initial_port_area()
 
     exact_area = 0.25 * math.pi * (TUBE_INNER_DIAMETER**2 - ROD_OUTER_DIAMETER**2)
-    assert _relative_error(area, exact_area) < CIRCLE_AREA_TOLERANCE
+    assert _get_relative_error(area, exact_area) < CIRCLE_AREA_TOLERANCE
 
 
 def test_slot_near_the_casing_is_clipped_at_the_casing():
@@ -362,11 +364,11 @@ def test_slot_near_the_casing_is_clipped_at_the_casing():
         np.ma.getdata(segment.get_initial_burning_surface())[beyond_casing] > 0
     )
     assert (
-        _relative_error(segment.get_initial_port_area(), circular_segment_area)
+        _get_relative_error(segment.get_initial_port_area(), circular_segment_area)
         < MEDIUM_GRID_TOLERANCE
     )
     assert (
-        _relative_error(segment.get_core_perimeter(0.0), _get_chord(slot_offset))
+        _get_relative_error(segment.get_core_perimeter(0.0), _get_chord(slot_offset))
         < MEDIUM_GRID_TOLERANCE
     )
 
@@ -391,10 +393,10 @@ def test_slot_near_the_casing_is_clipped_at_the_casing():
 def test_wall_on_nodes_matches_a_wall_between_nodes(
     build, wall_on_nodes, wall_between_nodes, exact
 ):
-    on_nodes_error = _relative_error(
+    on_nodes_error = _get_relative_error(
         build(wall_on_nodes).get_core_perimeter(0.0), exact(wall_on_nodes)
     )
-    between_nodes_error = _relative_error(
+    between_nodes_error = _get_relative_error(
         build(wall_between_nodes).get_core_perimeter(0.0), exact(wall_between_nodes)
     )
 

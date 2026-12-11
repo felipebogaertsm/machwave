@@ -92,7 +92,7 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         return self.outer_diameter_mask
 
     @abstractmethod
-    def get_port_signed_distance(self) -> NDArray[np.float64]:
+    def get_port_wall_distance(self) -> NDArray[np.float64]:
         """
         Return the signed distance to the port wall on the coordinate grids.
 
@@ -106,7 +106,7 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
     def get_initial_port_area(self) -> float:
         """Return the port area before ignition [m^2], enclosed by the port wall."""
         port = signed_distance.get_intersection(
-            self.get_port_signed_distance(), self._get_casing_signed_distance()
+            self.get_port_wall_distance(), self._get_casing()
         )
         closed_port = np.pad(port, 1, constant_values=float(np.max(port)))
         area_in_cells = sum(
@@ -115,13 +115,13 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         )
         return float(self.cells_to_square_meters(abs(area_in_cells)))
 
-    def _get_casing_signed_distance(self) -> NDArray[np.float64]:
+    def _get_casing(self) -> NDArray[np.float64]:
         map_x, map_y = self.get_coordinate_grids()
         casing_radius = self.normalize(0.5 * self.outer_diameter)
         return signed_distance.get_circle(map_x, map_y, (0.0, 0.0), casing_radius)
 
     def _get_port(self) -> NDArray[np.float64]:
-        return self.get_port_signed_distance()
+        return self.get_port_wall_distance()
 
     def _inhibit(self, port: np.ndarray) -> np.ma.MaskedArray:
         """
@@ -131,7 +131,7 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         leaves the outside unmasked for the solve, which masks it again. An inhibited
         port is masked.
         """
-        casing = self._get_casing_signed_distance()
+        casing = self._get_casing()
         clipped_port = signed_distance.get_intersection(port, casing)
         initial_burning_surface = clipped_port
         excluded_mask = np.zeros(clipped_port.shape, dtype=bool)
