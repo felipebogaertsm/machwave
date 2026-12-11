@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" font-family="sans-serif">
+<rect x="0.5" y="0.5" width="639" height="359" rx="12" fill="#ffffff" stroke="#e6e6e6"/>
+<text x="30.0" y="30.0" font-size="14" text-anchor="start" fill="#3a3f47">Burn area of a BATES segment, 100 mm casing, 40 mm port</text>
+<line x1="70.0" y1="300.0" x2="400.0" y2="300.0" stroke="#e6e6e6"/>
+<text x="62.0" y="304.0" font-size="11" text-anchor="end" fill="#6b7079">0.2</text>
+<line x1="70.0" y1="258.3" x2="400.0" y2="258.3" stroke="#e6e6e6"/>
+<text x="62.0" y="262.3" font-size="11" text-anchor="end" fill="#6b7079">0.4</text>
+<line x1="70.0" y1="216.7" x2="400.0" y2="216.7" stroke="#e6e6e6"/>
+<text x="62.0" y="220.7" font-size="11" text-anchor="end" fill="#6b7079">0.6</text>
+<line x1="70.0" y1="175.0" x2="400.0" y2="175.0" stroke="#e6e6e6"/>
+<text x="62.0" y="179.0" font-size="11" text-anchor="end" fill="#6b7079">0.8</text>
+<line x1="70.0" y1="133.3" x2="400.0" y2="133.3" stroke="#e6e6e6"/>
+<text x="62.0" y="137.3" font-size="11" text-anchor="end" fill="#6b7079">1.0</text>
+<line x1="70.0" y1="91.7" x2="400.0" y2="91.7" stroke="#e6e6e6"/>
+<text x="62.0" y="95.7" font-size="11" text-anchor="end" fill="#6b7079">1.2</text>
+<line x1="70.0" y1="50.0" x2="400.0" y2="50.0" stroke="#e6e6e6"/>
+<text x="62.0" y="54.0" font-size="11" text-anchor="end" fill="#6b7079">1.4</text>
+<text x="70.0" y="318.0" font-size="11" text-anchor="middle" fill="#6b7079">0</text>
+<text x="152.5" y="318.0" font-size="11" text-anchor="middle" fill="#6b7079">0.25</text>
+<text x="235.0" y="318.0" font-size="11" text-anchor="middle" fill="#6b7079">0.5</text>
+<text x="317.5" y="318.0" font-size="11" text-anchor="middle" fill="#6b7079">0.75</text>
+<text x="400.0" y="318.0" font-size="11" text-anchor="middle" fill="#6b7079">1</text>
+<rect x="70.0" y="50.0" width="330.0" height="250.0" fill="none" stroke="#9aa0a8"/>
+<text x="235.0" y="340.0" font-size="12" text-anchor="middle" fill="#3a3f47">Web burned / web thickness</text>
+<text x="22" y="175.0" font-size="12" text-anchor="middle" fill="#3a3f47" transform="rotate(-90 22 175.0)">Burn area / initial burn area</text>
+<path d="M70.0,133.3 L75.5,133.4 L81.0,133.5 L86.5,133.7 L92.0,134.0 L97.5,134.4 L103.0,134.9 L108.5,135.4 L114.0,136.0 L119.5,136.8 L125.0,137.6 L130.5,138.4 L136.0,139.4 L141.5,140.5 L147.0,141.6 L152.5,142.8 L158.0,144.1 L163.5,145.5 L169.0,147.0 L174.5,148.6 L180.0,150.2 L185.5,152.0 L191.0,153.8 L196.5,155.7 L202.0,157.7 L207.5,159.7 L213.0,161.9 L218.5,164.1 L224.0,166.4 L229.5,168.8 L235.0,171.3 L240.5,173.9 L246.0,176.6 L251.5,179.3 L257.0,182.2 L262.5,185.1 L268.0,188.1 L273.5,191.1 L279.0,194.3 L284.5,197.6 L290.0,200.9 L295.5,204.3 L301.0,207.8 L306.5,211.4 L312.0,215.1 L317.5,218.8 L323.0,222.7 L328.5,226.6 L334.0,230.6 L339.5,234.7 L345.0,238.9 L350.5,243.2 L356.0,247.5 L361.5,252.0 L367.0,256.5 L372.5,261.1 L378.0,265.8 L383.5,270.5 L389.0,275.4 L394.5,280.3 L400.0,285.4" fill="none" stroke="#6b7079" stroke-width="2.5" stroke-linejoin="round"/>
+<line x1="430.0" y1="90.0" x2="460.0" y2="90.0" stroke="#6b7079" stroke-width="2.5"/>
+<text x="468.0" y="94.0" font-size="12" text-anchor="start" fill="#3a3f47">Regressive</text>
+<text x="468.0" y="110.0" font-size="11" text-anchor="start" fill="#6b7079">Length 80 mm</text>
+<path d="M70.0,133.3 L75.5,131.7 L81.0,130.0 L86.5,128.5 L92.0,127.0 L97.5,125.5 L103.0,124.1 L108.5,122.8 L114.0,121.5 L119.5,120.3 L125.0,119.1 L130.5,118.0 L136.0,117.0 L141.5,116.0 L147.0,115.0 L152.5,114.2 L158.0,113.3 L163.5,112.6 L169.0,111.9 L174.5,111.2 L180.0,110.6 L185.5,110.1 L191.0,109.6 L196.5,109.2 L202.0,108.8 L207.5,108.5 L213.0,108.2 L218.5,108.0 L224.0,107.9 L229.5,107.8 L235.0,107.8 L240.5,107.8 L246.0,107.9 L251.5,108.0 L257.0,108.2 L262.5,108.5 L268.0,108.8 L273.5,109.2 L279.0,109.6 L284.5,110.1 L290.0,110.6 L295.5,111.2 L301.0,111.9 L306.5,112.6 L312.0,113.3 L317.5,114.2 L323.0,115.0 L328.5,116.0 L334.0,117.0 L339.5,118.0 L345.0,119.1 L350.5,120.3 L356.0,121.5 L361.5,122.8 L367.0,124.1 L372.5,125.5 L378.0,127.0 L383.5,128.5 L389.0,130.0 L394.5,131.7 L400.0,133.3" fill="none" stroke="#e2683c" stroke-width="2.5" stroke-linejoin="round"/>
+<line x1="430.0" y1="134.0" x2="460.0" y2="134.0" stroke="#e2683c" stroke-width="2.5"/>
+<text x="468.0" y="138.0" font-size="12" text-anchor="start" fill="#3a3f47">Neutral</text>
+<text x="468.0" y="154.0" font-size="11" text-anchor="start" fill="#6b7079">Length 170 mm</text>
+<path d="M70.0,133.3 L75.5,130.8 L81.0,128.3 L86.5,125.8 L92.0,123.4 L97.5,121.0 L103.0,118.7 L108.5,116.4 L114.0,114.2 L119.5,112.0 L125.0,109.8 L130.5,107.7 L136.0,105.6 L141.5,103.6 L147.0,101.6 L152.5,99.6 L158.0,97.7 L163.5,95.9 L169.0,94.0 L174.5,92.3 L180.0,90.5 L185.5,88.8 L191.0,87.2 L196.5,85.6 L202.0,84.0 L207.5,82.5 L213.0,81.0 L218.5,79.6 L224.0,78.2 L229.5,76.8 L235.0,75.5 L240.5,74.3 L246.0,73.1 L251.5,71.9 L257.0,70.7 L262.5,69.7 L268.0,68.6 L273.5,67.6 L279.0,66.6 L284.5,65.7 L290.0,64.8 L295.5,64.0 L301.0,63.2 L306.5,62.5 L312.0,61.8 L317.5,61.1 L323.0,60.5 L328.5,59.9 L334.0,59.4 L339.5,58.9 L345.0,58.4 L350.5,58.0 L356.0,57.6 L361.5,57.3 L367.0,57.0 L372.5,56.8 L378.0,56.6 L383.5,56.5 L389.0,56.4 L394.5,56.3 L400.0,56.3" fill="none" stroke="#454a52" stroke-width="2.5" stroke-linejoin="round"/>
+<line x1="430.0" y1="178.0" x2="460.0" y2="178.0" stroke="#454a52" stroke-width="2.5"/>
+<text x="468.0" y="182.0" font-size="12" text-anchor="start" fill="#3a3f47">Progressive</text>
+<text x="468.0" y="198.0" font-size="11" text-anchor="start" fill="#6b7079">Length 260 mm</text>
+</svg>
