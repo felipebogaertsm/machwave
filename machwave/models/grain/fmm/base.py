@@ -10,7 +10,7 @@ import machwave.models.grain as grain
 import machwave.models.grain.base as grain_base
 
 MINIMUM_GRID_RESOLUTION = 100
-DEFAULT_GRID_RESOLUTION = 100
+DEFAULT_3D_GRID_RESOLUTION = 100
 # 2D star tips narrower than a node spacing are cut off from the port
 DEFAULT_2D_GRID_RESOLUTION = 400
 
@@ -61,7 +61,7 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         length: float,
         outer_diameter: float,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = DEFAULT_GRID_RESOLUTION,
+        grid_resolution: int = DEFAULT_3D_GRID_RESOLUTION,
         density_ratio: float = 1.0,
     ) -> None:
         """

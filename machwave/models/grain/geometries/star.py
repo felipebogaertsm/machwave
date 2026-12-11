@@ -70,7 +70,7 @@ class StarGrainSegment(grain_fmm.FMMGrainSegment2D):
                 f"Point width must be positive, got {self.point_width}"
             )
 
-    def get_port_signed_distance(self) -> np.typing.NDArray[np.float64]:
+    def get_port_wall_distance(self) -> np.typing.NDArray[np.float64]:
         """
         Return the signed distance to the star port.
 

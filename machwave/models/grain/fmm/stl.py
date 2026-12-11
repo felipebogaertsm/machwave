@@ -31,7 +31,7 @@ class FMMSTLGrainSegment(grain_fmm.FMMGrainSegment3D, ABC):
         outer_diameter: float,
         length: float,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION,
+        grid_resolution: int = grain_fmm.DEFAULT_3D_GRID_RESOLUTION,
     ) -> None:
         """
         Initialize an STL-backed FMM grain segment.
