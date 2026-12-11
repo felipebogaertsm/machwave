@@ -37,4 +37,4 @@ def test_2d_grid_resolution_defaults_to_the_2d_default(factory):
 
 @pytest.mark.parametrize("factory", THREE_D_FACTORIES)
 def test_3d_grid_resolution_defaults_to_the_base_default(factory):
-    assert factory.build().grid_resolution == grain_fmm.DEFAULT_GRID_RESOLUTION
+    assert factory.build().grid_resolution == grain_fmm.DEFAULT_3D_GRID_RESOLUTION

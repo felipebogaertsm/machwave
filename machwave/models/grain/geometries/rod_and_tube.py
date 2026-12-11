@@ -61,7 +61,7 @@ class RodAndTubeGrainSegment(grain_fmm.FMMGrainSegment2D):
                 f"outer diameter ({self.outer_diameter})"
             )
 
-    def get_port_signed_distance(self) -> np.typing.NDArray[np.float64]:
+    def get_port_wall_distance(self) -> np.typing.NDArray[np.float64]:
         """Return the signed distance to the annular port between rod and tube."""
         map_x, map_y = self.get_coordinate_grids()
         rod = signed_distance.get_circle(

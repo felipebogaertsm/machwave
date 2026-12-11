@@ -53,7 +53,7 @@ class DGrainSegment(grain_fmm.FMMGrainSegment2D):
                 f"half the outer diameter ({max_slot_offset})"
             )
 
-    def get_port_signed_distance(self) -> np.typing.NDArray[np.float64]:
+    def get_port_wall_distance(self) -> np.typing.NDArray[np.float64]:
         """Return the signed distance to the slot, the half-plane past the slot face."""
         map_x = self.get_coordinate_grids()[0]
         return self.normalize(self.slot_offset) - map_x

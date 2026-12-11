@@ -92,7 +92,7 @@ class WagonWheelGrainSegment(grain_fmm.FMMGrainSegment2D):
                 f"{max_angular_width} (360 / {self.number_of_ports})"
             )
 
-    def get_port_signed_distance(self) -> np.typing.NDArray[np.float64]:
+    def get_port_wall_distance(self) -> np.typing.NDArray[np.float64]:
         """
         Return the signed distance to the central core and the spoke ports.
 
