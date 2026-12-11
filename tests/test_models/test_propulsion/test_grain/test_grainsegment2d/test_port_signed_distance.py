@@ -1,4 +1,4 @@
-"""2D segments seed the regression from the signed distance to the port wall.
+"""2D segments start the regression from the signed distance to the port wall.
 
 Exact perimeters and areas are closed-form for the port shapes. Diameters and offsets
 fall between the nodes of every grid used here unless a test says otherwise.
@@ -277,16 +277,16 @@ def test_circle_and_slot_ignition_perimeters_approach_the_exact_value(
     assert fine_error < FINE_GRID_PERIMETER_TOLERANCE
 
 
-def test_seed_contour_of_a_circle_converges_at_second_order():
+def test_initial_burning_surface_of_a_circle_converges_at_second_order():
     exact_perimeter = math.pi * CIRCLE_DIAMETER
     grid_resolutions = [101, 201, 401]
     errors = []
     for grid_resolution in grid_resolutions:
         segment = _build_circle(grid_resolution)
-        seed = np.ma.getdata(segment.get_initial_burning_surface())
+        surface = np.ma.getdata(segment.get_initial_burning_surface())
         contour_length = sum(
             fmm_contours.get_length(contour)
-            for contour in fmm_contours.get_iso_contours(seed, 0.0)
+            for contour in fmm_contours.get_iso_contours(surface, 0.0)
         )
         errors.append(
             _relative_error(segment.cells_to_meters(contour_length), exact_perimeter)
