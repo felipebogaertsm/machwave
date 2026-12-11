@@ -11,12 +11,9 @@
 <text x="98.0" y="175.0" font-size="12" text-anchor="end" fill="#3a3f47">φ<tspan baseline-shift="sub" font-size="9">i</tspan> = −0.3</text>
 <text x="320.0" y="87.0" font-size="12" text-anchor="middle" fill="#3a3f47">φ<tspan baseline-shift="sub" font-size="9">j</tspan> = +0.7</text>
 <line x1="173.0" y1="90.0" x2="173.0" y2="210.0" stroke="#e2683c" stroke-width="3"/>
-<text x="173.0" y="226.0" font-size="12" text-anchor="start" fill="#3a3f47">signed distance: θ = 0.3</text>
-<line x1="110.0" y1="180.0" x2="110.0" y2="250.0" stroke="#454a52" stroke-width="3" stroke-dasharray="4 3"/>
-<text x="104.0" y="266.0" font-size="12" text-anchor="start" fill="#3a3f47">0/1 map: θ = 0</text>
+<text x="173.0" y="226.0" font-size="12" text-anchor="start" fill="#3a3f47">θ = 0.3</text>
 <text x="400.0" y="30.0" font-size="14" text-anchor="start" fill="#3a3f47">Circular port of 30.71 mm, 100 nodes</text>
 <clipPath id="window"><rect x="408" y="48" width="244" height="244"/></clipPath>
-<path d="M420.0,192.0 L464.0,192.0 L508.0,148.0 L552.0,104.0 L596.0,60.0" fill="none" stroke="#454a52" stroke-width="3" stroke-dasharray="4 3" clip-path="url(#window)"/>
 <path d="M420.0,223.7 L464.0,196.5 L470.4,192.0 L508.0,164.0 L527.1,148.0 L552.0,125.4 L573.4,104.0 L596.0,79.1 L612.0,60.0" fill="none" stroke="#e2683c" stroke-width="3" clip-path="url(#window)"/>
 <circle cx="420.0" cy="60.0" r="5" fill="#f7f2ea" stroke="#3a3f47"/>
 <text x="427.0" y="53.0" font-size="10" text-anchor="start" fill="#3a3f47">−3.1</text>
@@ -92,11 +89,9 @@
 <text x="647.0" y="273.0" font-size="10" text-anchor="start" fill="#3a3f47">+3.9</text>
 <line x1="30" y1="320.0" x2="60" y2="320.0" stroke="#e2683c" stroke-width="3"/>
 <text x="68.0" y="324.0" font-size="12" text-anchor="start" fill="#3a3f47">Wall from the signed distance</text>
-<line x1="270" y1="320.0" x2="300" y2="320.0" stroke="#454a52" stroke-width="3" stroke-dasharray="4 3"/>
-<text x="308.0" y="324.0" font-size="12" text-anchor="start" fill="#3a3f47">Wall from a 0/1 map</text>
-<circle cx="490" cy="320.0" r="5" fill="#f7f2ea" stroke="#3a3f47"/>
-<text x="500.0" y="324.0" font-size="12" text-anchor="start" fill="#3a3f47">φ &lt; 0</text>
-<circle cx="560" cy="320.0" r="5" fill="#cdbb92" stroke="#3a3f47"/>
-<text x="570.0" y="324.0" font-size="12" text-anchor="start" fill="#3a3f47">φ &gt; 0</text>
+<circle cx="290" cy="320.0" r="5" fill="#f7f2ea" stroke="#3a3f47"/>
+<text x="300.0" y="324.0" font-size="12" text-anchor="start" fill="#3a3f47">φ &lt; 0</text>
+<circle cx="360" cy="320.0" r="5" fill="#cdbb92" stroke="#3a3f47"/>
+<text x="370.0" y="324.0" font-size="12" text-anchor="start" fill="#3a3f47">φ &gt; 0</text>
 <text x="30.0" y="346.0" font-size="12" text-anchor="start" fill="#6b7079">φ in node spacings</text>
 </svg>

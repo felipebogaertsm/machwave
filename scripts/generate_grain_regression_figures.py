@@ -169,10 +169,7 @@ def write_sign_figure() -> None:
         ),
         f'<line x1="{wall_x:.1f}" y1="{zero_y - 60}" x2="{wall_x:.1f}" '
         f'y2="{zero_y + 60}" stroke="{BURNING_COLOR}" stroke-width="3"/>',
-        text(wall_x, zero_y + 76, f"signed distance: θ = {wall_fraction:.1f}", 12),
-        f'<line x1="{left}" y1="{zero_y + 30}" x2="{left}" y2="{zero_y + 100}" '
-        f'stroke="{CASING_COLOR}" stroke-width="3" stroke-dasharray="4 3"/>',
-        text(left - 6, zero_y + 116, "0/1 map: θ = 0", 12),
+        text(wall_x, zero_y + 76, f"θ = {wall_fraction:.1f}", 12),
     ]
 
     # nodes around the wall of a 30.71 mm circular port, 100 nodes
@@ -192,10 +189,6 @@ def write_sign_figure() -> None:
         first_row : first_row + window_size, first_col : first_col + window_size
     ]
     origin, spacing = (420.0, 60.0), 44.0
-    face_map = (window > 0).astype(np.float64)
-    face_map_wall = get_path_data(
-        fmm_contours.get_iso_contours(face_map, 1e-3), origin, spacing, False
-    )
     signed_distance_wall = get_path_data(
         fmm_contours.get_iso_contours(window, 0.0), origin, spacing, False
     )
@@ -203,9 +196,6 @@ def write_sign_figure() -> None:
         text(400, 30, "Circular port of 30.71 mm, 100 nodes", 14),
         '<clipPath id="window"><rect x="408" y="48" width="244" height="244"/>'
         "</clipPath>",
-        f'<path d="{face_map_wall}" '
-        f'fill="none" stroke="{CASING_COLOR}" stroke-width="3" '
-        'stroke-dasharray="4 3" clip-path="url(#window)"/>',
         f'<path d="{signed_distance_wall}" '
         f'fill="none" stroke="{BURNING_COLOR}" stroke-width="3" '
         'clip-path="url(#window)"/>',
@@ -227,15 +217,12 @@ def write_sign_figure() -> None:
         f'<line x1="30" y1="{legend_y}" x2="60" y2="{legend_y}" '
         f'stroke="{BURNING_COLOR}" stroke-width="3"/>',
         text(68, legend_y + 4, "Wall from the signed distance", 12),
-        f'<line x1="270" y1="{legend_y}" x2="300" y2="{legend_y}" '
-        f'stroke="{CASING_COLOR}" stroke-width="3" stroke-dasharray="4 3"/>',
-        text(308, legend_y + 4, "Wall from a 0/1 map", 12),
-        f'<circle cx="490" cy="{legend_y}" r="5" fill="{PORT_COLOR}" '
+        f'<circle cx="290" cy="{legend_y}" r="5" fill="{PORT_COLOR}" '
         f'stroke="{TEXT_COLOR}"/>',
-        text(500, legend_y + 4, "φ &lt; 0", 12),
-        f'<circle cx="560" cy="{legend_y}" r="5" fill="{PROPELLANT_COLOR}" '
+        text(300, legend_y + 4, "φ &lt; 0", 12),
+        f'<circle cx="360" cy="{legend_y}" r="5" fill="{PROPELLANT_COLOR}" '
         f'stroke="{TEXT_COLOR}"/>',
-        text(570, legend_y + 4, "φ &gt; 0", 12),
+        text(370, legend_y + 4, "φ &gt; 0", 12),
         text(
             30,
             legend_y + 26,
