@@ -19,6 +19,13 @@ CIRCLE_DIAMETER = 0.03071
 STAR_POINT_COUNT = 5
 STAR_POINT_LENGTH = 0.035
 STAR_POINT_WIDTH = 0.012
+WAGON_WHEEL = dict(
+    core_diameter=0.02071,
+    port_inner_diameter=0.03037,
+    port_outer_diameter=0.04513,
+    port_angular_width=20.0,
+)
+WAGON_WHEEL_PORT_COUNT = 6
 MULTI_PORT_DIAMETER = 0.01513
 
 COARSE_GRID = 101
@@ -55,6 +62,16 @@ def _build_star(grid_resolution):
     )
 
 
+def _build_wagon_wheel(grid_resolution, number_of_ports=WAGON_WHEEL_PORT_COUNT):
+    return grain_geometries.WagonWheelGrainSegment(
+        length=LENGTH,
+        outer_diameter=OUTER_DIAMETER,
+        number_of_ports=number_of_ports,
+        grid_resolution=grid_resolution,
+        **WAGON_WHEEL,
+    )
+
+
 def _build_multi_port(grid_resolution):
     return grain_geometries.MultiPortGrainSegment(
         length=LENGTH,
@@ -78,6 +95,17 @@ def _get_star_perimeter():
         np.column_stack([side, -(next_corner - next_tip)]), next_tip - tip
     )
     return 2 * STAR_POINT_COUNT * fraction * float(np.hypot(*side))
+
+
+def _get_wagon_wheel_perimeter():
+    core_radius = 0.5 * WAGON_WHEEL["core_diameter"]
+    inner_radius = 0.5 * WAGON_WHEEL["port_inner_diameter"]
+    outer_radius = 0.5 * WAGON_WHEEL["port_outer_diameter"]
+    port_angle = math.radians(WAGON_WHEEL["port_angular_width"])
+    spoke_port = (inner_radius + outer_radius) * port_angle + 2 * (
+        outer_radius - inner_radius
+    )
+    return 2 * math.pi * core_radius + WAGON_WHEEL_PORT_COUNT * spoke_port
 
 
 def _get_relative_error(measured, exact):
@@ -122,6 +150,7 @@ def test_exposed_outer_surface_adds_the_exact_casing_perimeter():
 @pytest.mark.parametrize(
     ("build", "exact_perimeter", "tolerance"),
     [
+        (_build_wagon_wheel, _get_wagon_wheel_perimeter(), MEDIUM_GRID_TOLERANCE),
         (_build_multi_port, 4 * math.pi * MULTI_PORT_DIAMETER, MEDIUM_GRID_TOLERANCE),
         (_build_star, _get_star_perimeter(), STAR_MEDIUM_GRID_TOLERANCE),
     ],
