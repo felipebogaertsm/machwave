@@ -131,35 +131,8 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         )
         return float(self.cells_to_square_meters(abs(area_in_cells)))
 
-    def _get_casing(self) -> NDArray[np.float64]:
-        map_x, map_y = self.get_coordinate_grids()
-        casing_radius = self.normalize(0.5 * self.outer_diameter)
-        return signed_distance.get_circle(map_x, map_y, (0.0, 0.0), casing_radius)
-
     def _get_port(self) -> NDArray[np.float64]:
         return self.get_port_wall_distance()
-
-    def _inhibit(self, port: np.ndarray) -> np.ma.MaskedArray:
-        """
-        Return the port clipped at the casing, with the inhibited surfaces applied.
-
-        An exposed outer surface adds the casing to the initial burning surface and
-        leaves the outside unmasked for the solve, which masks it again. An inhibited
-        port is masked.
-        """
-        casing = self._get_casing()
-        clipped_port = signed_distance.get_intersection(port, casing)
-        initial_burning_surface = clipped_port
-        excluded_mask = np.zeros(clipped_port.shape, dtype=bool)
-        if self.inhibited_surfaces.outer_surface:
-            excluded_mask |= self.get_outer_diameter_mask()
-        else:
-            initial_burning_surface = signed_distance.get_union(
-                initial_burning_surface, -casing
-            )
-        if self.inhibited_surfaces.inner_surface:
-            excluded_mask |= clipped_port <= 0
-        return np.ma.MaskedArray(initial_burning_surface, excluded_mask)
 
     def _solve(self, initial_burning_surface: np.ma.MaskedArray) -> np.ndarray:
         regression_map = super()._solve(initial_burning_surface)

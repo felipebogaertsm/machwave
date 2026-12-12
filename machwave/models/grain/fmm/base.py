@@ -6,6 +6,7 @@ from numpy.typing import NDArray
 from scipy.ndimage import distance_transform_edt
 
 import machwave.common.extras as extras
+import machwave.core.signed_distance as signed_distance
 import machwave.models.grain as grain
 import machwave.models.grain.base as grain_base
 
@@ -237,10 +238,34 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         """Return the port as a field, at or below zero in the port."""
         pass
 
-    @abstractmethod
+    def _get_casing(self) -> NDArray[np.float64]:
+        """Return the signed distance to the casing, negative inside it."""
+        map_x, map_y = self.get_coordinate_grids()[:2]
+        casing_radius = self.normalize(0.5 * self.outer_diameter)
+        return signed_distance.get_circle(map_x, map_y, (0.0, 0.0), casing_radius)
+
     def _inhibit(self, port: np.ndarray) -> np.ma.MaskedArray:
-        """Return the initial burning surface: the port with inhibition applied."""
-        pass
+        """
+        Return the port clipped at the casing, with the inhibited surfaces applied.
+
+        The port is any field at or below zero in the port and positive in the
+        propellant. An exposed outer surface adds the casing to the initial burning
+        surface and leaves the outside unmasked for the solve, which masks it again.
+        An inhibited port is masked.
+        """
+        casing = self._get_casing()
+        clipped_port = signed_distance.get_intersection(port, casing)
+        initial_burning_surface = clipped_port
+        excluded_mask = np.zeros(clipped_port.shape, dtype=bool)
+        if self.inhibited_surfaces.outer_surface:
+            excluded_mask |= self.get_outer_diameter_mask()
+        else:
+            initial_burning_surface = signed_distance.get_union(
+                initial_burning_surface, -casing
+            )
+        if self.inhibited_surfaces.inner_surface:
+            excluded_mask |= clipped_port <= 0
+        return np.ma.MaskedArray(initial_burning_surface, excluded_mask)
 
     def _solve(self, initial_burning_surface: np.ma.MaskedArray) -> np.ndarray:
         """Return the regression map [normalized web]."""
