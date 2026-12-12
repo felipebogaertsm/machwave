@@ -209,7 +209,7 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
             fast marching method from a signed distance.
         """
         if self.initial_burning_surface is None:
-            self.initial_burning_surface = self._inhibit(self._get_port())
+            self.initial_burning_surface = self._inhibit(self.get_port_wall_distance())
         return self.initial_burning_surface
 
     def get_regression_map(self) -> np.ndarray:
@@ -234,8 +234,21 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         return self.regression_map
 
     @abstractmethod
-    def _get_port(self) -> np.ndarray:
-        """Return the port as a field, at or below zero in the port."""
+    def get_port_wall_distance(self) -> NDArray[np.float64]:
+        """
+        Return the signed distance to the port wall on the coordinate grids.
+
+        Negative in the port and positive in the propellant [normalized radius], and
+        close to the true distance within one node spacing of the wall. A 3D segment
+        measures its axial coordinate in the same unit. Ports may be joined with
+        `signed_distance.get_union`. The casing and the inhibited surfaces are applied
+        by this class, not by the geometry.
+
+        References:
+            Sethian, J. A. (1999). Level Set Methods and Fast Marching Methods (2nd
+            ed.). Cambridge University Press. Sec. 6.9 (p. 72), the signed distance
+            as initial data, accurate near the front.
+        """
         pass
 
     def _get_casing(self) -> NDArray[np.float64]:

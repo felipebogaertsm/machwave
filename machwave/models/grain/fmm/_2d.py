@@ -91,23 +91,6 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
             self.outer_diameter_mask = (map_x**2 + map_y**2) >= 1
         return self.outer_diameter_mask
 
-    @abstractmethod
-    def get_port_wall_distance(self) -> NDArray[np.float64]:
-        """
-        Return the signed distance to the port wall on the coordinate grids.
-
-        Negative in the port and positive in the propellant [normalized radius], and
-        close to the true distance within one node spacing of the wall. Ports may be
-        joined with `signed_distance.get_union`. The casing and the inhibited surfaces
-        are applied by this class, not by the geometry.
-
-        References:
-            Sethian, J. A. (1999). Level Set Methods and Fast Marching Methods (2nd
-            ed.). Cambridge University Press. Sec. 6.9 (p. 72), the signed distance
-            as initial data, accurate near the front.
-        """
-        pass
-
     def get_initial_port_area(self) -> float:
         """
         Return the port area before ignition [m^2], enclosed by the port wall.
@@ -130,9 +113,6 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
             for contour in fmm_contours.get_iso_contours(closed_port, 0.0)
         )
         return float(self.cells_to_square_meters(abs(area_in_cells)))
-
-    def _get_port(self) -> NDArray[np.float64]:
-        return self.get_port_wall_distance()
 
     def _solve(self, initial_burning_surface: np.ma.MaskedArray) -> np.ndarray:
         regression_map = super()._solve(initial_burning_surface)

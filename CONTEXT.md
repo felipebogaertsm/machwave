@@ -21,10 +21,6 @@ A field that is negative in the port and positive in the propellant, and close t
 `machwave.core.signed_distance` builds it, where it is called a signed distance.
 _Avoid_: Seed, level set, distance map
 
-**Face map**:
-The 3D grid that marks each node as port or propellant, at ignition or at a web burned.
-The finocyl fills it in place of a port wall distance.
-
 **Sign**:
 The first step of the regression, in which a geometry describes its port wall as a port wall distance.
 
