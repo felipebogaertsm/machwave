@@ -404,6 +404,23 @@ def test_wall_on_nodes_matches_a_wall_between_nodes(
     assert between_nodes_error < SLOT_PERIMETER_TOLERANCE
 
 
+@pytest.mark.parametrize("port_diameter", [0.03, 0.03 + 0.37 * OUTER_DIAMETER / 200])
+def test_inhibited_port_does_not_burn_with_the_wall_on_or_between_nodes(
+    port_diameter,
+):
+    segment = _build_circle(
+        201,
+        port_diameter=port_diameter,
+        inhibited_surfaces=grain_models.InhibitedSurfaces(
+            inner_surface=True, outer_surface=False
+        ),
+    )
+
+    assert segment.get_web_thickness() == pytest.approx(
+        OUTER_RADIUS - port_diameter / 2, abs=segment.get_radial_grid_spacing()
+    )
+
+
 def test_rod_enclosed_by_an_inhibited_port_stays_masked():
     segment = _build_rod_and_tube(
         201,
