@@ -343,6 +343,14 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
     def _compute_regression_distance(
         self, initial_burning_surface: np.ma.MaskedArray
     ) -> np.ndarray:
+        """
+        Return the distance from the initial burning surface [normalized web].
+
+        References:
+            Sethian, J. A. (1999). Level Set Methods and Fast Marching Methods (2nd
+            ed.). Cambridge University Press. Sec. 8.9 (p. 99), non-uniform
+            orthogonal grids, where only the update formula changes.
+        """
         # Regression speed needs to be calibrated for the z axes separately from the x
         # and y axes, because the 3D grid is anisotropic
         axial_grid_spacing = self.get_axial_grid_spacing()

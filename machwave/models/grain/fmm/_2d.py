@@ -84,11 +84,27 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         close to the true distance within one node spacing of the wall. Ports may be
         joined with `signed_distance.get_union`. The casing and the inhibited surfaces
         are applied by this class, not by the geometry.
+
+        References:
+            Sethian, J. A. (1999). Level Set Methods and Fast Marching Methods (2nd
+            ed.). Cambridge University Press. Sec. 6.9 (p. 72), the signed distance
+            as initial data, accurate near the front.
         """
         pass
 
     def get_initial_port_area(self) -> float:
-        """Return the port area before ignition [m^2], enclosed by the port wall."""
+        """
+        Return the port area before ignition [m^2], enclosed by the port wall.
+
+        The zero contour of the port, clipped at the casing, is traced and its area
+        summed with the shoelace formula.
+
+        References:
+            Sethian, J. A. (1999). Level Set Methods and Fast Marching Methods (2nd
+            ed.). Cambridge University Press. Sec. 6.8 (p. 71): Eq. 6.41, the area
+            enclosed by the zero level set, and the traced contour with quadrature
+            for an accurate value.
+        """
         port = signed_distance.get_intersection(
             self.get_port_wall_distance(), self._get_casing()
         )

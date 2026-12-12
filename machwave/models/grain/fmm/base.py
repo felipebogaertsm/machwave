@@ -20,7 +20,17 @@ def extrapolate_past_wall(
     excluded_mask: NDArray[np.bool_],
     grid_spacing: tuple[float, ...],
 ) -> NDArray[np.float64]:
-    """Continue the regression slope past the wall so no iso level lands on it."""
+    """
+    Continue the regression slope past the wall so no iso level lands on it.
+
+    Each excluded node takes the value of its nearest unexcluded node, continued
+    with that node's slope over the distance between them.
+
+    References:
+        Sethian, J. A. (1999). Level Set Methods and Fast Marching Methods (2nd
+        ed.). Cambridge University Press. Sec. 11.2 (p. 130), extension from the
+        closest point.
+    """
     excluded_cells = np.nonzero(excluded_mask)
     nearest_cell_map = np.asarray(
         distance_transform_edt(
@@ -190,6 +200,12 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
 
         The field is at or below zero in the port and positive in the propellant.
         Masked nodes are excluded from the regression.
+
+        References:
+            Sethian, J. A. (1999). Level Set Methods and Fast Marching Methods (2nd
+            ed.). Cambridge University Press. Eq. 1.2 (p. 5), the boundary condition
+            T = 0 on the initial front. Sec. 8.5 (p. 93), initial conditions for the
+            fast marching method from a signed distance.
         """
         if self.initial_burning_surface is None:
             self.initial_burning_surface = self._inhibit(self._get_port())
@@ -203,6 +219,14 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         cross-section [normalized web], from the fast marching method (scikit-fmm).
         With no burning surface (end burner), every value is the axial burnout web,
         so the grain regresses along its length.
+
+        References:
+            Sethian, J. A. (1999). Level Set Methods and Fast Marching Methods (2nd
+            ed.). Cambridge University Press. Eq. 1.2 (p. 5), the eikonal equation
+            with F = 1. Sec. 8.3 (p. 90), the update loop. Eq. 8.8 (pp. 97-98), the
+            second-order upwind update, as in scikit-fmm's default order 2. Sec.
+            11.4.1 (pp. 133-135), the first distances from where the front crosses
+            the grid lines.
         """
         if self.regression_map is None:
             self.regression_map = self._solve(self.get_initial_burning_surface())

@@ -4,6 +4,9 @@ Fast Marching Method (FMM) grain geometry models.
 Supports both 2D and 3D geometries, as well as STL meshes.
 
 References:
+    Sethian, J. A. (1999). Level Set Methods and Fast Marching Methods (2nd ed.).
+    Cambridge University Press. Ch. 8 (pp. 86-101).
+
     https://math.berkeley.edu/~sethian/2006/Explanations/fast_marching_explain.html
 """
 

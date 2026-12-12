@@ -7,6 +7,10 @@ one shape and returns the field in the same shape and length unit.
 References:
     Osher, S. and Fedkiw, R. (2003). Level Set Methods and Dynamic Implicit Surfaces.
     Springer. Chapter 2.
+
+    Sethian, J. A. (1999). Level Set Methods and Fast Marching Methods (2nd ed.).
+    Cambridge University Press. Sec. 6.9 (p. 72), the signed distance to the front
+    as the initial level set function, needed accurately only near the front.
 """
 
 import numpy as np
