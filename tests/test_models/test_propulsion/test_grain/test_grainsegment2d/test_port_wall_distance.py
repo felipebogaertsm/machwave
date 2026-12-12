@@ -6,6 +6,7 @@ fall between the nodes of every grid used here unless a test says otherwise.
 
 import math
 
+import numpy as np
 import pytest
 
 import machwave.models.grain as grain_models
@@ -15,6 +16,9 @@ LENGTH = 0.2
 OUTER_DIAMETER = 0.1
 OUTER_RADIUS = 0.5 * OUTER_DIAMETER
 CIRCLE_DIAMETER = 0.03071
+STAR_POINT_COUNT = 5
+STAR_POINT_LENGTH = 0.035
+STAR_POINT_WIDTH = 0.012
 MULTI_PORT_DIAMETER = 0.01513
 
 COARSE_GRID = 101
@@ -24,6 +28,7 @@ FINE_GRID = 801
 SLOT_PERIMETER_TOLERANCE = 1e-3
 FINE_GRID_PERIMETER_TOLERANCE = 5e-3
 MEDIUM_GRID_TOLERANCE = 1e-2
+STAR_MEDIUM_GRID_TOLERANCE = 2e-2
 CIRCLE_AREA_TOLERANCE = 1e-4
 
 
@@ -39,6 +44,17 @@ def _build_circle(grid_resolution, port_diameter=CIRCLE_DIAMETER, **overrides):
     )
 
 
+def _build_star(grid_resolution):
+    return grain_geometries.StarGrainSegment(
+        length=LENGTH,
+        outer_diameter=OUTER_DIAMETER,
+        number_of_points=STAR_POINT_COUNT,
+        point_length=STAR_POINT_LENGTH,
+        point_width=STAR_POINT_WIDTH,
+        grid_resolution=grid_resolution,
+    )
+
+
 def _build_multi_port(grid_resolution):
     return grain_geometries.MultiPortGrainSegment(
         length=LENGTH,
@@ -48,6 +64,20 @@ def _build_multi_port(grid_resolution):
         port_level_count=2,
         grid_resolution=grid_resolution,
     )
+
+
+def _get_star_perimeter():
+    """Each triangle side runs from its tip to where the next triangle covers it."""
+    tip = np.array([0.0, -STAR_POINT_LENGTH])
+    corner = np.array([0.5 * STAR_POINT_WIDTH, 0.0])
+    angle = 2 * math.pi / STAR_POINT_COUNT
+    next_tip = STAR_POINT_LENGTH * np.array([math.sin(angle), -math.cos(angle)])
+    next_corner = -0.5 * STAR_POINT_WIDTH * np.array([math.cos(angle), math.sin(angle)])
+    side = corner - tip
+    fraction, _ = np.linalg.solve(
+        np.column_stack([side, -(next_corner - next_tip)]), next_tip - tip
+    )
+    return 2 * STAR_POINT_COUNT * fraction * float(np.hypot(*side))
 
 
 def _get_relative_error(measured, exact):
@@ -93,6 +123,7 @@ def test_exposed_outer_surface_adds_the_exact_casing_perimeter():
     ("build", "exact_perimeter", "tolerance"),
     [
         (_build_multi_port, 4 * math.pi * MULTI_PORT_DIAMETER, MEDIUM_GRID_TOLERANCE),
+        (_build_star, _get_star_perimeter(), STAR_MEDIUM_GRID_TOLERANCE),
     ],
 )
 def test_ignition_perimeter_on_the_medium_grid(build, exact_perimeter, tolerance):

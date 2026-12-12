@@ -20,6 +20,7 @@ STAR_PARAMS = dict(
     number_of_points=5,
     point_length=15e-3,
     point_width=8e-3,
+    grid_resolution=100,
 )
 
 

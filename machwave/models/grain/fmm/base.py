@@ -11,7 +11,8 @@ import machwave.models.grain.base as grain_base
 
 MINIMUM_GRID_RESOLUTION = 100
 DEFAULT_3D_GRID_RESOLUTION = 100
-DEFAULT_2D_GRID_RESOLUTION = 100
+# 2D star tips narrower than a node spacing are cut off from the port
+DEFAULT_2D_GRID_RESOLUTION = 400
 
 
 def extrapolate_past_wall(
