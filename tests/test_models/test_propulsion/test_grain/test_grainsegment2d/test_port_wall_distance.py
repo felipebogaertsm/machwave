@@ -4,10 +4,12 @@ Exact perimeters and areas are closed-form for the port shapes. Diameters and of
 fall between the nodes of every grid used here unless a test says otherwise.
 """
 
+import functools
 import math
 
 import numpy as np
 import pytest
+from scipy.ndimage import distance_transform_edt
 
 import machwave.models.grain as grain_models
 import machwave.models.grain.geometries as grain_geometries
@@ -28,10 +30,14 @@ WAGON_WHEEL = dict(
 )
 WAGON_WHEEL_PORT_COUNT = 6
 MULTI_PORT_DIAMETER = 0.01513
+ROD_OUTER_DIAMETER = 0.01937
+TUBE_INNER_DIAMETER = 0.04071
 
 COARSE_GRID = 101
 MEDIUM_GRID = 401
 FINE_GRID = 801
+# nodes nearer the wall than this may take either sign
+SIGN_MARGIN_IN_NODE_SPACINGS = 3.0
 # measured: the slot ends on the casing within 0.08 mm on every grid
 SLOT_PERIMETER_TOLERANCE = 1e-3
 FINE_GRID_PERIMETER_TOLERANCE = 5e-3
@@ -94,6 +100,17 @@ def _build_multi_port(grid_resolution):
     )
 
 
+def _build_rod_and_tube(grid_resolution, **overrides):
+    return grain_geometries.RodAndTubeGrainSegment(
+        length=LENGTH,
+        outer_diameter=OUTER_DIAMETER,
+        rod_outer_diameter=ROD_OUTER_DIAMETER,
+        tube_inner_diameter=TUBE_INNER_DIAMETER,
+        grid_resolution=grid_resolution,
+        **overrides,
+    )
+
+
 def _get_chord(slot_offset):
     return 2 * math.sqrt(OUTER_RADIUS**2 - slot_offset**2)
 
@@ -125,6 +142,95 @@ def _get_wagon_wheel_perimeter():
 
 def _get_relative_error(measured, exact):
     return abs(measured - exact) / exact
+
+
+def _get_star_reference_port(map_x, map_y, segment):
+    radius = np.hypot(map_x, map_y)
+    point_length = segment.normalize(STAR_POINT_LENGTH)
+    point_width = segment.normalize(STAR_POINT_WIDTH)
+    port = np.zeros_like(map_x, dtype=bool)
+    for i in range(STAR_POINT_COUNT):
+        theta = 2 * np.pi / STAR_POINT_COUNT * i
+        across = abs(np.cos(theta) * map_x + np.sin(theta) * map_y)
+        along = np.sin(theta) * map_x - np.cos(theta) * map_y
+        port |= (across < point_width / 2 * (1 - radius / point_length)) & (
+            along > -0.025
+        )
+    return port
+
+
+def _get_wagon_wheel_reference_port(map_x, map_y, segment):
+    radius = np.hypot(map_x, map_y)
+    port = radius < segment.normalize(WAGON_WHEEL["core_diameter"]) / 2
+    port_count = segment.number_of_ports
+    half_width = np.deg2rad(WAGON_WHEEL["port_angular_width"] / 2)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        absolute_angle = np.abs(np.arctan(map_y / map_x))
+    for port_index in range(port_count):
+        displacement = 2 * np.pi / port_count * port_index
+        port |= (
+            (radius < segment.normalize(WAGON_WHEEL["port_outer_diameter"]) / 2)
+            & (radius > segment.normalize(WAGON_WHEEL["port_inner_diameter"]) / 2)
+            & (absolute_angle < displacement + half_width)
+            & (absolute_angle > displacement - half_width)
+        )
+    return port
+
+
+def _get_multi_port_reference_port(map_x, map_y, segment):
+    port = np.zeros_like(map_x, dtype=bool)
+    for radial_index in range(3):
+        angle = 2 * np.pi * radial_index / 3
+        for level in range(2):
+            center = level / 2 * np.array([np.cos(angle), np.sin(angle)])
+            port |= np.hypot(map_x - center[0], map_y - center[1]) < (
+                segment.normalize(MULTI_PORT_DIAMETER) / 2
+            )
+    return port
+
+
+def _get_slot_reference_port(map_x, map_y, segment):
+    return map_x > segment.normalize(SLOT_OFFSET)
+
+
+def _get_rod_and_tube_reference_port(map_x, map_y, segment):
+    radius = np.hypot(map_x, map_y)
+    return (radius > segment.normalize(ROD_OUTER_DIAMETER) / 2) & (
+        radius < segment.normalize(TUBE_INNER_DIAMETER) / 2
+    )
+
+
+@pytest.mark.parametrize("grid_resolution", [200, 201])
+@pytest.mark.parametrize(
+    ("build", "reference_port"),
+    [
+        (_build_star, _get_star_reference_port),
+        (_build_wagon_wheel, _get_wagon_wheel_reference_port),
+        (
+            functools.partial(_build_wagon_wheel, number_of_ports=4),
+            _get_wagon_wheel_reference_port,
+        ),
+        (_build_multi_port, _get_multi_port_reference_port),
+        (_build_slot, _get_slot_reference_port),
+        (_build_rod_and_tube, _get_rod_and_tube_reference_port),
+    ],
+)
+def test_port_sign_agrees_with_cell_inequalities_away_from_the_wall(
+    build, reference_port, grid_resolution
+):
+    segment = build(grid_resolution)
+    map_x, map_y = segment.get_coordinate_grids()
+    is_port = reference_port(map_x, map_y, segment)
+    nodes_to_wall = np.minimum(
+        distance_transform_edt(is_port), distance_transform_edt(~is_port)
+    )
+    away_from_wall = nodes_to_wall > SIGN_MARGIN_IN_NODE_SPACINGS
+
+    port_wall_distance = segment.get_port_wall_distance()
+
+    assert np.array_equal(
+        port_wall_distance[away_from_wall] < 0, is_port[away_from_wall]
+    )
 
 
 @pytest.mark.parametrize(
@@ -169,6 +275,11 @@ def test_exposed_outer_surface_adds_the_exact_casing_perimeter():
         (_build_wagon_wheel, _get_wagon_wheel_perimeter(), MEDIUM_GRID_TOLERANCE),
         (_build_multi_port, 4 * math.pi * MULTI_PORT_DIAMETER, MEDIUM_GRID_TOLERANCE),
         (_build_slot, _get_chord(SLOT_OFFSET), MEDIUM_GRID_TOLERANCE),
+        (
+            _build_rod_and_tube,
+            math.pi * (ROD_OUTER_DIAMETER + TUBE_INNER_DIAMETER),
+            MEDIUM_GRID_TOLERANCE,
+        ),
         (_build_star, _get_star_perimeter(), STAR_MEDIUM_GRID_TOLERANCE),
     ],
 )
@@ -184,6 +295,13 @@ def test_initial_port_area_of_a_circle():
     assert _get_relative_error(area, math.pi * (0.5 * CIRCLE_DIAMETER) ** 2) < (
         CIRCLE_AREA_TOLERANCE
     )
+
+
+def test_initial_port_area_excludes_the_rod_of_a_rod_and_tube():
+    area = _build_rod_and_tube(MEDIUM_GRID).get_initial_port_area()
+
+    exact_area = 0.25 * math.pi * (TUBE_INNER_DIAMETER**2 - ROD_OUTER_DIAMETER**2)
+    assert _get_relative_error(area, exact_area) < CIRCLE_AREA_TOLERANCE
 
 
 def test_slot_near_the_casing_is_clipped_at_the_casing():
@@ -253,4 +371,23 @@ def test_inhibited_port_does_not_burn_with_the_wall_on_or_between_nodes(
 
     assert segment.get_web_thickness() == pytest.approx(
         OUTER_RADIUS - port_diameter / 2, abs=segment.get_radial_grid_spacing()
+    )
+
+
+def test_rod_enclosed_by_an_inhibited_port_stays_masked():
+    segment = _build_rod_and_tube(
+        201,
+        inhibited_surfaces=grain_models.InhibitedSurfaces(
+            inner_surface=True, outer_surface=False
+        ),
+    )
+    map_x, map_y = segment.get_coordinate_grids()
+    rod = np.hypot(map_x, map_y) < segment.normalize(ROD_OUTER_DIAMETER) / 2
+
+    regression_map = segment.get_regression_map()
+
+    assert np.all(np.ma.getmaskarray(regression_map)[rod])
+    assert segment.get_web_thickness() == pytest.approx(
+        OUTER_RADIUS - TUBE_INNER_DIAMETER / 2,
+        abs=segment.get_radial_grid_spacing(),
     )

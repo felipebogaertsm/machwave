@@ -1,4 +1,4 @@
-from abc import ABC
+from abc import ABC, abstractmethod
 from collections.abc import Callable
 
 import numpy as np
@@ -75,6 +75,7 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
             self.outer_diameter_mask = (map_x**2 + map_y**2) >= 1
         return self.outer_diameter_mask
 
+    @abstractmethod
     def get_port_wall_distance(self) -> NDArray[np.float64]:
         """
         Return the signed distance to the port wall on the coordinate grids.
@@ -89,24 +90,7 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
             ed.). Cambridge University Press. Sec. 6.9 (p. 72), the signed distance
             as initial data, accurate near the front.
         """
-        # transitional: the face map, with the wall halfway between nodes
-        half_node_spacing = 0.5 * self.normalize(self.get_radial_grid_spacing())
-        return np.where(
-            self.generate_initial_face_map() == 0,
-            -half_node_spacing,
-            half_node_spacing,
-        )
-
-    def generate_initial_face_map(self) -> NDArray[np.int_]:
-        """Return the initial face map of the geometry (1 = propellant, 0 = void)."""
-        raise NotImplementedError(
-            f"{type(self).__name__} implements neither get_port_wall_distance nor "
-            "generate_initial_face_map"
-        )
-
-    def get_empty_face_map(self) -> np.ndarray:
-        """Return a face map of all ones, shaped like the coordinate grids."""
-        return np.ones_like(self.get_coordinate_grids()[0])
+        pass
 
     def get_initial_port_area(self) -> float:
         """
