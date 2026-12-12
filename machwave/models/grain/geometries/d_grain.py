@@ -14,7 +14,7 @@ class DGrainSegment(grain_fmm.FMMGrainSegment2D):
         outer_diameter: float,
         slot_offset: float,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION,
+        grid_resolution: int = grain_fmm.DEFAULT_2D_GRID_RESOLUTION,
         density_ratio: float = 1.0,
     ) -> None:
         """

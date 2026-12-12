@@ -16,7 +16,7 @@ class StarGrainSegment(grain_fmm.FMMGrainSegment2D):
         point_length: float,
         point_width: float,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION,
+        grid_resolution: int = grain_fmm.DEFAULT_2D_GRID_RESOLUTION,
         density_ratio: float = 1.0,
     ) -> None:
         """

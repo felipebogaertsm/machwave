@@ -1,5 +1,6 @@
 import pytest
 
+import machwave.models.grain.fmm as grain_fmm
 from tests.factories import (
     ConicalGrainSegmentFactory,
     DGrainSegmentFactory,
@@ -10,21 +11,17 @@ from tests.factories import (
     WagonWheelGrainSegmentFactory,
 )
 
-fmm_factories = pytest.mark.parametrize(
-    "factory",
-    [
-        StarGrainSegmentFactory,
-        WagonWheelGrainSegmentFactory,
-        RodAndTubeGrainSegmentFactory,
-        MultiPortGrainSegmentFactory,
-        DGrainSegmentFactory,
-        ConicalGrainSegmentFactory,
-        FinocylGrainSegmentFactory,
-    ],
-)
+TWO_D_FACTORIES = [
+    StarGrainSegmentFactory,
+    WagonWheelGrainSegmentFactory,
+    RodAndTubeGrainSegmentFactory,
+    MultiPortGrainSegmentFactory,
+    DGrainSegmentFactory,
+]
+THREE_D_FACTORIES = [ConicalGrainSegmentFactory, FinocylGrainSegmentFactory]
 
 
-@fmm_factories
+@pytest.mark.parametrize("factory", TWO_D_FACTORIES + THREE_D_FACTORIES)
 def test_grid_resolution_forwarded_to_segment(factory):
     """
     The constructor forwards grid_resolution to the FMM base instead of dropping it.
@@ -33,8 +30,11 @@ def test_grid_resolution_forwarded_to_segment(factory):
     assert segment.grid_resolution == 120
 
 
-@fmm_factories
-def test_grid_resolution_defaults_to_100(factory):
-    """Omitting grid_resolution keeps the base default."""
-    segment = factory.build()
-    assert segment.grid_resolution == 100
+@pytest.mark.parametrize("factory", TWO_D_FACTORIES)
+def test_2d_grid_resolution_defaults_to_the_2d_default(factory):
+    assert factory.build().grid_resolution == grain_fmm.DEFAULT_2D_GRID_RESOLUTION
+
+
+@pytest.mark.parametrize("factory", THREE_D_FACTORIES)
+def test_3d_grid_resolution_defaults_to_the_base_default(factory):
+    assert factory.build().grid_resolution == grain_fmm.DEFAULT_3D_GRID_RESOLUTION

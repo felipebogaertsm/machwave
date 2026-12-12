@@ -20,7 +20,7 @@ class FinocylGrainSegment(grain_fmm.FMMGrainSegment3D):
         fin_axial_offset: float = 0.0,
         transition_length: float = 0.0,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION,
+        grid_resolution: int = grain_fmm.DEFAULT_3D_GRID_RESOLUTION,
         density_ratio: float = 1.0,
     ) -> None:
         """

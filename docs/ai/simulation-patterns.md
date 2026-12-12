@@ -20,8 +20,8 @@ Rules for the time-marched loop and the numerical methods in `machwave/simulatio
 
 ## Resolution and time step
 
-- `MINIMUM_GRID_RESOLUTION` and `DEFAULT_GRID_RESOLUTION`
-  (`machwave/models/grain/fmm/base.py`) and `MAX_TIME_STEP`
+- `MINIMUM_GRID_RESOLUTION`, `DEFAULT_2D_GRID_RESOLUTION` and
+  `DEFAULT_3D_GRID_RESOLUTION` (`machwave/models/grain/fmm/base.py`) and `MAX_TIME_STEP`
   (`machwave/simulation/base.py`) come from convergence studies. Never lower one for
   speed; change it only with a new convergence study.
 

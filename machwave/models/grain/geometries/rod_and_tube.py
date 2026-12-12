@@ -15,7 +15,7 @@ class RodAndTubeGrainSegment(grain_fmm.FMMGrainSegment2D):
         rod_outer_diameter: float,
         tube_inner_diameter: float,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION,
+        grid_resolution: int = grain_fmm.DEFAULT_2D_GRID_RESOLUTION,
         density_ratio: float = 1.0,
     ) -> None:
         """
