@@ -8,7 +8,6 @@ from collections.abc import Callable
 import numpy as np
 from numpy.typing import NDArray
 from scipy.interpolate import interp1d
-from scipy.ndimage import binary_erosion
 
 import machwave.common.extras as extras
 import machwave.core.geometric as geometric
@@ -275,28 +274,9 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
         """Return a face map of all ones, shaped like the coordinate grids."""
         return np.ones_like(self.get_coordinate_grids()[0])
 
-    def _get_port(self) -> np.ndarray:
-        return self.generate_initial_face_map().copy()
-
-    def _inhibit(self, port: np.ndarray) -> np.ma.MaskedArray:
-        face_map = port
-        excluded_mask = self.get_outer_diameter_mask().copy()
-        inner_surface_inhibited_cells = face_map == 0
-
-        if not self.inhibited_surfaces.outer_surface:
-            # Erode with the end faces padded as inside, so the boundary the
-            # erosion finds is the casing wall and not the end slices.
-            inside = ~excluded_mask
-            padded_inside = np.pad(
-                inside, ((1, 1), (0, 0), (0, 0)), constant_values=True
-            )
-            eroded = binary_erosion(padded_inside)[1:-1]
-            face_map[inside & np.logical_not(eroded)] = 0
-
-        if self.inhibited_surfaces.inner_surface:
-            excluded_mask = excluded_mask | inner_surface_inhibited_cells
-
-        return np.ma.MaskedArray(face_map, excluded_mask)
+    def _get_port(self) -> NDArray[np.float64]:
+        """Return the face map as the port field, 0 on port nodes and 1 elsewhere."""
+        return np.asarray(self.generate_initial_face_map(), dtype=np.float64)
 
     @property
     def has_cross_section_regression(self) -> bool:
@@ -358,6 +338,11 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
         distance = skfmm.distance(
             self._pad_exposed_ends(initial_burning_surface),
             dx=[axial_grid_spacing, radial_grid_spacing, radial_grid_spacing],
+        )
+        # an exposed outer surface leaves the outside unmasked for the solve only
+        outside_casing = self.get_outer_diameter_mask()[0]
+        distance = np.ma.MaskedArray(
+            np.ma.getdata(distance), np.ma.getmaskarray(distance) | outside_casing
         )
         # The padded field keeps the end faces closed for the burn area mesh.
         padded_regression_map = distance * (2.0 / self.outer_diameter)

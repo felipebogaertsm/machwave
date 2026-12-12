@@ -381,7 +381,7 @@ The cost grows with the cube of the node count, so 3D grids stay coarse.
 The three steps are the same, with three differences:
 
 - **Sign.** The geometry fills a 0/1 map, 1 in the propellant and 0 in the port. At these grids marching cubes cuts the sharp edges of the surface flat, so an exact signed distance measured no better on a finocyl with full-length fins. The burn area error before casing contact went from 3.8% to 3.5% at 101 nodes, and from 1.8% to 2.1% at 151 nodes.
-- **Inhibit.** An exposed outer surface sets the layer of nodes inside the casing to 0. An exposed end face adds one port slice past the end, outside the segment.
+- **Inhibit.** The 0/1 map goes to the 2D inhibit as it is, so the port wall stays on the port nodes. The casing is placed exactly, as in 2D. An exposed end face adds one slice holding 0 past the end, outside the segment, so the end face sits half an axial node spacing outward.
 - **Solve.** The axial node spacing differs from the radial one, so the solver takes one spacing per axis. On an orthogonal grid this changes only the update formula (Sethian, 1999, Sec. 8.9, p. 99).
 
 The burn area is the area of the surface $T = w$, meshed with marching cubes at 80 web levels evenly spaced between zero and the web thickness (Lorensen & Cline, 1987).

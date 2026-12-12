@@ -1,6 +1,7 @@
 """Tests that FMM inhibition is applied correctly for 2D and 3D grains."""
 
 import numpy as np
+import pytest
 
 import machwave.models.grain as grain_models
 import machwave.models.grain.geometries as grain_geometries
@@ -23,6 +24,17 @@ CONICAL_PARAMS = dict(
     lower_core_diameter=10e-3,
 )
 
+TUBE_LENGTH = 80e-3
+TUBE_OUTER_DIAMETER = 100e-3
+TUBE_CORE_DIAMETER = 40e-3
+TUBE_GRID_RESOLUTION = 101
+# bore and casing burn toward each other and meet halfway
+TUBE_WEB_THICKNESS = 0.25 * (TUBE_OUTER_DIAMETER - TUBE_CORE_DIAMETER)
+# measured -0.04% at 101 nodes
+EXPOSED_CASING_BURN_AREA_TOLERANCE = 0.01
+# bore starts on the outermost port nodes, casing front is exact: measured 0.023 h long
+TUBE_WEB_THICKNESS_TOLERANCE_NODE_SPACINGS = 0.05
+
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -38,6 +50,26 @@ def _is_in_port(segment):
 
 def _is_masked(surface):
     return np.ma.getmaskarray(surface)
+
+
+def _tube_with_exposed_casing(*, upper_end, lower_end):
+    return grain_geometries.ConicalGrainSegment(
+        length=TUBE_LENGTH,
+        outer_diameter=TUBE_OUTER_DIAMETER,
+        upper_core_diameter=TUBE_CORE_DIAMETER,
+        lower_core_diameter=TUBE_CORE_DIAMETER,
+        grid_resolution=TUBE_GRID_RESOLUTION,
+        inhibited_surfaces=grain_models.InhibitedSurfaces(
+            outer_surface=False, upper_end=upper_end, lower_end=lower_end
+        ),
+    )
+
+
+def _tube_with_exposed_casing_burn_area():
+    """Bore, casing and one annular end face at ignition [m^2]."""
+    lateral_area = np.pi * (TUBE_CORE_DIAMETER + TUBE_OUTER_DIAMETER) * TUBE_LENGTH
+    end_face_area = 0.25 * np.pi * (TUBE_OUTER_DIAMETER**2 - TUBE_CORE_DIAMETER**2)
+    return lateral_area + end_face_area
 
 
 def _is_burning_end(segment, slice_index: int) -> bool:
@@ -175,46 +207,30 @@ def test_3d_both_ends_inhibited():
 
 
 def test_3d_outer_exposed_upper_end_inhibited():
-    """OD=F, UE=T → outer surface burns along the body; upper face does not."""
-    segment = grain_geometries.ConicalGrainSegment(
-        **CONICAL_PARAMS,
-        inhibited_surfaces=grain_models.InhibitedSurfaces(
-            outer_surface=False, upper_end=True
-        ),
+    """OD=F, UE=T → the casing burns from ignition; the upper face does not."""
+    segment = _tube_with_exposed_casing(upper_end=True, lower_end=False)
+
+    assert segment.get_burn_area(0.0) == pytest.approx(
+        _tube_with_exposed_casing_burn_area(), rel=EXPOSED_CASING_BURN_AREA_TOLERANCE
     )
-    surface = segment.get_initial_burning_surface()
-
-    from scipy.ndimage import binary_erosion
-
-    middle_index = surface.shape[0] // 2
-    middle_slice = surface[middle_index]
-    inside = ~np.ma.getmaskarray(middle_slice)
-    boundary = inside & ~binary_erosion(inside)
-
-    assert np.any((middle_slice.data == 0) & boundary), (
-        "OD=F: outer boundary at middle_index-slice should be burning."
+    assert segment.get_web_thickness() == pytest.approx(
+        TUBE_WEB_THICKNESS,
+        abs=TUBE_WEB_THICKNESS_TOLERANCE_NODE_SPACINGS
+        * segment.get_radial_grid_spacing(),
     )
     assert not _is_burning_end(segment, -1), "UE=T: upper end should not be burning."
 
 
 def test_3d_outer_exposed_lower_end_inhibited():
-    """OD=F, LE=T → outer surface burns along the body; lower face does not."""
-    segment = grain_geometries.ConicalGrainSegment(
-        **CONICAL_PARAMS,
-        inhibited_surfaces=grain_models.InhibitedSurfaces(
-            outer_surface=False, lower_end=True
-        ),
+    """OD=F, LE=T → the casing burns from ignition; the lower face does not."""
+    segment = _tube_with_exposed_casing(upper_end=False, lower_end=True)
+
+    assert segment.get_burn_area(0.0) == pytest.approx(
+        _tube_with_exposed_casing_burn_area(), rel=EXPOSED_CASING_BURN_AREA_TOLERANCE
     )
-    surface = segment.get_initial_burning_surface()
-
-    from scipy.ndimage import binary_erosion
-
-    middle_index = surface.shape[0] // 2
-    middle_slice = surface[middle_index]
-    inside = ~np.ma.getmaskarray(middle_slice)
-    boundary = inside & ~binary_erosion(inside)
-
-    assert np.any((middle_slice.data == 0) & boundary), (
-        "OD=F: outer boundary at middle_index-slice should be burning."
+    assert segment.get_web_thickness() == pytest.approx(
+        TUBE_WEB_THICKNESS,
+        abs=TUBE_WEB_THICKNESS_TOLERANCE_NODE_SPACINGS
+        * segment.get_radial_grid_spacing(),
     )
     assert not _is_burning_end(segment, 0), "LE=T: lower end should not be burning."
