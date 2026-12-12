@@ -23,7 +23,7 @@ _Avoid_: Seed, level set, distance map
 
 **Face map**:
 The 3D grid that marks each node as port or propellant, at ignition or at a web burned.
-A 3D geometry fills it in place of a port wall distance.
+The finocyl fills it in place of a port wall distance.
 
 **Sign**:
 The first step of the regression, in which a geometry describes its port wall as a port wall distance.

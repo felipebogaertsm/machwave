@@ -380,8 +380,8 @@ Its grid adds an axial direction, with a spacing close to the radial one.
 The cost grows with the cube of the node count, so 3D grids stay coarse.
 The three steps are the same, with three differences:
 
-- **Sign.** The geometry fills a 0/1 map, 1 in the propellant and 0 in the port. At these grids marching cubes cuts the sharp edges of the surface flat, so an exact signed distance measured no better on a finocyl with full-length fins. The burn area error before casing contact went from 3.8% to 3.5% at 101 nodes, and from 1.8% to 2.1% at 151 nodes.
-- **Inhibit.** The 0/1 map goes to the 2D inhibit as it is, so the port wall stays on the port nodes. The casing is placed exactly, as in 2D. An exposed end face adds one slice holding 0 past the end, outside the segment, so the end face sits half an axial node spacing outward.
+- **Sign.** A conical port is a solid of revolution, so its port wall distance is the 2D signed distance to its meridian section, mirrored about the axis, at $\sqrt{x^2 + y^2}$ and $z$. This is exact because the nearest point of a surface of revolution lies in the same meridian half-plane. The burn area at ignition of a 30 to 50 mm core, 80 mm long in a 100 mm casing, went from 1.44% high to 0.17% high at 101 nodes. A finocyl fills a 0/1 map, 1 in the propellant and 0 in the port. At these grids marching cubes cuts the sharp edges of the surface flat, so an exact signed distance measured no better on a finocyl with full-length fins. The burn area error before casing contact went from 3.8% to 3.5% at 101 nodes, and from 1.8% to 2.1% at 151 nodes.
+- **Inhibit.** The port field goes to the 2D inhibit as it is, so a 0/1 map keeps the port wall on the port nodes. The casing is placed exactly, as in 2D. An exposed end face adds one slice holding 0 past the end, outside the segment, so the end face sits half an axial node spacing outward.
 - **Solve.** The axial node spacing differs from the radial one, so the solver takes one spacing per axis. On an orthogonal grid this changes only the update formula (Sethian, 1999, Sec. 8.9, p. 99).
 
 The burn area is the area of the surface $T = w$, meshed with marching cubes at 80 web levels evenly spaced between zero and the web thickness (Lorensen & Cline, 1987).
@@ -409,7 +409,7 @@ The numerical steps are:
 | Step | Machwave |
 | --- | --- |
 | Sign, 2D | [`get_port_wall_distance`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_port_wall_distance], built from `machwave.core.signed_distance` |
-| Sign, 3D | [`generate_initial_face_map`][machwave.models.grain.fmm._3d.FMMGrainSegment3D.generate_initial_face_map] |
+| Sign, 3D | [`get_port_wall_distance`][machwave.models.grain.fmm._3d.FMMGrainSegment3D.get_port_wall_distance], with `machwave.core.signed_distance.get_revolution` for the conical port, or [`generate_initial_face_map`][machwave.models.grain.fmm._3d.FMMGrainSegment3D.generate_initial_face_map] for the finocyl |
 | Inhibit | [`get_initial_burning_surface`][machwave.models.grain.fmm.base.FMMGrainSegment.get_initial_burning_surface] |
 | Solve | [`get_regression_map`][machwave.models.grain.fmm.base.FMMGrainSegment.get_regression_map] and [`get_web_thickness`][machwave.models.grain.fmm.base.FMMGrainSegment.get_web_thickness] |
 | Burning front, 2D | [`get_contours`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_contours] and [`get_core_perimeter`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_core_perimeter] |

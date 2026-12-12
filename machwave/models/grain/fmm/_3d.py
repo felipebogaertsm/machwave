@@ -265,18 +265,29 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
 
         return self.outer_diameter_mask
 
-    @abstractmethod
     def generate_initial_face_map(self) -> NDArray[np.int_]:
         """Return the initial face map of the geometry (1 = propellant, 0 = void)."""
-        pass
+        raise NotImplementedError(
+            f"{type(self).__name__} defines neither a face map nor a port wall "
+            "distance."
+        )
 
     def get_empty_face_map(self) -> np.ndarray:
         """Return a face map of all ones, shaped like the coordinate grids."""
         return np.ones_like(self.get_coordinate_grids()[0])
 
-    def _get_port(self) -> NDArray[np.float64]:
-        """Return the face map as the port field, 0 on port nodes and 1 elsewhere."""
+    def get_port_wall_distance(self) -> NDArray[np.float64]:
+        """
+        Return the port field on the coordinate grids, at or below zero in the port.
+
+        A geometry returns the signed distance to the port wall [normalized radius],
+        with the axial coordinate measured in the same unit. Otherwise the face map
+        is used, 0 on port nodes and 1 elsewhere.
+        """
         return np.asarray(self.generate_initial_face_map(), dtype=np.float64)
+
+    def _get_port(self) -> NDArray[np.float64]:
+        return self.get_port_wall_distance()
 
     @property
     def has_cross_section_regression(self) -> bool:
