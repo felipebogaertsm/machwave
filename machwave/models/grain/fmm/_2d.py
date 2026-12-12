@@ -158,7 +158,7 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
                 initial_burning_surface, -casing
             )
         if self.inhibited_surfaces.inner_surface:
-            excluded_mask |= clipped_port < 0
+            excluded_mask |= clipped_port <= 0
         return np.ma.MaskedArray(initial_burning_surface, excluded_mask)
 
     def _solve(self, initial_burning_surface: np.ma.MaskedArray) -> np.ndarray:
