@@ -31,7 +31,7 @@ It can be extended with the following optional features:
 | --- | --- |
 | `cea` | Thermochemistry computed from propellant composition, needed for biliquid engines and for custom solid mixtures |
 | `liquid` | Propellant tanks and the injector's two-phase mass flux (homogeneous equilibrium and Dyer) |
-| `fmm` | Every grain geometry other than BATES, including grains defined by an STL mesh |
+| `fmm` | Every grain geometry other than BATES |
 | `plots` | The built-in figures and the Monte Carlo plots |
 | `rocketpy` | The RocketPy adapter for trajectory simulation |
 | `all` | All of the above |

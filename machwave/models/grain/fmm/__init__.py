@@ -1,7 +1,7 @@
 """
 Fast Marching Method (FMM) grain geometry models.
 
-Supports both 2D and 3D geometries, as well as STL meshes.
+Supports both 2D and 3D geometries.
 
 References:
     Sethian, J. A. (1999). Level Set Methods and Fast Marching Methods (2nd ed.).
@@ -17,7 +17,6 @@ __all__ = [
     "FMMGrainSegment",
     "FMMGrainSegment2D",
     "FMMGrainSegment3D",
-    "FMMSTLGrainSegment",
 ]
 
 from machwave.models.grain.fmm._2d import FMMGrainSegment2D
@@ -28,8 +27,3 @@ from machwave.models.grain.fmm.base import (
     MINIMUM_GRID_RESOLUTION,
     FMMGrainSegment,
 )
-
-# stl reads the 3D class and the default resolution from this package namespace, so
-# it loads after them.
-# isort: split
-from machwave.models.grain.fmm.stl import FMMSTLGrainSegment

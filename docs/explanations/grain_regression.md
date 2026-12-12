@@ -22,7 +22,6 @@ Numerical:
 - [Rod-and-tube][machwave.models.grain.geometries.rod_and_tube.RodAndTubeGrainSegment] (2D)
 - [Conical][machwave.models.grain.geometries.conical.ConicalGrainSegment] (3D)
 - [Finocyl][machwave.models.grain.geometries.finocyl.FinocylGrainSegment] (3D)
-- [Any geometry through STL import][machwave.models.grain.fmm.stl.FMMSTLGrainSegment] (3D)
 
 ![Port geometries regressing](../assets/explanations/grain_regression/geometry_animations.svg)
 
@@ -89,7 +88,7 @@ Machwave computes every geometry other than BATES numerically, including those t
 The formulas of a star change at each phase of the burn, and they change again for each combination of inhibited surfaces.
 A wagon wheel adds merging ports, and a D grain slot runs into the casing.
 The numerical method handles all of them with one procedure, at the cost of a grid.
-A 3D grain or a grain imported from an STL mesh has no formula at all.
+A 3D grain has no formula at all.
 
 On a 30.71 mm circular port, where the two kinds can be compared, the numerical method traces the initial perimeter as 96.49 mm against 96.48 mm exact.
 

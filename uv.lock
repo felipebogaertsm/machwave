@@ -738,7 +738,6 @@ all = [
     { name = "rocketpy" },
     { name = "scikit-fmm" },
     { name = "scikit-image" },
-    { name = "trimesh" },
 ]
 cea = [
     { name = "rocketcea" },
@@ -746,7 +745,6 @@ cea = [
 fmm = [
     { name = "scikit-fmm" },
     { name = "scikit-image" },
-    { name = "trimesh" },
 ]
 liquid = [
     { name = "coolprop" },
@@ -791,8 +789,6 @@ requires-dist = [
     { name = "scikit-image", marker = "extra == 'all'", specifier = ">=0.25.2,<0.27.0" },
     { name = "scikit-image", marker = "extra == 'fmm'", specifier = ">=0.25.2,<0.27.0" },
     { name = "scipy", specifier = ">=1.15.2,<2.0.0" },
-    { name = "trimesh", marker = "extra == 'all'", specifier = ">=4.6.4,<6.0.0" },
-    { name = "trimesh", marker = "extra == 'fmm'", specifier = ">=4.6.4,<6.0.0" },
 ]
 provides-extras = ["all", "cea", "fmm", "liquid", "plots", "rocketpy"]
 
@@ -1878,18 +1874,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/12/64/da524626d3b9cc40c168a13da8335fe1c51be12c0a63685cc6db7308daae/tomli-2.4.1-cp314-cp314t-win_amd64.whl", hash = "sha256:2c1c351919aca02858f740c6d33adea0c5deea37f9ecca1cc1ef9e884a619d26", size = 121196, upload-time = "2026-03-25T20:22:01.169Z" },
     { url = "https://files.pythonhosted.org/packages/5a/cd/e80b62269fc78fc36c9af5a6b89c835baa8af28ff5ad28c7028d60860320/tomli-2.4.1-cp314-cp314t-win_arm64.whl", hash = "sha256:eab21f45c7f66c13f2a9e0e1535309cee140182a9cdae1e041d02e47291e8396", size = 100393, upload-time = "2026-03-25T20:22:02.137Z" },
     { url = "https://files.pythonhosted.org/packages/7b/61/cceae43728b7de99d9b847560c262873a1f6c98202171fd5ed62640b494b/tomli-2.4.1-py3-none-any.whl", hash = "sha256:0d85819802132122da43cb86656f8d1f8c6587d54ae7dcaf30e90533028b49fe", size = 14583, upload-time = "2026-03-25T20:22:03.012Z" },
-]
-
-[[package]]
-name = "trimesh"
-version = "4.11.5"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "numpy" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/0d/bf/53b69f3b6708c20ceb4d1d1250c7dc205733eb646659e5e55771f76ffabd/trimesh-4.11.5.tar.gz", hash = "sha256:b90e6cdd6ada51c52d4a7d32947f4ce44b6751c5b7cab2b04e271ecea1e397d3", size = 836449, upload-time = "2026-03-25T01:08:24.216Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/24/83/72e812f772daee66651f468c7b2535fa05eac27db26df7e614cae823c832/trimesh-4.11.5-py3-none-any.whl", hash = "sha256:b225a94c8af79569f7167ca7eaaab4fd05c260da58a075599453d655835258ef", size = 740833, upload-time = "2026-03-25T01:08:21.397Z" },
 ]
 
 [[package]]

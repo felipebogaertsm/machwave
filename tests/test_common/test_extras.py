@@ -55,7 +55,6 @@ def test_missing_optional_dependency_error_exposes_the_extra():
         ("CoolProp.CoolProp", "coolprop"),
         ("skfmm", "scikit-fmm"),
         ("skimage.measure", "scikit-image"),
-        ("trimesh", "trimesh"),
         ("rocketcea.cea_obj", "rocketcea"),
         ("plotly.graph_objects", "plotly"),
     ],
@@ -70,10 +69,12 @@ def test_error_names_the_distribution_not_the_import_name(
 
 def test_feature_overrides_the_default_wording():
     error = extras.MissingOptionalDependencyError(
-        "trimesh", extras.FMM, "STL grain segments"
+        "skfmm", extras.FMM, "Port regression maps"
     )
 
-    assert str(error).startswith("STL grain segments require the `trimesh` package")
+    assert str(error).startswith(
+        "Port regression maps require the `scikit-fmm` package"
+    )
     assert "pip install machwave[fmm]" in str(error)
 
 
