@@ -14,27 +14,6 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 
-def get_circle(
-    x: NDArray[np.float64],
-    y: NDArray[np.float64],
-    center: tuple[float, float],
-    radius: float,
-) -> NDArray[np.float64]:
-    """
-    Return the signed distance to a circle.
-
-    Args:
-        x: Abscissa of each point.
-        y: Ordinate of each point.
-        center: Center of the circle, as `(x, y)`.
-        radius: Radius of the circle.
-
-    Returns:
-        Signed distance, negative inside the circle.
-    """
-    return np.hypot(x - center[0], y - center[1]) - radius
-
-
 def _get_line_segment_distance(
     x: NDArray[np.float64],
     y: NDArray[np.float64],
@@ -67,6 +46,27 @@ def _get_line_segment_distance(
     return np.hypot(
         x - start[0] - fraction * segment_x, y - start[1] - fraction * segment_y
     )
+
+
+def get_circle(
+    x: NDArray[np.float64],
+    y: NDArray[np.float64],
+    center: tuple[float, float],
+    radius: float,
+) -> NDArray[np.float64]:
+    """
+    Return the signed distance to a circle.
+
+    Args:
+        x: Abscissa of each point.
+        y: Ordinate of each point.
+        center: Center of the circle, as `(x, y)`.
+        radius: Radius of the circle.
+
+    Returns:
+        Signed distance, negative inside the circle.
+    """
+    return np.hypot(x - center[0], y - center[1]) - radius
 
 
 def get_polygon(
