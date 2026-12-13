@@ -25,6 +25,15 @@ def extrapolate_past_wall(
     Each excluded node takes the value of its nearest unexcluded node, continued
     with that node's slope over the distance between them.
 
+    Args:
+        regression_values: Regression distance at each node [normalized web].
+        excluded_mask: True at the nodes past the wall, which are overwritten.
+        grid_spacing: Node spacing along each axis of `regression_values` [m].
+
+    Returns:
+        Copy of `regression_values` with the excluded nodes extrapolated
+        [normalized web].
+
     References:
         Sethian, J. A. (1999). Level Set Methods and Fast Marching Methods (2nd
         ed.). Cambridge University Press. Sec. 11.2 (p. 130), extension from the
@@ -197,7 +206,8 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         """
         Return the initial burning surface, as the zero level of a field.
 
-        The field is at or below zero in the port and positive in the propellant.
+        The field is at or below zero in the port and positive in the propellant
+        [normalized web].
         Masked nodes are excluded from the regression.
 
         References:
@@ -216,8 +226,7 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
 
         Each value is the distance from the initial burning surface along the
         cross-section [normalized web], from the fast marching method (scikit-fmm).
-        With no burning surface (end burner), every value is the axial burnout web,
-        so the grain regresses along its length.
+        An end burner has no burning surface, so every value is its axial burnout web.
 
         References:
             Sethian, J. A. (1999). Level Set Methods and Fast Marching Methods (2nd
