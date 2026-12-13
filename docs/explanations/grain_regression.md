@@ -339,6 +339,8 @@ where:
 - $A_{p,0}$ is the initial port area, the area enclosed by the port wall [m$^2$]
 
 $A_{p,0}$ is the area inside the zero contour of the clipped signed distance, from the shoelace formula.
+The zero contour can have several closed pieces, and the shoelace area of each is signed by its winding.
+Marching squares winds the wall around unburned propellant, such as the rod of a rod-and-tube, opposite to the port wall around it, so the sum subtracts the rod from the port area.
 It is the traced form of the enclosed area of a level set (Sethian, 1999, Sec. 6.8, Eq. 6.41, p. 71).
 The integral is a trapezoidal sum over the web levels.
 The port area is $\pi D^2 / 4 - A_f$, and the propellant volume is $V = A_f L$.
