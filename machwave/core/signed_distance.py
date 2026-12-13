@@ -117,19 +117,20 @@ def get_annular_sector(
     """
     Return the exact signed distance to an annular sector centered on the origin.
 
-    The sector holds the points between the two radii whose polar angle lies within
-    `half_angle` of `center_angle`.
+    An annular sector is a slice of a ring: the points between `inner_radius` and
+    `outer_radius` whose angle is within `half_angle` of `center_angle`.
 
     Args:
         x: Abscissa of each point.
         y: Ordinate of each point.
-        inner_radius: Inner radius of the sector.
-        outer_radius: Outer radius of the sector.
-        center_angle: Polar angle of the sector bisector [rad].
-        half_angle: Half the angle the sector spans, between 0 and pi [rad].
+        inner_radius: Radius where the slice starts.
+        outer_radius: Radius where the slice ends.
+        center_angle: Angle of the line through the middle of the slice [rad].
+        half_angle: Half the angle the slice spans, less than pi [rad]. At pi the slice
+            would be a full ring cut along one radius.
 
     Returns:
-        Signed distance, negative inside the sector.
+        Signed distance, negative inside the slice.
     """
     along_bisector = x * np.cos(center_angle) + y * np.sin(center_angle)
     across_bisector = np.abs(-x * np.sin(center_angle) + y * np.cos(center_angle))
