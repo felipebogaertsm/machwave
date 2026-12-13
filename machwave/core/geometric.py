@@ -32,12 +32,28 @@ def get_polygon_signed_area(vertices: np.typing.ArrayLike) -> float:
     """
     Return the signed area of a closed polygon by the shoelace formula.
 
+    The sign gives the winding. Summing the areas of several contours subtracts a hole
+    traced in the opposite direction to the outline around it.
+
     Args:
         vertices: Polygon vertices in order, shape `(N, 2)`. Repeating the first vertex
             at the end does not change the result.
 
     Returns:
-        Area, positive when the vertices run counterclockwise in the `(x, y)` frame.
+        Area, positive when the vertices run counterclockwise in the `(x, y)` frame and
+        negative when they run clockwise.
+
+    Examples:
+        A 4 by 4 outline traced counterclockwise around a 2 by 2 hole traced clockwise:
+
+        >>> outline = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)]
+        >>> hole = [(1.0, 1.0), (1.0, 3.0), (3.0, 3.0), (3.0, 1.0)]
+        >>> get_polygon_signed_area(outline)
+        16.0
+        >>> get_polygon_signed_area(hole)
+        -4.0
+        >>> get_polygon_signed_area(outline) + get_polygon_signed_area(hole)
+        12.0
     """
     vertices = np.asarray(vertices, dtype=np.float64)
     x, y = vertices[:, 0], vertices[:, 1]
