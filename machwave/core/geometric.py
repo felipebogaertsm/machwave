@@ -44,7 +44,8 @@ def get_polygon_signed_area(vertices: np.typing.ArrayLike) -> float:
         negative when they run clockwise.
 
     Examples:
-        A 4 by 4 outline traced counterclockwise around a 2 by 2 hole traced clockwise:
+        A large 4x4 square outline traced counterclockwise, withg a 2x2 square traced
+        clockwise:
 
         >>> outline = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)]
         >>> hole = [(1.0, 1.0), (1.0, 3.0), (3.0, 3.0), (3.0, 1.0)]
