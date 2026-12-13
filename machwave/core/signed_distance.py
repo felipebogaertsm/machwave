@@ -35,7 +35,7 @@ def get_circle(
     return np.hypot(x - center[0], y - center[1]) - radius
 
 
-def _get_segment_distance(
+def _get_line_segment_distance(
     x: NDArray[np.float64],
     y: NDArray[np.float64],
     start: tuple[float, float],
@@ -44,11 +44,6 @@ def _get_segment_distance(
     """
     Return the distance from each point to the nearest point of a line segment.
 
-    Each point is projected onto the line through the segment, and the projection is
-    held between the two ends, so a point beyond an end measures to that end. A segment
-    has no inside, so the distance has no sign. The straight edges of `get_polygon` and
-    `get_annular_sector` use it, and those shapes add the sign.
-
     Args:
         x: Abscissa of each point.
         y: Ordinate of each point.
@@ -56,7 +51,7 @@ def _get_segment_distance(
         end: Second end of the segment, as `(x, y)`.
 
     Returns:
-        Distance, zero on the segment.
+        Distance, zero on the line segment.
     """
     segment_x = end[0] - start[0]
     segment_y = end[1] - start[1]
@@ -100,7 +95,7 @@ def get_polygon(
     for start, end in zip(vertices, np.roll(vertices, -1, axis=0)):
         distance = np.minimum(
             distance,
-            _get_segment_distance(x, y, (start[0], start[1]), (end[0], end[1])),
+            _get_line_segment_distance(x, y, (start[0], start[1]), (end[0], end[1])),
         )
         straddles_edge = (start[1] > y) != (end[1] > y)
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -162,7 +157,7 @@ def get_annular_sector(
                 np.abs(radius - outer_radius),
                 distance_to_outer_corner,
             ),
-            _get_segment_distance(
+            _get_line_segment_distance(
                 along_bisector, across_bisector, inner_corner, outer_corner
             ),
         ]
