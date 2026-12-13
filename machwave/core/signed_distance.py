@@ -11,15 +11,15 @@ References:
 """
 
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
+import numpy.typing as npt
 
 
 def _get_line_segment_distance(
-    x: NDArray[np.float64],
-    y: NDArray[np.float64],
+    x: npt.NDArray[np.float64],
+    y: npt.NDArray[np.float64],
     start: tuple[float, float],
     end: tuple[float, float],
-) -> NDArray[np.float64]:
+) -> npt.NDArray[np.float64]:
     """
     Return the distance from each point to the nearest point of a line segment.
 
@@ -49,11 +49,11 @@ def _get_line_segment_distance(
 
 
 def get_circle(
-    x: NDArray[np.float64],
-    y: NDArray[np.float64],
+    x: npt.NDArray[np.float64],
+    y: npt.NDArray[np.float64],
     center: tuple[float, float],
     radius: float,
-) -> NDArray[np.float64]:
+) -> npt.NDArray[np.float64]:
     """
     Return the signed distance to a circle.
 
@@ -70,10 +70,10 @@ def get_circle(
 
 
 def get_polygon(
-    x: NDArray[np.float64],
-    y: NDArray[np.float64],
-    vertices: ArrayLike,
-) -> NDArray[np.float64]:
+    x: npt.NDArray[np.float64],
+    y: npt.NDArray[np.float64],
+    vertices: npt.ArrayLike,
+) -> npt.NDArray[np.float64]:
     """
     Return the exact signed distance to a simple polygon.
 
@@ -107,13 +107,13 @@ def get_polygon(
 
 
 def get_annular_sector(
-    x: NDArray[np.float64],
-    y: NDArray[np.float64],
+    x: npt.NDArray[np.float64],
+    y: npt.NDArray[np.float64],
     inner_radius: float,
     outer_radius: float,
     center_angle: float,
     half_angle: float,
-) -> NDArray[np.float64]:
+) -> npt.NDArray[np.float64]:
     """
     Return the exact signed distance to an annular sector centered on the origin.
 
@@ -166,7 +166,7 @@ def get_annular_sector(
     return np.where(is_inside, -distance, distance)
 
 
-def get_union(*fields: NDArray[np.float64]) -> NDArray[np.float64]:
+def get_union(*fields: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
     """
     Return a field whose negative region is the union of the shapes.
 
@@ -182,7 +182,7 @@ def get_union(*fields: NDArray[np.float64]) -> NDArray[np.float64]:
     return np.minimum.reduce(fields)
 
 
-def get_intersection(*fields: NDArray[np.float64]) -> NDArray[np.float64]:
+def get_intersection(*fields: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
     """
     Return a field whose negative region is the intersection of the shapes.
 

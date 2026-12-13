@@ -1,4 +1,5 @@
 import numpy as np
+import numpy.typing as npt
 
 
 def get_circle_area(diameter: float) -> float:
@@ -28,7 +29,7 @@ def get_cylinder_surface_area(length: float, diameter: float) -> float:
     return np.pi * length * diameter
 
 
-def get_polygon_signed_area(vertices: np.typing.ArrayLike) -> float:
+def get_polygon_signed_area(vertices: npt.ArrayLike) -> float:
     """
     Return the signed area of a closed polygon by the shoelace formula.
 
