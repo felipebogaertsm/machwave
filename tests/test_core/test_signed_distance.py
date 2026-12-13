@@ -25,26 +25,6 @@ def test_circle_is_the_distance_to_its_rim():
 
 
 @pytest.mark.parametrize(
-    ("point", "distance"),
-    [((1.0, 2.0), 2.0), ((-3.0, 0.0), 3.0), ((5.0, -4.0), 5.0), ((2.0, 0.0), 0.0)],
-)
-def test_segment_distance_reaches_the_nearest_end_or_the_interior(point, distance):
-    field = _evaluate(
-        signed_distance.get_segment_distance, [point], (0.0, 0.0), (2.0, 0.0)
-    )
-
-    assert field == pytest.approx([distance])
-
-
-def test_segment_of_zero_length_is_a_point():
-    field = _evaluate(
-        signed_distance.get_segment_distance, [(3.0, 4.0)], (0.0, 0.0), (0.0, 0.0)
-    )
-
-    assert field == pytest.approx([5.0])
-
-
-@pytest.mark.parametrize(
     ("point", "expected"),
     [
         ((0.5, 0.5), -0.5),
@@ -58,6 +38,17 @@ def test_polygon_is_negative_inside_and_exact_on_both_sides(point, expected):
     field = _evaluate(signed_distance.get_polygon, [point], UNIT_SQUARE)
 
     assert field == pytest.approx([expected])
+
+
+def test_polygon_with_a_repeated_vertex_is_unchanged():
+    points = [(0.5, 0.5), (2.0, 0.5), (2.0, 2.0)]
+
+    with_repeat = _evaluate(
+        signed_distance.get_polygon, points, [*UNIT_SQUARE, UNIT_SQUARE[0]]
+    )
+    without_repeat = _evaluate(signed_distance.get_polygon, points, UNIT_SQUARE)
+
+    assert with_repeat == pytest.approx(without_repeat)
 
 
 def test_polygon_sign_does_not_depend_on_the_winding():
