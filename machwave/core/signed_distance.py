@@ -1,9 +1,6 @@
 """
 Signed distance fields of plane shapes, negative inside and positive outside.
 
-Every function takes the `x` and `y` coordinates of the points to evaluate as arrays of
-one shape and returns the field in the same shape and length unit.
-
 References:
     Osher, S. and Fedkiw, R. (2003). Level Set Methods and Dynamic Implicit Surfaces.
     Springer. Chapter 2.
