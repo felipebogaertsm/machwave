@@ -104,8 +104,8 @@ At radius $r$, the 2D field is:
 |---|---|---|
 | Always | $\max(\varphi, r - 1)$, so a port cannot start outside the casing | |
 | Outer surface exposed | $\min(\max(\varphi, r - 1), 1 - r)$ | outside the casing, after the distance is solved |
-| Outer surface inhibited | $\varphi$ in the port, within a node spacing past the casing | outside the casing, except those port nodes until the distance is solved |
-| Core inhibited | | nodes with $\max(\varphi, r - 1) \leq 0$ |
+| Outer surface inhibited | $\varphi$ on the casing and in the port within a node spacing past it | outside the casing, except those nodes until the distance is solved |
+| Core inhibited | | nodes with $\max(\varphi, r - 1) \leq 0$, and the nodes kept past an inhibited casing with $\varphi \leq 0$ |
 
 The 3D face map applies the same surfaces cell by cell:
 

@@ -225,8 +225,9 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         An exposed casing adds the propellant outer surface to the burning surface, and
         the nodes outside the casing stay unmasked until the distance is solved. An
         inhibited surface is masked. Past an inhibited casing, the port nodes within a
-        node spacing keep the port wall distance until the distance is solved, so a
-        port wall meeting the casing at a shallow angle is not cut short.
+        node spacing, and the nodes on the casing, keep the port wall distance until the
+        distance is solved, so a port wall meeting the casing at a shallow angle is not
+        cut short.
 
         Args:
             port_wall_distance: Signed distance to the port wall, negative in the
@@ -238,33 +239,26 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         clipped_port_wall_distance = self._clip_port_at_casing(port_wall_distance)
         if self.inhibited_surfaces.outer_surface:
             outside_casing = self.get_outer_diameter_mask()
-            is_next_to_casing = (
+            casing_distance = self._get_casing_distance()
+            is_kept_past_casing = (
                 outside_casing
-                & (
-                    self._get_casing_distance()
-                    < self.normalize(self.get_radial_grid_spacing())
-                )
-                & (port_wall_distance < 0.0)
+                & (casing_distance < self.normalize(self.get_radial_grid_spacing()))
+                & ((port_wall_distance < 0.0) | (casing_distance <= 0.0))
             )
             burning_surface_distance = np.where(
-                is_next_to_casing, port_wall_distance, clipped_port_wall_distance
+                is_kept_past_casing, port_wall_distance, clipped_port_wall_distance
             )
-            excluded_mask = outside_casing & ~is_next_to_casing
+            excluded_mask = outside_casing & ~is_kept_past_casing
+            port_side_distance = burning_surface_distance
         else:
             burning_surface_distance = np.minimum(
                 clipped_port_wall_distance, -self._get_casing_distance()
             )
             excluded_mask = np.zeros(burning_surface_distance.shape, dtype=bool)
+            port_side_distance = clipped_port_wall_distance
 
         if self.inhibited_surfaces.inner_surface:
-            excluded_mask |= (
-                np.where(
-                    excluded_mask | self.get_outer_diameter_mask(),
-                    port_wall_distance,
-                    clipped_port_wall_distance,
-                )
-                <= 0.0
-            )
+            excluded_mask |= port_side_distance <= 0.0
 
         return np.ma.MaskedArray(burning_surface_distance, excluded_mask)
 

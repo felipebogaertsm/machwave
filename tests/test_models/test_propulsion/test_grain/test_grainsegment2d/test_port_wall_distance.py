@@ -42,7 +42,8 @@ MULTI_PORT_RADIAL_COUNT = 3
 MULTI_PORT_LEVEL_COUNT = 2
 D_GRAIN_SLOT_OFFSET = 0.02
 # the slot face meets the casing at 16 to 19 degrees, at different points of a cell
-D_GRAIN_SLOT_OFFSETS_NEAR_CASING = (0.0473, 0.048, 0.0481)
+D_GRAIN_SLOT_OFFSET_NEAR_CASING = 0.048
+D_GRAIN_SLOT_OFFSETS_NEAR_CASING = (0.0473, D_GRAIN_SLOT_OFFSET_NEAR_CASING, 0.0481)
 D_GRAIN_WEB_DISTANCE_NEAR_CASING = 0.002
 ROD_OUTER_DIAMETER = 0.01
 TUBE_INNER_DIAMETER = 0.03
@@ -67,7 +68,7 @@ SECOND_ORDER = 2.0
 ORDER_OF_ACCURACY_TOLERANCE = 0.1
 ODD_GRID_RESOLUTIONS = (201, 401, 801)
 EVEN_GRID_RESOLUTIONS = (200, 400, 800)
-GRID_RESOLUTIONS = (401, 400)
+PERIMETER_GRID_RESOLUTIONS = (401, 400)
 FINE_GRID_RESOLUTIONS = (801, 800)
 NEAR_CASING_GRID_RESOLUTIONS = (400, 401, 800, 801)
 PORT_AREA_GRID_RESOLUTION = 401
@@ -400,7 +401,7 @@ def test_slot_ignition_perimeter_gets_closer_to_the_exact_one(grid_resolutions):
         (_build_star, _get_star_perimeter(), STAR_PERIMETER_TOLERANCE),
     ],
 )
-@pytest.mark.parametrize("grid_resolution", GRID_RESOLUTIONS)
+@pytest.mark.parametrize("grid_resolution", PERIMETER_GRID_RESOLUTIONS)
 def test_ignition_perimeter_matches_the_exact_one(
     build, exact_perimeter, tolerance, grid_resolution
 ):
@@ -454,7 +455,7 @@ def test_propellant_enclosed_by_an_inhibited_port_stays_masked():
 
 
 def test_d_grain_slot_near_the_casing_is_clipped_at_the_casing():
-    slot_offset = D_GRAIN_SLOT_OFFSETS_NEAR_CASING[1]
+    slot_offset = D_GRAIN_SLOT_OFFSET_NEAR_CASING
     exact_port_area = OUTER_RADIUS**2 * math.acos(
         slot_offset / OUTER_RADIUS
     ) - slot_offset * math.sqrt(OUTER_RADIUS**2 - slot_offset**2)
@@ -477,3 +478,44 @@ def test_d_grain_slot_near_the_casing_matches_the_exact_perimeter(
         _get_d_grain_perimeter(slot_offset, web_distance),
         rel=NEAR_CASING_PERIMETER_TOLERANCE,
     )
+
+
+def _get_port_nodes_past_the_casing(segment):
+    map_x, map_y = segment.get_coordinate_grids()
+    casing_distance = np.hypot(map_x, map_y) - 1.0
+    return (
+        (casing_distance > 0.0)
+        & (casing_distance < segment.normalize(segment.get_radial_grid_spacing()))
+        & (segment.get_port_wall_distance() < 0.0)
+    )
+
+
+def test_port_nodes_past_an_inhibited_casing_are_solved_then_masked():
+    segment = _build_d_grain(
+        PORT_AREA_GRID_RESOLUTION, slot_offset=D_GRAIN_SLOT_OFFSET_NEAR_CASING
+    )
+    port_nodes_past_the_casing = _get_port_nodes_past_the_casing(segment)
+
+    assert port_nodes_past_the_casing.any()
+    assert not np.ma.getmaskarray(segment.get_masked_face())[
+        port_nodes_past_the_casing
+    ].any()
+    assert np.ma.getmaskarray(segment.get_regression_map())[
+        port_nodes_past_the_casing
+    ].all()
+
+
+def test_inhibited_port_leaves_nodes_past_an_exposed_casing_unmasked():
+    segment = _build_d_grain(
+        PORT_AREA_GRID_RESOLUTION,
+        slot_offset=D_GRAIN_SLOT_OFFSET_NEAR_CASING,
+        inhibited_surfaces=grain_models.InhibitedSurfaces(
+            outer_surface=False, inner_surface=True
+        ),
+    )
+    port_nodes_past_the_casing = _get_port_nodes_past_the_casing(segment)
+
+    assert port_nodes_past_the_casing.any()
+    assert not np.ma.getmaskarray(segment.get_masked_face())[
+        port_nodes_past_the_casing
+    ].any()

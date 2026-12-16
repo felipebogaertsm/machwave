@@ -57,7 +57,7 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         """Return a boolean mask of the points on or outside the unit circle."""
         if self.outer_diameter_mask is None:
             map_x, map_y = self.get_coordinate_grids()
-            self.outer_diameter_mask = (map_x**2 + map_y**2) > 1
+            self.outer_diameter_mask = (map_x**2 + map_y**2) >= 1
         return self.outer_diameter_mask
 
     @abstractmethod
