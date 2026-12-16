@@ -1,7 +1,6 @@
 import numpy as np
 import numpy.typing as npt
 
-import machwave.core.signed_distance as signed_distance
 import machwave.models.grain as grain
 import machwave.models.grain.base as grain_base
 import machwave.models.grain.fmm as grain_fmm

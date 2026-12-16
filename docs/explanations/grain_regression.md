@@ -138,7 +138,7 @@ In 2D, the end faces are modeled by the grain length shrinking as they regress.
 **Compute the regression map: [`get_regression_map()`][machwave.models.grain.fmm.base.FMMGrainSegment.get_regression_map].**
 Now the fast marching method runs.
 `skfmm.distance` fills every node with its signed distance from the initial burning surface, as a fraction of the grain radius, negative in the port.
-Within one node spacing of the front, the initial distance is kept, because it is exact there.
+Within one node spacing of the initial burning surface, the initial distance is kept, because it is exact there.
 `skfmm` and the `skimage` used further down both arrive with the `fmm` extra (`pip install machwave[fmm]`).
 The map's largest value is the web thickness ([`get_web_thickness()`][machwave.models.grain.fmm.base.FMMGrainSegment.get_web_thickness]).
 

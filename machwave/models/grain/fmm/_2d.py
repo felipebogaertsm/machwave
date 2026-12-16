@@ -79,17 +79,19 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         return self._inhibit_port_wall_distance(self.get_port_wall_distance())
 
     def _compute_regression_distance(self, masked_face: np.ndarray) -> np.ndarray:
-        """Keep the exact initial distance within a node spacing of the front."""
+        """Keep the exact initial distance next to the initial burning surface."""
         regression_distance = super()._compute_regression_distance(masked_face)
         initial_distance = np.ma.getdata(masked_face)
         distance = np.ma.getdata(regression_distance).copy()
         node_spacing = self.normalize(self.get_radial_grid_spacing())
-        is_next_to_front = (
+        is_next_to_initial_burning_surface = (
             (np.abs(initial_distance) < node_spacing)
             & (np.abs(distance) < node_spacing)
             & ~np.ma.getmaskarray(regression_distance)
         )
-        distance[is_next_to_front] = initial_distance[is_next_to_front]
+        distance[is_next_to_initial_burning_surface] = initial_distance[
+            is_next_to_initial_burning_surface
+        ]
         return np.ma.MaskedArray(distance, np.ma.getmaskarray(regression_distance))
 
     def get_initial_port_area(self) -> float:

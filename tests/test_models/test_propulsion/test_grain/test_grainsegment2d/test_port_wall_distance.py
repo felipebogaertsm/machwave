@@ -8,6 +8,7 @@ import math
 import numpy as np
 import pytest
 
+import machwave.core.conversions as conversions
 import machwave.core.signed_distance as signed_distance
 import machwave.models.grain as grain_models
 import machwave.models.grain.fmm as grain_fmm
@@ -28,6 +29,9 @@ SLOT_LENGTH = 0.04113
 STAR_POINTS = 5
 STAR_POINT_LENGTH = 0.035
 STAR_POINT_WIDTH = 0.01
+# each reference star point extends past the grain center, so the points overlap there
+# [fraction of the outer radius]
+STAR_POINT_OVERLAP_PAST_CENTER = 0.025
 WAGON_WHEEL_CORE_DIAMETER = 0.02
 WAGON_WHEEL_PORTS = 4
 WAGON_WHEEL_PORT_INNER_DIAMETER = 0.03
@@ -37,6 +41,7 @@ MULTI_PORT_DIAMETER = 0.015
 MULTI_PORT_RADIAL_COUNT = 3
 MULTI_PORT_LEVEL_COUNT = 2
 D_GRAIN_SLOT_OFFSET = 0.02
+D_GRAIN_SLOT_OFFSET_NEAR_CASING = 0.048
 ROD_OUTER_DIAMETER = 0.01
 TUBE_INNER_DIAMETER = 0.03
 
@@ -52,10 +57,12 @@ STAR_PERIMETER_TOLERANCE = 0.02
 PORT_AREA_TOLERANCE = 1e-4
 # a quarter-cell shift of the wall changes the perimeter error by 0.00001%
 WALL_SHIFT_TOLERANCE = 1e-5
+FIRST_ORDER = 1.0
 SECOND_ORDER = 2.0
-# measured orders 2.005 and 1.997 on odd grids, 2.008 and 2.005 on even grids
+# measured orders, odd and even grids: circle 2.00 to 2.01, circle with exposed casing
+# 2.00 to 2.01, D grain slot clipped at the casing 1.00 to 1.02
 ORDER_OF_ACCURACY_TOLERANCE = 0.1
-# the base branch cell inequalities and the port wall distance agree one node from
+# the reference port regions and the port wall distance agree one node spacing from
 # the wall at this resolution
 SIGN_CHECK_GRID_RESOLUTION = 401
 
@@ -161,7 +168,9 @@ def _star_perimeter():
 def _wagon_wheel_perimeter():
     inner_radius = WAGON_WHEEL_PORT_INNER_DIAMETER / 2
     outer_radius = WAGON_WHEEL_PORT_OUTER_DIAMETER / 2
-    half_angle = math.radians(WAGON_WHEEL_PORT_ANGULAR_WIDTH / 2)
+    half_angle = conversions.convert_degrees_to_radians(
+        WAGON_WHEEL_PORT_ANGULAR_WIDTH / 2
+    )
     port_perimeter = 2 * (outer_radius - inner_radius) + 2 * half_angle * (
         outer_radius + inner_radius
     )
@@ -181,6 +190,10 @@ def _rod_and_tube_perimeter():
     return math.pi * (ROD_OUTER_DIAMETER + TUBE_INNER_DIAMETER)
 
 
+def _get_observed_orders(errors):
+    return [math.log2(coarse / fine) for coarse, fine in zip(errors[:-1], errors[1:])]
+
+
 def _star_port_region(x, y):
     point_length = STAR_POINT_LENGTH / OUTER_RADIUS
     point_width = STAR_POINT_WIDTH / OUTER_RADIUS
@@ -191,7 +204,7 @@ def _star_port_region(x, y):
         across = np.abs(np.cos(theta) * x + np.sin(theta) * y)
         along = np.sin(theta) * x - np.cos(theta) * y
         in_port |= (across < point_width / 2 * (1 - radius / point_length)) & (
-            along > -0.025
+            along > -STAR_POINT_OVERLAP_PAST_CENTER
         )
     return in_port
 
@@ -206,7 +219,12 @@ def _wagon_wheel_port_region(x, y):
         in_port |= (
             (radius > WAGON_WHEEL_PORT_INNER_DIAMETER / OUTER_DIAMETER)
             & (radius < WAGON_WHEEL_PORT_OUTER_DIAMETER / OUTER_DIAMETER)
-            & (angle_from_center < np.deg2rad(WAGON_WHEEL_PORT_ANGULAR_WIDTH / 2))
+            & (
+                angle_from_center
+                < conversions.convert_degrees_to_radians(
+                    WAGON_WHEEL_PORT_ANGULAR_WIDTH / 2
+                )
+            )
         )
     return in_port
 
@@ -302,12 +320,48 @@ def test_circle_ignition_perimeter_converges_at_second_order(grid_resolutions):
         )
         for grid_resolution in grid_resolutions
     ]
-    observed_orders = [
-        math.log2(coarse / fine) for coarse, fine in zip(errors[:-1], errors[1:])
+
+    assert _get_observed_orders(errors) == pytest.approx(
+        [SECOND_ORDER] * 2, abs=ORDER_OF_ACCURACY_TOLERANCE
+    )
+
+
+@pytest.mark.parametrize("grid_resolutions", [(201, 401, 801), (200, 400, 800)])
+def test_circle_with_exposed_casing_converges_at_second_order(grid_resolutions):
+    errors = [
+        _ignition_perimeter_error(
+            _CircularPortSegment(
+                length=1.0,
+                outer_diameter=OUTER_DIAMETER,
+                inhibited_surfaces=grain_models.InhibitedSurfaces(outer_surface=False),
+                grid_resolution=grid_resolution,
+            ),
+            math.pi * (PORT_DIAMETER + OUTER_DIAMETER),
+        )
+        for grid_resolution in grid_resolutions
     ]
 
-    assert observed_orders == pytest.approx(
+    assert _get_observed_orders(errors) == pytest.approx(
         [SECOND_ORDER] * 2, abs=ORDER_OF_ACCURACY_TOLERANCE
+    )
+
+
+@pytest.mark.parametrize("grid_resolutions", [(201, 401, 801), (200, 400, 800)])
+def test_d_grain_slot_clipped_at_the_casing_converges_at_first_order(
+    grid_resolutions,
+):
+    errors = [
+        _ignition_perimeter_error(
+            _build_d_grain(
+                grid_resolution, slot_offset=D_GRAIN_SLOT_OFFSET_NEAR_CASING
+            ),
+            2 * math.sqrt(OUTER_RADIUS**2 - D_GRAIN_SLOT_OFFSET_NEAR_CASING**2),
+        )
+        for grid_resolution in grid_resolutions
+    ]
+
+    assert _get_observed_orders(errors) == pytest.approx(
+        [FIRST_ORDER] * 2, abs=ORDER_OF_ACCURACY_TOLERANCE
     )
 
 
@@ -389,7 +443,7 @@ def test_propellant_enclosed_by_an_inhibited_port_stays_masked():
 
 
 def test_d_grain_slot_near_the_casing_is_clipped_at_the_casing():
-    slot_offset = 0.048
+    slot_offset = D_GRAIN_SLOT_OFFSET_NEAR_CASING
     exact_port_area = OUTER_RADIUS**2 * math.acos(
         slot_offset / OUTER_RADIUS
     ) - slot_offset * math.sqrt(OUTER_RADIUS**2 - slot_offset**2)
