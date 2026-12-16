@@ -60,6 +60,8 @@ STAR_PERIMETER_TOLERANCE = 0.02
 PORT_AREA_TOLERANCE = 1e-4
 # a quarter-cell shift of the wall changes the perimeter error by 0.00001%
 WALL_SHIFT_TOLERANCE = 1e-5
+# measured at 401 nodes: -0.52%, the sliver thinner than a cell is cut off
+NEAR_CASING_PORT_AREA_TOLERANCE = 0.01
 # measured from 400 to 801 nodes: 0.37% at ignition, 1.3% at 2 mm web distance
 NEAR_CASING_PERIMETER_TOLERANCE = 0.02
 SECOND_ORDER = 2.0
@@ -275,6 +277,16 @@ def _is_in_rod_and_tube_port(x, y):
     )
 
 
+def _get_port_nodes_past_the_casing(segment):
+    map_x, map_y = segment.get_coordinate_grids()
+    casing_distance = np.hypot(map_x, map_y) - 1.0
+    return (
+        (casing_distance > 0.0)
+        & (casing_distance < segment.normalize(segment.get_radial_grid_spacing()))
+        & (segment.get_port_wall_distance() < 0.0)
+    )
+
+
 @pytest.mark.parametrize(
     ("build", "is_in_port"),
     [
@@ -462,7 +474,7 @@ def test_d_grain_slot_near_the_casing_is_clipped_at_the_casing():
 
     segment = _build_d_grain(PORT_AREA_GRID_RESOLUTION, slot_offset=slot_offset)
     assert segment.get_initial_port_area() == pytest.approx(
-        exact_port_area, rel=PERIMETER_TOLERANCE
+        exact_port_area, rel=NEAR_CASING_PORT_AREA_TOLERANCE
     )
 
 
@@ -477,16 +489,6 @@ def test_d_grain_slot_near_the_casing_matches_the_exact_perimeter(
     assert segment.get_core_perimeter(web_distance) == pytest.approx(
         _get_d_grain_perimeter(slot_offset, web_distance),
         rel=NEAR_CASING_PERIMETER_TOLERANCE,
-    )
-
-
-def _get_port_nodes_past_the_casing(segment):
-    map_x, map_y = segment.get_coordinate_grids()
-    casing_distance = np.hypot(map_x, map_y) - 1.0
-    return (
-        (casing_distance > 0.0)
-        & (casing_distance < segment.normalize(segment.get_radial_grid_spacing()))
-        & (segment.get_port_wall_distance() < 0.0)
     )
 
 

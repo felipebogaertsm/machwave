@@ -65,9 +65,10 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         """
         Return the signed distance from each grid node to the port wall.
 
-        Only the sign and the zero crossing are used, so ports may be joined with
-        their pointwise minimum. Describe the port alone: the segment clips it at the
-        casing and applies the inhibited surfaces.
+        The regression keeps this distance within a node spacing of the wall, so it
+        must be exact there. Ports may be joined with their pointwise minimum, which
+        is exact in the propellant. Describe the port alone: the segment clips it at
+        the casing and applies the inhibited surfaces.
 
         Returns:
             Signed distance on the coordinate grids, negative in the port and
@@ -193,7 +194,12 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         start: int,
         end: int,
     ) -> NDArray[np.float64]:
-        """Move each end of a burning piece that meets the casing onto the casing."""
+        """
+        Move each end of a burning piece that meets the casing onto the casing.
+
+        A burning segment has its midpoint inside the casing, so an end past the
+        casing is cut where the segment from that midpoint leaves it.
+        """
         piece = contour[start : end + 1]
         head: list[NDArray[np.float64]] = []
         tail: list[NDArray[np.float64]] = []
@@ -201,12 +207,11 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
             (start, start + 1, start - 1, head),
             (end, end - 1, end + 1, tail),
         ):
-            if is_outside[piece_end] and not is_outside[inner_neighbour]:
+            if is_outside[piece_end]:
                 piece = piece[1:] if piece_end == start else piece[:-1]
+                burning_midpoint = (contour[piece_end] + contour[inner_neighbour]) / 2
                 added_points.append(
-                    self._get_casing_crossing(
-                        contour[inner_neighbour], contour[piece_end]
-                    )
+                    self._get_casing_crossing(burning_midpoint, contour[piece_end])
                 )
             elif (
                 0 <= outer_neighbour < len(contour)

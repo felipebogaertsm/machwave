@@ -74,7 +74,7 @@ A `1` marks a cell on or outside the outer diameter ($x^2 + y^2 \geq 1$); the `0
 Each grain geometry describes its own port here, as the signed distance from each node to the port wall.
 It is negative in the port and positive in the propellant, as a fraction of the grain radius.
 The circle, polygon and annular sector distances in `machwave.core.signed_distance` build the ports, and several ports are joined with their pointwise minimum.
-The fast marching method only reads the sign and the zero crossing, so the minimum is enough where ports overlap.
+The minimum is the exact distance in the propellant, which is where the regression keeps it next to the wall.
 This example uses a circular core, $\varphi = r - 0.4$.
 
 ```
