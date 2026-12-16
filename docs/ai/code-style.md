@@ -29,6 +29,29 @@ does not enforce.
     coordinates; `min_` and `max_` prefixes.
 - Older code still uses abbreviations such as `d_t` and `k_chamber`. Do not copy them
   into new code.
+- Each layer names a concept in the terms of its own domain:
+  - `machwave/models` and `machwave/simulation` use propulsion terms, as listed under
+    "Words and numbers" in `docs/ai/writing.md`, never the numerical method that
+    computes them.
+  - A core module uses the terms of its own field. `core/compressible_flow/nozzle.py`,
+    `core/mass_balance.py` and `core/performance.py` are gas dynamics, so chamber and
+    nozzle belong there.
+  - `core/solvers`, `core/signed_distance` and `core/geometric` carry no propulsion
+    terms, so any caller can reuse them.
+
+  | Concept | Core | Models and simulation |
+  | --- | --- | --- |
+  | Closed region of a cross-section | `signed_distance.get_circle` | `port`, `casing` |
+  | Area of a circle | `geometric.get_circle_area` | `get_port_area` (BATES), `get_throat_area` (nozzle) |
+  | Zero level the distance solve starts from | seed, boundary | initial burning surface |
+  | Variables advanced in one integration step | `initial_values`, `compute_derivatives` | `chamber_pressure`, `web_distance` |
+
+  Models call core with propulsion names, as in `get_port_area` of
+  `machwave/models/grain/geometries/bates.py`:
+  `geometric.get_circle_area(diameter=self.get_core_diameter(web_distance))`.
+- Older grain code still names the fast marching method instead of the propulsion
+  concept: `get_iso_contours`, `_get_contour_field`, `_compute_iso_surface_area`. Do
+  not copy them into new code.
 - Functions are verbs, attributes nouns, booleans predicates (`is_choked`).
 - One word per concept across every motor type, results, plots and docs.
 - No empty words (`data`, `info`, `value`, `obj`).
