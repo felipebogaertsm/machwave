@@ -2,7 +2,7 @@ import concurrent.futures
 import math
 import multiprocessing
 import os
-from abc import ABC
+from abc import ABC, abstractmethod
 from collections.abc import Callable
 
 import numpy as np
@@ -190,7 +190,7 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
         length: float,
         outer_diameter: float,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = fmm_base.DEFAULT_GRID_RESOLUTION,
+        grid_resolution: int = fmm_base.DEFAULT_GRID_RESOLUTION_3D,
         density_ratio: float = 1.0,
         web_resolution: int = fmm_base.DEFAULT_WEB_RESOLUTION,
     ) -> None:
@@ -265,6 +265,23 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
             self.outer_diameter_mask = (map_x**2 + map_y**2) > 1
 
         return self.outer_diameter_mask
+
+    @abstractmethod
+    def generate_initial_face_map(self) -> NDArray[np.int_]:
+        """Generate the initial face map for the geometry (1 = propellant, 0 = void)."""
+        pass
+
+    def get_empty_face_map(self) -> np.ndarray:
+        """Return a face map of all ones, shaped like the coordinate grids."""
+        return np.ones_like(self.get_coordinate_grids()[0])
+
+    def _generate_masked_face(self) -> np.ma.MaskedArray:
+        face_map = self.generate_initial_face_map().copy()
+        excluded_mask = self.get_outer_diameter_mask().copy()
+        face_map, excluded_mask = self._apply_surface_inhibition(
+            face_map, excluded_mask
+        )
+        return np.ma.MaskedArray(face_map, excluded_mask)
 
     def _apply_surface_inhibition(
         self,

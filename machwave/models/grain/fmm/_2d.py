@@ -1,4 +1,4 @@
-from abc import ABC
+from abc import ABC, abstractmethod
 from collections.abc import Callable
 
 import numpy as np
@@ -23,7 +23,7 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         length: float,
         outer_diameter: float,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = fmm_base.DEFAULT_GRID_RESOLUTION,
+        grid_resolution: int = fmm_base.DEFAULT_GRID_RESOLUTION_2D,
         density_ratio: float = 1.0,
     ) -> None:
         self.face_area_interpolator: Callable[[float], float] | None = None
@@ -58,35 +58,55 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
             self.outer_diameter_mask = (map_x**2 + map_y**2) >= 1
         return self.outer_diameter_mask
 
-    def _apply_surface_inhibition(
-        self,
-        face_map: NDArray[np.int_],
-        excluded_mask: NDArray[np.bool_],
-    ) -> tuple[NDArray[np.int_], NDArray[np.bool_]]:
-        inner_surface_inhibited_cells = (
-            (face_map == 0) if self.inhibited_surfaces.inner_surface else None
+    @abstractmethod
+    def get_port_wall_distance(self) -> NDArray[np.float64]:
+        """
+        Return the signed distance from each grid node to the port wall.
+
+        Only the sign and the zero crossing are used, so ports may be joined with
+        their pointwise minimum. Describe the port alone: the segment clips it at the
+        casing and applies the inhibited surfaces.
+
+        Returns:
+            Signed distance on the coordinate grids, negative in the port and
+            positive in the propellant [fraction of the outer radius].
+        """
+        pass
+
+    def _generate_masked_face(self) -> np.ma.MaskedArray:
+        return self._inhibit_port_wall_distance(self.get_port_wall_distance())
+
+    def get_initial_port_area(self) -> float:
+        """
+        Return the port area at ignition [m^2].
+
+        The area enclosed by the port wall, clipped at the casing, traced between
+        grid nodes.
+        """
+        port_inside_casing = np.pad(
+            self._clip_port_at_casing(self.get_port_wall_distance()),
+            1,
+            constant_values=1.0,
         )
-        face_map, excluded_mask = super()._apply_surface_inhibition(
-            face_map, excluded_mask
+        enclosed_area = sum(
+            geometric.get_polygon_signed_area(contour)
+            for contour in fmm_contours.get_iso_contours(port_inside_casing, 0.0)
         )
-        if inner_surface_inhibited_cells is not None:
-            excluded_mask = excluded_mask | inner_surface_inhibited_cells
-        return face_map, excluded_mask
+        return float(self.cells_to_square_meters(abs(enclosed_area)))
 
     def _get_contour_field(self) -> NDArray[np.float64]:
         """
         Return the regression map to trace, defined on the whole grid.
 
-        An exposed casing reads as 0. Past an inhibited wall the regression slope
-        continues, so fronts cross the wall instead of tracing along it.
+        Past an exposed casing the solved distance is kept. Past an inhibited wall the
+        regression slope continues, so fronts cross the wall instead of tracing along
+        it.
         """
         regression_map = self.get_regression_map()
-        outer_diameter_mask = self.get_outer_diameter_mask()
         contour_field = np.asarray(np.ma.getdata(regression_map), dtype=np.float64)
         inhibited_mask = np.ma.getmaskarray(regression_map)
         if not self.inhibited_surfaces.outer_surface:
-            contour_field = np.where(outer_diameter_mask, 0.0, contour_field)
-            inhibited_mask = inhibited_mask & ~outer_diameter_mask
+            inhibited_mask = inhibited_mask & ~self.get_outer_diameter_mask()
 
         grid_spacing = self.get_radial_grid_spacing()
         return fmm_base.extrapolate_past_wall(
@@ -96,16 +116,8 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
     def _split_into_burning_pieces(
         self, contour: NDArray[np.float64]
     ) -> list[NDArray[np.float64]]:
-        """Split a contour where it leaves the casing or crosses an inhibited cell."""
+        """Split a contour where it crosses an inhibited casing or inhibited cell."""
         segment_midpoints = (contour[1:] + contour[:-1]) / 2
-        axis_index = (self.grid_resolution - 1) / 2
-        outside_casing = (
-            np.hypot(
-                segment_midpoints[:, 0] - axis_index,
-                segment_midpoints[:, 1] - axis_index,
-            )
-            > axis_index
-        )
         midpoint_cells = np.rint(segment_midpoints).astype(np.intp)
         inhibited_core_mask = (
             np.ma.getmaskarray(self.get_regression_map())
@@ -114,13 +126,70 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         on_inhibited_cell = inhibited_core_mask[
             midpoint_cells[:, 0], midpoint_cells[:, 1]
         ]
-        burning = ~(outside_casing | on_inhibited_cell)
+        burning = ~on_inhibited_cell
+        if self.inhibited_surfaces.outer_surface:
+            burning &= ~self._is_outside_casing(segment_midpoints)
 
         run_edges = np.flatnonzero(np.diff(np.concatenate(([0], burning, [0]))))
-        return [
+        pieces = [
             contour[start : end + 1]
             for start, end in zip(run_edges[::2], run_edges[1::2])
         ]
+        if not self.inhibited_surfaces.outer_surface:
+            return pieces
+        return [
+            self._end_piece_on_casing(contour, start, end)
+            for start, end in zip(run_edges[::2], run_edges[1::2])
+        ]
+
+    def _is_outside_casing(self, points: NDArray[np.float64]) -> NDArray[np.bool_]:
+        axis_index = (self.grid_resolution - 1) / 2
+        return np.hypot(points[:, 0] - axis_index, points[:, 1] - axis_index) > (
+            axis_index
+        )
+
+    def _get_casing_crossing(
+        self, inside_point: NDArray[np.float64], outside_point: NDArray[np.float64]
+    ) -> NDArray[np.float64]:
+        """Return where the segment from inside the casing to outside it crosses it."""
+        axis_index = (self.grid_resolution - 1) / 2
+        start = inside_point - axis_index
+        step = outside_point - inside_point
+        step_squared = step @ step
+        half_linear_term = start @ step
+        start_excess = start @ start - axis_index**2
+        fraction = (
+            -half_linear_term
+            + np.sqrt(half_linear_term**2 - step_squared * start_excess)
+        ) / step_squared
+        return inside_point + fraction * step
+
+    def _end_piece_on_casing(
+        self, contour: NDArray[np.float64], start: int, end: int
+    ) -> NDArray[np.float64]:
+        """Move each end of a burning piece that meets the casing onto the casing."""
+        is_outside = self._is_outside_casing(contour)
+        piece = list(contour[start : end + 1])
+        for piece_end, inner_neighbour, outer_neighbour in (
+            (start, start + 1, start - 1),
+            (end, end - 1, end + 1),
+        ):
+            at_front = piece_end == start
+            if is_outside[piece_end] and not is_outside[inner_neighbour]:
+                crossing = self._get_casing_crossing(
+                    contour[inner_neighbour], contour[piece_end]
+                )
+                piece[0 if at_front else -1] = crossing
+            elif (
+                0 <= outer_neighbour < len(contour)
+                and is_outside[outer_neighbour]
+                and not is_outside[piece_end]
+            ):
+                crossing = self._get_casing_crossing(
+                    contour[piece_end], contour[outer_neighbour]
+                )
+                piece.insert(0 if at_front else len(piece), crossing)
+        return np.asarray(piece)
 
     def get_contours(self, web_distance: float) -> list[NDArray[np.float64]]:
         """

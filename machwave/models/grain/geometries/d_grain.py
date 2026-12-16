@@ -1,5 +1,7 @@
 import numpy as np
+import numpy.typing as npt
 
+import machwave.core.signed_distance as signed_distance
 import machwave.models.grain as grain
 import machwave.models.grain.base as grain_base
 import machwave.models.grain.fmm as grain_fmm
@@ -14,7 +16,7 @@ class DGrainSegment(grain_fmm.FMMGrainSegment2D):
         outer_diameter: float,
         slot_offset: float,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION,
+        grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION_2D,
         density_ratio: float = 1.0,
     ) -> None:
         """
@@ -53,10 +55,7 @@ class DGrainSegment(grain_fmm.FMMGrainSegment2D):
                 f"half the outer diameter ({max_slot_offset})"
             )
 
-    def generate_initial_face_map(self) -> np.typing.NDArray[np.int_]:
-        """Return the initial face map for the D-grain port."""
-        slot_offset_normalized = self.normalize(self.slot_offset)
+    def get_port_wall_distance(self) -> npt.NDArray[np.float64]:
+        """Return the signed distance to the slot face, with the port past it."""
         map_x = self.get_coordinate_grids()[0]
-        core_map = self.get_empty_face_map()
-        core_map[map_x > slot_offset_normalized] = 0
-        return core_map
+        return self.normalize(self.slot_offset) - map_x
