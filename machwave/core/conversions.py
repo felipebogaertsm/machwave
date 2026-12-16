@@ -243,3 +243,16 @@ def convert_g_per_mol_to_kg_per_mol(molar_mass_g_per_mol: float) -> float:
         Molar mass [kg/mol].
     """
     return molar_mass_g_per_mol / scipy.constants.kilo
+
+
+def convert_degrees_to_radians(angle_degrees: FloatOrArray) -> FloatOrArray:
+    """
+    Converts an angle in degrees to radians.
+
+    Args:
+        angle_degrees: Angle [deg].
+
+    Returns:
+        Angle [rad].
+    """
+    return angle_degrees * scipy.constants.degree

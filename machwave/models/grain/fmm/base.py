@@ -61,8 +61,8 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         self,
         length: float,
         outer_diameter: float,
-        grid_resolution: int,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
+        grid_resolution: int = DEFAULT_GRID_RESOLUTION_3D,
         density_ratio: float = 1.0,
         web_resolution: int = DEFAULT_WEB_RESOLUTION,
     ) -> None:
@@ -72,8 +72,8 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         Args:
             length: Segment length [m].
             outer_diameter: Outer diameter [m].
-            grid_resolution: Grid nodes per axis of the cross-section.
             inhibited_surfaces: Surfaces inhibited from burning.
+            grid_resolution: Grid nodes per axis of the cross-section.
             density_ratio: Ratio of real to ideal propellant density.
             web_resolution: Number of web levels sampled across the web
                 thickness for the burn area table.
@@ -91,6 +91,7 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         # Cache variables:
         self.coordinate_grids = None
         self.outer_diameter_mask = None
+        self._casing_distance = None
         self.masked_face = None
         self.regression_map = None
         self.web_thickness = None
@@ -199,12 +200,18 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         """
         return value * self.get_radial_grid_spacing() ** 2
 
+    def _get_casing_distance(self) -> NDArray[np.float64]:
+        """Return the signed distance to the casing, positive outside it."""
+        if self._casing_distance is None:
+            map_x, map_y = self.get_coordinate_grids()[:2]
+            self._casing_distance = np.hypot(map_x, map_y) - 1.0
+        return self._casing_distance
+
     def _clip_port_at_casing(
         self, port_wall_distance: NDArray[np.float64]
     ) -> NDArray[np.float64]:
         """Return the port wall distance with the port cut off at the casing."""
-        map_x, map_y = self.get_coordinate_grids()[:2]
-        return np.maximum(port_wall_distance, np.hypot(map_x, map_y) - 1.0)
+        return np.maximum(port_wall_distance, self._get_casing_distance())
 
     def _inhibit_port_wall_distance(
         self, port_wall_distance: NDArray[np.float64]
@@ -225,17 +232,18 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         """
         clipped_port_wall_distance = self._clip_port_at_casing(port_wall_distance)
         if self.inhibited_surfaces.outer_surface:
-            field = clipped_port_wall_distance
+            burning_surface_distance = clipped_port_wall_distance
             excluded_mask = self.get_outer_diameter_mask().copy()
         else:
-            map_x, map_y = self.get_coordinate_grids()[:2]
-            field = np.minimum(clipped_port_wall_distance, 1.0 - np.hypot(map_x, map_y))
-            excluded_mask = np.zeros(field.shape, dtype=bool)
+            burning_surface_distance = np.minimum(
+                clipped_port_wall_distance, -self._get_casing_distance()
+            )
+            excluded_mask = np.zeros(burning_surface_distance.shape, dtype=bool)
 
         if self.inhibited_surfaces.inner_surface:
             excluded_mask |= clipped_port_wall_distance <= 0.0
 
-        return np.ma.MaskedArray(field, excluded_mask)
+        return np.ma.MaskedArray(burning_surface_distance, excluded_mask)
 
     def get_masked_face(self) -> np.ma.MaskedArray:
         """Return the field the regression starts from, masked where it cannot burn."""

@@ -76,12 +76,29 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
     def _generate_masked_face(self) -> np.ma.MaskedArray:
         return self._inhibit_port_wall_distance(self.get_port_wall_distance())
 
+    def _compute_regression_distance(self, masked_face: np.ndarray) -> np.ndarray:
+        """Keep the exact initial distance within a node spacing of the front."""
+        regression_distance = super()._compute_regression_distance(masked_face)
+        initial_distance = np.ma.getdata(masked_face)
+        distance = np.ma.getdata(regression_distance).copy()
+        node_spacing = self.normalize(self.get_radial_grid_spacing())
+        is_next_to_front = (
+            (np.abs(initial_distance) < node_spacing)
+            & (np.abs(distance) < node_spacing)
+            & ~np.ma.getmaskarray(regression_distance)
+        )
+        distance[is_next_to_front] = initial_distance[is_next_to_front]
+        return np.ma.MaskedArray(distance, np.ma.getmaskarray(regression_distance))
+
     def get_initial_port_area(self) -> float:
         """
-        Return the port area at ignition [m^2].
+        Return the port area at ignition.
 
         The area enclosed by the port wall, clipped at the casing, traced between
         grid nodes.
+
+        Returns:
+            Port area at ignition [m^2].
         """
         port_inside_casing = np.pad(
             self._clip_port_at_casing(self.get_port_wall_distance()),
@@ -130,66 +147,76 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         if self.inhibited_surfaces.outer_surface:
             burning &= ~self._is_outside_casing(segment_midpoints)
 
-        run_edges = np.flatnonzero(np.diff(np.concatenate(([0], burning, [0]))))
-        pieces = [
-            contour[start : end + 1]
-            for start, end in zip(run_edges[::2], run_edges[1::2])
-        ]
+        runs = self._get_runs(burning)
         if not self.inhibited_surfaces.outer_surface:
-            return pieces
+            return [contour[start : end + 1] for start, end in runs]
+        is_outside = self._is_outside_casing(contour)
         return [
-            self._end_piece_on_casing(contour, start, end)
-            for start, end in zip(run_edges[::2], run_edges[1::2])
+            self._end_piece_on_casing(contour, is_outside, start, end)
+            for start, end in runs
         ]
 
-    def _is_outside_casing(self, points: NDArray[np.float64]) -> NDArray[np.bool_]:
-        axis_index = (self.grid_resolution - 1) / 2
-        return np.hypot(points[:, 0] - axis_index, points[:, 1] - axis_index) > (
-            axis_index
+    @staticmethod
+    def _get_runs(is_burning: NDArray[np.bool_]) -> list[tuple[int, int]]:
+        """Return the first and last point of each run of burning segments."""
+        run_edges = np.flatnonzero(np.diff(np.concatenate(([0], is_burning, [0]))))
+        return list(zip(run_edges[::2].tolist(), run_edges[1::2].tolist()))
+
+    def _get_casing_radius_in_cells(self) -> float:
+        return (self.grid_resolution - 1) / 2
+
+    def _is_outside_casing(self, grid_points: NDArray[np.float64]) -> NDArray[np.bool_]:
+        casing_radius = self._get_casing_radius_in_cells()
+        return (
+            np.hypot(
+                grid_points[:, 0] - casing_radius, grid_points[:, 1] - casing_radius
+            )
+            > casing_radius
         )
 
     def _get_casing_crossing(
         self, inside_point: NDArray[np.float64], outside_point: NDArray[np.float64]
     ) -> NDArray[np.float64]:
-        """Return where the segment from inside the casing to outside it crosses it."""
-        axis_index = (self.grid_resolution - 1) / 2
-        start = inside_point - axis_index
-        step = outside_point - inside_point
-        step_squared = step @ step
-        half_linear_term = start @ step
-        start_excess = start @ start - axis_index**2
-        fraction = (
-            -half_linear_term
-            + np.sqrt(half_linear_term**2 - step_squared * start_excess)
-        ) / step_squared
-        return inside_point + fraction * step
+        casing_radius = self._get_casing_radius_in_cells()
+        return geometric.get_segment_circle_crossing(
+            inside_point, outside_point, (casing_radius, casing_radius), casing_radius
+        )
 
     def _end_piece_on_casing(
-        self, contour: NDArray[np.float64], start: int, end: int
+        self,
+        contour: NDArray[np.float64],
+        is_outside: NDArray[np.bool_],
+        start: int,
+        end: int,
     ) -> NDArray[np.float64]:
         """Move each end of a burning piece that meets the casing onto the casing."""
-        is_outside = self._is_outside_casing(contour)
-        piece = list(contour[start : end + 1])
-        for piece_end, inner_neighbour, outer_neighbour in (
-            (start, start + 1, start - 1),
-            (end, end - 1, end + 1),
+        piece = contour[start : end + 1]
+        head: list[NDArray[np.float64]] = []
+        tail: list[NDArray[np.float64]] = []
+        for piece_end, inner_neighbour, outer_neighbour, added_points in (
+            (start, start + 1, start - 1, head),
+            (end, end - 1, end + 1, tail),
         ):
-            at_front = piece_end == start
             if is_outside[piece_end] and not is_outside[inner_neighbour]:
-                crossing = self._get_casing_crossing(
-                    contour[inner_neighbour], contour[piece_end]
+                piece = piece[1:] if piece_end == start else piece[:-1]
+                added_points.append(
+                    self._get_casing_crossing(
+                        contour[inner_neighbour], contour[piece_end]
+                    )
                 )
-                piece[0 if at_front else -1] = crossing
             elif (
                 0 <= outer_neighbour < len(contour)
                 and is_outside[outer_neighbour]
                 and not is_outside[piece_end]
             ):
-                crossing = self._get_casing_crossing(
-                    contour[piece_end], contour[outer_neighbour]
+                added_points.append(
+                    self._get_casing_crossing(
+                        contour[piece_end], contour[outer_neighbour]
+                    )
                 )
-                piece.insert(0 if at_front else len(piece), crossing)
-        return np.asarray(piece)
+        if not (head or tail):
+            return piece
+        return np.vstack([*head, piece, *tail])
 
     def get_contours(self, web_distance: float) -> list[NDArray[np.float64]]:
         """

@@ -1,7 +1,7 @@
 # Machwave
 
-Internal ballistics of solid motors and biliquid engines. This file defines the terms of
-the grain regression.
+Internal ballistics of solid motors and biliquid engines.
+This file defines the terms of the grain regression.
 
 ## Language
 
@@ -46,10 +46,10 @@ Grid nodes per axis of the cross-section, spanning the outer diameter.
 
 ## Regression steps
 
-| Step | What it does | Where it lives |
-|---|---|---|
-| Sign | Returns the port wall distance | Each 2D geometry |
-| Inhibit | Clips the port at the casing and applies the inhibited surfaces | `FMMGrainSegment` |
-| Solve | Runs the fast marching method, or the end burner case | `FMMGrainSegment` |
+| Step | What it does |
+|---|---|
+| Sign | The 2D geometry returns the port wall distance |
+| Inhibit | Clips the port at the casing and applies the inhibited surfaces |
+| Solve | Runs the fast marching method, or the end burner case |
 
 3D segments start from a face map with their own inhibition, then share the solve step.

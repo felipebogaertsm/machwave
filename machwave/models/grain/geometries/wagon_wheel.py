@@ -1,6 +1,7 @@
 import numpy as np
 import numpy.typing as npt
 
+import machwave.core.conversions as conversions
 import machwave.core.signed_distance as signed_distance
 import machwave.models.grain as grain
 import machwave.models.grain.base as grain_base
@@ -109,7 +110,9 @@ class WagonWheelGrainSegment(grain_fmm.FMMGrainSegment2D):
                     inner_radius=self.normalize(self.port_inner_diameter) / 2,
                     outer_radius=self.normalize(self.port_outer_diameter) / 2,
                     center_angle=2 * np.pi * port_index / self.number_of_ports,
-                    half_angle=np.deg2rad(self.port_angular_width / 2),
+                    half_angle=conversions.convert_degrees_to_radians(
+                        self.port_angular_width / 2
+                    ),
                 )
             )
         return signed_distance.get_union(*ports)

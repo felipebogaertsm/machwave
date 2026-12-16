@@ -40,16 +40,24 @@ D_GRAIN_SLOT_OFFSET = 0.02
 ROD_OUTER_DIAMETER = 0.01
 TUBE_INNER_DIAMETER = 0.03
 
-# measured at 801 nodes: circle +0.02%, slot -0.20%, circle with exposed casing +0.02%
+# measured at 801 nodes: circle -0.0004%, slot -0.14%, circle with exposed casing
+# -0.0001%
 FINE_PERIMETER_TOLERANCE = 0.005
-# measured at 401 nodes: wagon wheel -0.72%, multi-port, D grain and rod-and-tube 0.01%
+# measured at 400 and 401 nodes: wagon wheel -0.52%, multi-port, D grain and
+# rod-and-tube under 0.05%
 PERIMETER_TOLERANCE = 0.01
-# star tips narrower than a node spacing are cut off: -1.8% at 401 nodes
+# star tips narrower than a node spacing are cut off: -1.9% at 400 nodes
 STAR_PERIMETER_TOLERANCE = 0.02
-# measured at 401 nodes: -0.005%
+# measured at 401 nodes: -0.006%
 PORT_AREA_TOLERANCE = 1e-4
-# a quarter-cell shift of the wall changes the perimeter error by 0.004%
-WALL_SHIFT_TOLERANCE = 1e-4
+# a quarter-cell shift of the wall changes the perimeter error by 0.00001%
+WALL_SHIFT_TOLERANCE = 1e-5
+SECOND_ORDER = 2.0
+# measured orders 2.005 and 1.997 on odd grids, 2.008 and 2.005 on even grids
+ORDER_OF_ACCURACY_TOLERANCE = 0.1
+# the base branch cell inequalities and the port wall distance agree one node from
+# the wall at this resolution
+SIGN_CHECK_GRID_RESOLUTION = 401
 
 
 class _CircularPortSegment(grain_fmm.FMMGrainSegment2D):
@@ -243,10 +251,12 @@ def _rod_and_tube_port_region(x, y):
 def test_port_wall_distance_is_negative_in_the_port_away_from_the_wall(
     build, port_region
 ):
-    segment = build(201)
+    segment = build(SIGN_CHECK_GRID_RESOLUTION)
     map_x, map_y = segment.get_coordinate_grids()
     port_wall_distance = segment.get_port_wall_distance()
-    away_from_wall = np.abs(port_wall_distance) > 2 * (2 / 200)
+    away_from_wall = np.abs(port_wall_distance) > segment.normalize(
+        segment.get_radial_grid_spacing()
+    )
 
     np.testing.assert_array_equal(
         (port_wall_distance < 0)[away_from_wall],
@@ -279,25 +289,42 @@ def test_circular_port_with_exposed_casing_burns_port_and_casing(grid_resolution
     )
 
 
-@pytest.mark.parametrize(
-    ("segment_class", "exact_perimeter"),
-    [
-        (_SlotPortSegment, 2 * (SLOT_WIDTH + SLOT_LENGTH)),
-    ],
-)
-def test_ignition_perimeter_converges_to_the_exact_one(segment_class, exact_perimeter):
+@pytest.mark.parametrize("grid_resolutions", [(201, 401, 801), (200, 400, 800)])
+def test_circle_ignition_perimeter_converges_at_second_order(grid_resolutions):
+    errors = [
+        _ignition_perimeter_error(
+            _CircularPortSegment(
+                length=1.0,
+                outer_diameter=OUTER_DIAMETER,
+                grid_resolution=grid_resolution,
+            ),
+            math.pi * PORT_DIAMETER,
+        )
+        for grid_resolution in grid_resolutions
+    ]
+    observed_orders = [
+        math.log2(coarse / fine) for coarse, fine in zip(errors[:-1], errors[1:])
+    ]
+
+    assert observed_orders == pytest.approx(
+        [SECOND_ORDER] * 2, abs=ORDER_OF_ACCURACY_TOLERANCE
+    )
+
+
+@pytest.mark.parametrize("grid_resolutions", [(201, 401, 801), (200, 400, 800)])
+def test_slot_ignition_perimeter_gets_closer_to_the_exact_one(grid_resolutions):
     errors = [
         abs(
             _ignition_perimeter_error(
-                segment_class(
+                _SlotPortSegment(
                     length=1.0,
                     outer_diameter=OUTER_DIAMETER,
                     grid_resolution=grid_resolution,
                 ),
-                exact_perimeter,
+                2 * (SLOT_WIDTH + SLOT_LENGTH),
             )
         )
-        for grid_resolution in (201, 401, 801)
+        for grid_resolution in grid_resolutions
     ]
 
     assert errors[0] > errors[1] > errors[2]
@@ -314,8 +341,11 @@ def test_ignition_perimeter_converges_to_the_exact_one(segment_class, exact_peri
         (_build_star, _star_perimeter(), STAR_PERIMETER_TOLERANCE),
     ],
 )
-def test_ignition_perimeter_matches_the_exact_one(build, exact_perimeter, tolerance):
-    assert build(401).get_core_perimeter(0.0) == pytest.approx(
+@pytest.mark.parametrize("grid_resolution", [401, 400])
+def test_ignition_perimeter_matches_the_exact_one(
+    build, exact_perimeter, tolerance, grid_resolution
+):
+    assert build(grid_resolution).get_core_perimeter(0.0) == pytest.approx(
         exact_perimeter, rel=tolerance
     )
 
