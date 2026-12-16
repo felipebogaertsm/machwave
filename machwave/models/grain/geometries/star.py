@@ -6,6 +6,9 @@ import machwave.models.grain as grain
 import machwave.models.grain.base as grain_base
 import machwave.models.grain.fmm as grain_fmm
 
+# the first point faces -y [rad]
+_FIRST_POINT_ANGLE = -np.pi / 2
+
 
 class StarGrainSegment(grain_fmm.FMMGrainSegment2D):
     """Star grain segment with a radial point pattern as the port."""
@@ -79,7 +82,7 @@ class StarGrainSegment(grain_fmm.FMMGrainSegment2D):
 
         points = []
         for i in range(self.number_of_points):
-            point_angle = 2 * np.pi * i / self.number_of_points - np.pi / 2
+            point_angle = 2 * np.pi * i / self.number_of_points + _FIRST_POINT_ANGLE
             along_point = np.array([np.cos(point_angle), np.sin(point_angle)])
             across_point = np.array([-along_point[1], along_point[0]])
             points.append(

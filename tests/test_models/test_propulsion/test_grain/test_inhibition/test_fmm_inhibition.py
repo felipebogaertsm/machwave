@@ -60,12 +60,12 @@ def _is_burning_end(segment, idx: int) -> bool:
 # ── 2D: outer surface ─────────────────────────────────────────────────────────
 
 
-def _outside_casing(segment):
+def _is_outside_casing(segment):
     map_x, map_y = segment.get_coordinate_grids()
     return np.hypot(map_x, map_y) >= 1
 
 
-def _unmasked_port_nodes(masked_face):
+def _is_unmasked_port_node(masked_face):
     return (masked_face.data <= 0) & ~np.ma.getmaskarray(masked_face)
 
 
@@ -73,7 +73,7 @@ def test_2d_outer_surface_inhibited_by_default():
     seg = grain_geometries.StarGrainSegment(**STAR_PARAMS)
     mf = seg.get_masked_face()
 
-    assert np.all(np.ma.getmaskarray(mf)[_outside_casing(seg)])
+    assert np.all(np.ma.getmaskarray(mf)[_is_outside_casing(seg)])
 
 
 def test_2d_outer_surface_exposed():
@@ -83,7 +83,7 @@ def test_2d_outer_surface_exposed():
     )
     mf = seg.get_masked_face()
 
-    assert np.all(_unmasked_port_nodes(mf)[_outside_casing(seg)])
+    assert np.all(_is_unmasked_port_node(mf)[_is_outside_casing(seg)])
 
 
 # ── 2D: inner surface ─────────────────────────────────────────────────────────
@@ -93,7 +93,7 @@ def test_2d_inner_surface_exposed_by_default():
     seg = grain_geometries.StarGrainSegment(**STAR_PARAMS)
     mf = seg.get_masked_face()
 
-    assert np.any(_unmasked_port_nodes(mf))
+    assert np.any(_is_unmasked_port_node(mf))
 
 
 def test_2d_inner_surface_inhibited():
@@ -103,7 +103,7 @@ def test_2d_inner_surface_inhibited():
     )
     mf = seg.get_masked_face()
 
-    assert not np.any(_unmasked_port_nodes(mf))
+    assert not np.any(_is_unmasked_port_node(mf))
 
 
 # ── 2D: OD=F + ID=T interaction ──────────────────────────────────────────────
@@ -117,10 +117,10 @@ def test_2d_outer_exposed_inner_inhibited():
         ),
     )
     mf = seg.get_masked_face()
-    outside_casing = _outside_casing(seg)
+    outside_casing = _is_outside_casing(seg)
 
-    assert np.all(_unmasked_port_nodes(mf)[outside_casing])
-    assert not np.any(_unmasked_port_nodes(mf)[~outside_casing])
+    assert np.all(_is_unmasked_port_node(mf)[outside_casing])
+    assert not np.any(_is_unmasked_port_node(mf)[~outside_casing])
 
 
 # ── 3D: end faces ─────────────────────────────────────────────────────────────

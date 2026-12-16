@@ -41,7 +41,9 @@ MULTI_PORT_DIAMETER = 0.015
 MULTI_PORT_RADIAL_COUNT = 3
 MULTI_PORT_LEVEL_COUNT = 2
 D_GRAIN_SLOT_OFFSET = 0.02
-D_GRAIN_SLOT_OFFSET_NEAR_CASING = 0.048
+# the slot face meets the casing at 16 to 19 degrees, at different points of a cell
+D_GRAIN_SLOT_OFFSETS_NEAR_CASING = (0.0473, 0.048, 0.0481)
+D_GRAIN_WEB_DISTANCE_NEAR_CASING = 0.002
 ROD_OUTER_DIAMETER = 0.01
 TUBE_INNER_DIAMETER = 0.03
 
@@ -57,11 +59,22 @@ STAR_PERIMETER_TOLERANCE = 0.02
 PORT_AREA_TOLERANCE = 1e-4
 # a quarter-cell shift of the wall changes the perimeter error by 0.00001%
 WALL_SHIFT_TOLERANCE = 1e-5
-FIRST_ORDER = 1.0
+# measured from 400 to 801 nodes: 0.37% at ignition, 1.3% at 2 mm web distance
+NEAR_CASING_PERIMETER_TOLERANCE = 0.02
 SECOND_ORDER = 2.0
 # measured orders, odd and even grids: circle 2.00 to 2.01, circle with exposed casing
-# 2.00 to 2.01, D grain slot clipped at the casing 1.00 to 1.02
+# 2.00 to 2.01
 ORDER_OF_ACCURACY_TOLERANCE = 0.1
+ODD_GRID_RESOLUTIONS = (201, 401, 801)
+EVEN_GRID_RESOLUTIONS = (200, 400, 800)
+GRID_RESOLUTIONS = (401, 400)
+FINE_GRID_RESOLUTIONS = (801, 800)
+NEAR_CASING_GRID_RESOLUTIONS = (400, 401, 800, 801)
+PORT_AREA_GRID_RESOLUTION = 401
+MASK_CHECK_GRID_RESOLUTION = 201
+WALL_SHIFT_GRID_RESOLUTION = 401
+WALL_ON_NODES_PORT_RADIUS_IN_CELLS = 60
+QUARTER_CELL = 0.25
 # the reference port regions and the port wall distance agree one node spacing from
 # the wall at this resolution
 SIGN_CHECK_GRID_RESOLUTION = 401
@@ -96,7 +109,7 @@ class _SlotPortSegment(grain_fmm.FMMGrainSegment2D):
         )
 
 
-def _ignition_perimeter_error(segment, exact_perimeter):
+def _get_ignition_perimeter_error(segment, exact_perimeter):
     return segment.get_core_perimeter(0.0) / exact_perimeter - 1
 
 
@@ -151,7 +164,7 @@ def _build_rod_and_tube(grid_resolution, **overrides):
     )
 
 
-def _star_perimeter():
+def _get_star_perimeter():
     """Tip to inner vertex, where the sides of neighbouring points cross, 2N times."""
     half_angle = math.pi / STAR_POINTS
     half_width = STAR_POINT_WIDTH / 2
@@ -165,7 +178,7 @@ def _star_perimeter():
     return 2 * STAR_POINTS * side
 
 
-def _wagon_wheel_perimeter():
+def _get_wagon_wheel_perimeter():
     inner_radius = WAGON_WHEEL_PORT_INNER_DIAMETER / 2
     outer_radius = WAGON_WHEEL_PORT_OUTER_DIAMETER / 2
     half_angle = conversions.convert_degrees_to_radians(
@@ -177,16 +190,21 @@ def _wagon_wheel_perimeter():
     return math.pi * WAGON_WHEEL_CORE_DIAMETER + WAGON_WHEEL_PORTS * port_perimeter
 
 
-def _multi_port_perimeter():
+def _get_multi_port_perimeter():
     distinct_ports = 1 + MULTI_PORT_RADIAL_COUNT * (MULTI_PORT_LEVEL_COUNT - 1)
     return distinct_ports * math.pi * MULTI_PORT_DIAMETER
 
 
-def _d_grain_perimeter():
-    return 2 * math.sqrt(OUTER_RADIUS**2 - D_GRAIN_SLOT_OFFSET**2)
+def _get_d_grain_perimeter(slot_offset=D_GRAIN_SLOT_OFFSET, web_distance=0.0):
+    """Chord of the slot face, plus an arc around each end where it meets the casing."""
+    half_chord = math.sqrt(OUTER_RADIUS**2 - slot_offset**2)
+    end_angle = math.atan2(half_chord, slot_offset) + math.acos(
+        -web_distance / (2 * OUTER_RADIUS)
+    )
+    return 2 * half_chord + 2 * web_distance * (math.pi - end_angle)
 
 
-def _rod_and_tube_perimeter():
+def _get_rod_and_tube_perimeter():
     return math.pi * (ROD_OUTER_DIAMETER + TUBE_INNER_DIAMETER)
 
 
@@ -194,7 +212,7 @@ def _get_observed_orders(errors):
     return [math.log2(coarse / fine) for coarse, fine in zip(errors[:-1], errors[1:])]
 
 
-def _star_port_region(x, y):
+def _is_in_star_port(x, y):
     point_length = STAR_POINT_LENGTH / OUTER_RADIUS
     point_width = STAR_POINT_WIDTH / OUTER_RADIUS
     radius = np.hypot(x, y)
@@ -209,7 +227,7 @@ def _star_port_region(x, y):
     return in_port
 
 
-def _wagon_wheel_port_region(x, y):
+def _is_in_wagon_wheel_port(x, y):
     radius = np.hypot(x, y)
     in_port = radius < WAGON_WHEEL_CORE_DIAMETER / OUTER_DIAMETER
     angle = np.arctan2(y, x)
@@ -229,7 +247,7 @@ def _wagon_wheel_port_region(x, y):
     return in_port
 
 
-def _multi_port_region(x, y):
+def _is_in_multi_port(x, y):
     in_port = np.zeros_like(x, dtype=bool)
     for radial_index in range(MULTI_PORT_RADIAL_COUNT):
         angle = 2 * np.pi * radial_index / MULTI_PORT_RADIAL_COUNT
@@ -245,11 +263,11 @@ def _multi_port_region(x, y):
     return in_port
 
 
-def _d_grain_port_region(x, y):
+def _is_in_d_grain_port(x, y):
     return x > D_GRAIN_SLOT_OFFSET / OUTER_RADIUS
 
 
-def _rod_and_tube_port_region(x, y):
+def _is_in_rod_and_tube_port(x, y):
     radius = np.hypot(x, y)
     return (radius > ROD_OUTER_DIAMETER / OUTER_DIAMETER) & (
         radius < TUBE_INNER_DIAMETER / OUTER_DIAMETER
@@ -257,17 +275,17 @@ def _rod_and_tube_port_region(x, y):
 
 
 @pytest.mark.parametrize(
-    ("build", "port_region"),
+    ("build", "is_in_port"),
     [
-        (_build_star, _star_port_region),
-        (_build_wagon_wheel, _wagon_wheel_port_region),
-        (_build_multi_port, _multi_port_region),
-        (_build_d_grain, _d_grain_port_region),
-        (_build_rod_and_tube, _rod_and_tube_port_region),
+        (_build_star, _is_in_star_port),
+        (_build_wagon_wheel, _is_in_wagon_wheel_port),
+        (_build_multi_port, _is_in_multi_port),
+        (_build_d_grain, _is_in_d_grain_port),
+        (_build_rod_and_tube, _is_in_rod_and_tube_port),
     ],
 )
 def test_port_wall_distance_is_negative_in_the_port_away_from_the_wall(
-    build, port_region
+    build, is_in_port
 ):
     segment = build(SIGN_CHECK_GRID_RESOLUTION)
     map_x, map_y = segment.get_coordinate_grids()
@@ -278,11 +296,11 @@ def test_port_wall_distance_is_negative_in_the_port_away_from_the_wall(
 
     np.testing.assert_array_equal(
         (port_wall_distance < 0)[away_from_wall],
-        port_region(map_x, map_y)[away_from_wall],
+        is_in_port(map_x, map_y)[away_from_wall],
     )
 
 
-@pytest.mark.parametrize("grid_resolution", [801, 800])
+@pytest.mark.parametrize("grid_resolution", FINE_GRID_RESOLUTIONS)
 def test_circular_port_matches_the_exact_perimeter(grid_resolution):
     segment = _CircularPortSegment(
         length=1.0, outer_diameter=OUTER_DIAMETER, grid_resolution=grid_resolution
@@ -293,7 +311,7 @@ def test_circular_port_matches_the_exact_perimeter(grid_resolution):
     )
 
 
-@pytest.mark.parametrize("grid_resolution", [801, 800])
+@pytest.mark.parametrize("grid_resolution", FINE_GRID_RESOLUTIONS)
 def test_circular_port_with_exposed_casing_burns_port_and_casing(grid_resolution):
     segment = _CircularPortSegment(
         length=1.0,
@@ -307,10 +325,12 @@ def test_circular_port_with_exposed_casing_burns_port_and_casing(grid_resolution
     )
 
 
-@pytest.mark.parametrize("grid_resolutions", [(201, 401, 801), (200, 400, 800)])
+@pytest.mark.parametrize(
+    "grid_resolutions", [ODD_GRID_RESOLUTIONS, EVEN_GRID_RESOLUTIONS]
+)
 def test_circle_ignition_perimeter_converges_at_second_order(grid_resolutions):
     errors = [
-        _ignition_perimeter_error(
+        _get_ignition_perimeter_error(
             _CircularPortSegment(
                 length=1.0,
                 outer_diameter=OUTER_DIAMETER,
@@ -326,10 +346,12 @@ def test_circle_ignition_perimeter_converges_at_second_order(grid_resolutions):
     )
 
 
-@pytest.mark.parametrize("grid_resolutions", [(201, 401, 801), (200, 400, 800)])
+@pytest.mark.parametrize(
+    "grid_resolutions", [ODD_GRID_RESOLUTIONS, EVEN_GRID_RESOLUTIONS]
+)
 def test_circle_with_exposed_casing_converges_at_second_order(grid_resolutions):
     errors = [
-        _ignition_perimeter_error(
+        _get_ignition_perimeter_error(
             _CircularPortSegment(
                 length=1.0,
                 outer_diameter=OUTER_DIAMETER,
@@ -346,30 +368,13 @@ def test_circle_with_exposed_casing_converges_at_second_order(grid_resolutions):
     )
 
 
-@pytest.mark.parametrize("grid_resolutions", [(201, 401, 801), (200, 400, 800)])
-def test_d_grain_slot_clipped_at_the_casing_converges_at_first_order(
-    grid_resolutions,
-):
-    errors = [
-        _ignition_perimeter_error(
-            _build_d_grain(
-                grid_resolution, slot_offset=D_GRAIN_SLOT_OFFSET_NEAR_CASING
-            ),
-            2 * math.sqrt(OUTER_RADIUS**2 - D_GRAIN_SLOT_OFFSET_NEAR_CASING**2),
-        )
-        for grid_resolution in grid_resolutions
-    ]
-
-    assert _get_observed_orders(errors) == pytest.approx(
-        [FIRST_ORDER] * 2, abs=ORDER_OF_ACCURACY_TOLERANCE
-    )
-
-
-@pytest.mark.parametrize("grid_resolutions", [(201, 401, 801), (200, 400, 800)])
+@pytest.mark.parametrize(
+    "grid_resolutions", [ODD_GRID_RESOLUTIONS, EVEN_GRID_RESOLUTIONS]
+)
 def test_slot_ignition_perimeter_gets_closer_to_the_exact_one(grid_resolutions):
     errors = [
         abs(
-            _ignition_perimeter_error(
+            _get_ignition_perimeter_error(
                 _SlotPortSegment(
                     length=1.0,
                     outer_diameter=OUTER_DIAMETER,
@@ -388,14 +393,14 @@ def test_slot_ignition_perimeter_gets_closer_to_the_exact_one(grid_resolutions):
 @pytest.mark.parametrize(
     ("build", "exact_perimeter", "tolerance"),
     [
-        (_build_wagon_wheel, _wagon_wheel_perimeter(), PERIMETER_TOLERANCE),
-        (_build_multi_port, _multi_port_perimeter(), PERIMETER_TOLERANCE),
-        (_build_d_grain, _d_grain_perimeter(), PERIMETER_TOLERANCE),
-        (_build_rod_and_tube, _rod_and_tube_perimeter(), PERIMETER_TOLERANCE),
-        (_build_star, _star_perimeter(), STAR_PERIMETER_TOLERANCE),
+        (_build_wagon_wheel, _get_wagon_wheel_perimeter(), PERIMETER_TOLERANCE),
+        (_build_multi_port, _get_multi_port_perimeter(), PERIMETER_TOLERANCE),
+        (_build_d_grain, _get_d_grain_perimeter(), PERIMETER_TOLERANCE),
+        (_build_rod_and_tube, _get_rod_and_tube_perimeter(), PERIMETER_TOLERANCE),
+        (_build_star, _get_star_perimeter(), STAR_PERIMETER_TOLERANCE),
     ],
 )
-@pytest.mark.parametrize("grid_resolution", [401, 400])
+@pytest.mark.parametrize("grid_resolution", GRID_RESOLUTIONS)
 def test_ignition_perimeter_matches_the_exact_one(
     build, exact_perimeter, tolerance, grid_resolution
 ):
@@ -406,7 +411,9 @@ def test_ignition_perimeter_matches_the_exact_one(
 
 def test_initial_port_area_of_a_circle_matches_the_exact_one():
     segment = _CircularPortSegment(
-        length=1.0, outer_diameter=OUTER_DIAMETER, grid_resolution=401
+        length=1.0,
+        outer_diameter=OUTER_DIAMETER,
+        grid_resolution=PORT_AREA_GRID_RESOLUTION,
     )
 
     assert segment.get_initial_port_area() == pytest.approx(
@@ -415,23 +422,27 @@ def test_initial_port_area_of_a_circle_matches_the_exact_one():
 
 
 def test_wall_on_grid_nodes_traces_like_a_wall_between_them():
-    grid_spacing = OUTER_DIAMETER / 400
+    grid_spacing = OUTER_DIAMETER / (WALL_SHIFT_GRID_RESOLUTION - 1)
     errors = []
-    for port_radius in (60 * grid_spacing, 60.25 * grid_spacing):
+    for port_radius_in_cells in (
+        WALL_ON_NODES_PORT_RADIUS_IN_CELLS,
+        WALL_ON_NODES_PORT_RADIUS_IN_CELLS + QUARTER_CELL,
+    ):
+        port_radius = port_radius_in_cells * grid_spacing
         segment = _CircularPortSegment(
             port_diameter=2 * port_radius,
             length=1.0,
             outer_diameter=OUTER_DIAMETER,
-            grid_resolution=401,
+            grid_resolution=WALL_SHIFT_GRID_RESOLUTION,
         )
-        errors.append(_ignition_perimeter_error(segment, 2 * math.pi * port_radius))
+        errors.append(_get_ignition_perimeter_error(segment, 2 * math.pi * port_radius))
 
     assert errors[0] == pytest.approx(errors[1], abs=WALL_SHIFT_TOLERANCE)
 
 
 def test_propellant_enclosed_by_an_inhibited_port_stays_masked():
     segment = _build_rod_and_tube(
-        201,
+        MASK_CHECK_GRID_RESOLUTION,
         inhibited_surfaces=grain_models.InhibitedSurfaces(
             outer_surface=False, inner_surface=True
         ),
@@ -443,16 +454,26 @@ def test_propellant_enclosed_by_an_inhibited_port_stays_masked():
 
 
 def test_d_grain_slot_near_the_casing_is_clipped_at_the_casing():
-    slot_offset = D_GRAIN_SLOT_OFFSET_NEAR_CASING
+    slot_offset = D_GRAIN_SLOT_OFFSETS_NEAR_CASING[1]
     exact_port_area = OUTER_RADIUS**2 * math.acos(
         slot_offset / OUTER_RADIUS
     ) - slot_offset * math.sqrt(OUTER_RADIUS**2 - slot_offset**2)
 
-    assert _build_d_grain(401, slot_offset=slot_offset).get_initial_port_area() == (
-        pytest.approx(exact_port_area, rel=PERIMETER_TOLERANCE)
+    segment = _build_d_grain(PORT_AREA_GRID_RESOLUTION, slot_offset=slot_offset)
+    assert segment.get_initial_port_area() == pytest.approx(
+        exact_port_area, rel=PERIMETER_TOLERANCE
     )
-    # the slot face meets the casing at 16 degrees: -1.0% at 401 nodes, -0.5% at 801
-    segment = _build_d_grain(801, slot_offset=slot_offset)
-    assert segment.get_core_perimeter(0.0) == pytest.approx(
-        2 * math.sqrt(OUTER_RADIUS**2 - slot_offset**2), rel=PERIMETER_TOLERANCE
+
+
+@pytest.mark.parametrize("web_distance", [0.0, D_GRAIN_WEB_DISTANCE_NEAR_CASING])
+@pytest.mark.parametrize("slot_offset", D_GRAIN_SLOT_OFFSETS_NEAR_CASING)
+@pytest.mark.parametrize("grid_resolution", NEAR_CASING_GRID_RESOLUTIONS)
+def test_d_grain_slot_near_the_casing_matches_the_exact_perimeter(
+    grid_resolution, slot_offset, web_distance
+):
+    segment = _build_d_grain(grid_resolution, slot_offset=slot_offset)
+
+    assert segment.get_core_perimeter(web_distance) == pytest.approx(
+        _get_d_grain_perimeter(slot_offset, web_distance),
+        rel=NEAR_CASING_PERIMETER_TOLERANCE,
     )
