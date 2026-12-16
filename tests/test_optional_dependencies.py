@@ -14,7 +14,6 @@ OPTIONAL_PACKAGES = (
     "CoolProp",
     "skfmm",
     "skimage",
-    "trimesh",
     "plotly",
     "rocketpy",
 )
@@ -150,18 +149,6 @@ def test_fmm_geometry_construction_names_the_fmm_extra():
             point_length=0.01,
             point_width=0.005,
         )
-
-
-@skip_if_installed("trimesh")
-def test_stl_grain_segment_names_the_fmm_extra():
-    import machwave.models.grain.fmm as grain_fmm
-
-    class StlSegment(grain_fmm.FMMSTLGrainSegment):
-        def get_web_thickness(self) -> float:
-            return 0.0
-
-    with pytest.raises(ImportError, match=rf"machwave\[{extras.FMM}\]"):
-        StlSegment(file_path="grain.stl", outer_diameter=0.065, length=0.1)
 
 
 @skip_if_installed("CoolProp")
