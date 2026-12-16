@@ -9,13 +9,6 @@ import machwave.common.extras as extras
 import machwave.models.grain as grain
 import machwave.models.grain.base as grain_base
 
-MINIMUM_GRID_RESOLUTION_2D = 100
-MINIMUM_GRID_RESOLUTION_3D = 100
-DEFAULT_GRID_RESOLUTION_2D = 800
-DEFAULT_GRID_RESOLUTION_3D = 100
-DEFAULT_WEB_RESOLUTION = 200
-MINIMUM_WEB_RESOLUTION = 1
-
 
 def extrapolate_past_wall(
     regression_values: NDArray[np.float64],
@@ -64,10 +57,9 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         self,
         length: float,
         outer_diameter: float,
+        grid_resolution: int,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = DEFAULT_GRID_RESOLUTION_3D,
         density_ratio: float = 1.0,
-        web_resolution: int = DEFAULT_WEB_RESOLUTION,
     ) -> None:
         """
         Initialize an FMM grain segment.
@@ -75,11 +67,9 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         Args:
             length: Segment length [m].
             outer_diameter: Outer diameter [m].
-            inhibited_surfaces: Surfaces inhibited from burning.
             grid_resolution: Grid nodes per axis of the cross-section.
+            inhibited_surfaces: Surfaces inhibited from burning.
             density_ratio: Ratio of real to ideal propellant density.
-            web_resolution: Number of web levels sampled across the web
-                thickness for the burn area table.
 
         Raises:
             GrainGeometryError: If the segment geometry is invalid.
@@ -89,7 +79,6 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         extras.require("skimage.measure", extras.FMM)
 
         self.grid_resolution = grid_resolution
-        self.web_resolution = web_resolution
 
         # Cache variables:
         self.coordinate_grids = None
@@ -117,8 +106,7 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         Validate the internal geometry of the grain.
 
         Raises:
-            GrainGeometryError: If the grid or web resolution is below its
-                minimum.
+            GrainGeometryError: If the grid resolution is below its minimum.
         """
         super().validate()
 
@@ -126,11 +114,6 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
             raise grain.GrainGeometryError(
                 f"Grid resolution must be at least {self.minimum_grid_resolution}, "
                 f"got {self.grid_resolution}"
-            )
-        if not self.web_resolution >= MINIMUM_WEB_RESOLUTION:
-            raise grain.GrainGeometryError(
-                f"Web resolution must be at least {MINIMUM_WEB_RESOLUTION}, "
-                f"got {self.web_resolution}"
             )
 
     @abstractmethod

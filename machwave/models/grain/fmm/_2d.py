@@ -14,18 +14,21 @@ import machwave.models.grain.base as grain_base
 from . import base as fmm_base
 from . import contours as fmm_contours
 
+MINIMUM_GRID_RESOLUTION_2D = 100
+DEFAULT_GRID_RESOLUTION_2D = 800
+
 
 class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
     """Fast Marching Method (FMM) implementation for 2D grain segment."""
 
-    minimum_grid_resolution = fmm_base.MINIMUM_GRID_RESOLUTION_2D
+    minimum_grid_resolution = MINIMUM_GRID_RESOLUTION_2D
 
     def __init__(
         self,
         length: float,
         outer_diameter: float,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = fmm_base.DEFAULT_GRID_RESOLUTION_2D,
+        grid_resolution: int = DEFAULT_GRID_RESOLUTION_2D,
         density_ratio: float = 1.0,
     ) -> None:
         self.face_area_interpolator: Callable[[float], float] | None = None

@@ -18,13 +18,15 @@ __all__ = [
     "FMMGrainSegment3D",
 ]
 
-from machwave.models.grain.fmm._2d import FMMGrainSegment2D
-from machwave.models.grain.fmm._3d import FMMGrainSegment3D
-from machwave.models.grain.fmm.base import (
+from machwave.models.grain.fmm._2d import (
     DEFAULT_GRID_RESOLUTION_2D,
+    MINIMUM_GRID_RESOLUTION_2D,
+    FMMGrainSegment2D,
+)
+from machwave.models.grain.fmm._3d import (
     DEFAULT_GRID_RESOLUTION_3D,
     DEFAULT_WEB_RESOLUTION,
-    MINIMUM_GRID_RESOLUTION_2D,
     MINIMUM_GRID_RESOLUTION_3D,
-    FMMGrainSegment,
+    FMMGrainSegment3D,
 )
+from machwave.models.grain.fmm.base import FMMGrainSegment
