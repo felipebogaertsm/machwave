@@ -42,12 +42,13 @@ does not enforce.
   | Concept | Core | Models and simulation |
   | --- | --- | --- |
   | Closed region of a cross-section | `signed_distance.get_circle` | `port`, `casing` |
-  | Intersection of two regions | `signed_distance.get_intersection` | `clipped_port` |
+  | Area of a circle | `geometric.get_circle_area` | `get_port_area` (BATES), `get_throat_area` (nozzle) |
   | Zero level the distance solve starts from | seed, boundary | initial burning surface |
   | Variables advanced in one integration step | `initial_values`, `compute_derivatives` | `chamber_pressure`, `web_distance` |
 
-  Models call core with propulsion names, as in
-  `clipped_port = signed_distance.get_intersection(port, casing)`.
+  Models call core with propulsion names, as in `get_port_area` of
+  `machwave/models/grain/geometries/bates.py`:
+  `geometric.get_circle_area(diameter=self.get_core_diameter(web_distance))`.
 - Older grain code still names the fast marching method instead of the propulsion
   concept: `get_iso_contours`, `_get_contour_field`, `_compute_iso_surface_area`. Do
   not copy them into new code.
