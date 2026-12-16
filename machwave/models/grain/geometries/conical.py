@@ -17,6 +17,7 @@ class ConicalGrainSegment(grain_fmm.FMMGrainSegment3D):
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
         grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION,
         density_ratio: float = 1.0,
+        web_resolution: int = grain_fmm.DEFAULT_WEB_RESOLUTION,
     ) -> None:
         """
         Initialize a conical grain segment.
@@ -29,6 +30,7 @@ class ConicalGrainSegment(grain_fmm.FMMGrainSegment3D):
             inhibited_surfaces: Surfaces inhibited from burning.
             grid_resolution: Grid points per axis of the cross-section.
             density_ratio: Ratio of real to ideal propellant density.
+            web_resolution: Web levels sampled for the burn area table.
         """
         self.upper_core_diameter = upper_core_diameter
         self.lower_core_diameter = lower_core_diameter
@@ -39,6 +41,7 @@ class ConicalGrainSegment(grain_fmm.FMMGrainSegment3D):
             inhibited_surfaces=inhibited_surfaces,
             grid_resolution=grid_resolution,
             density_ratio=density_ratio,
+            web_resolution=web_resolution,
         )
 
     def validate(self) -> None:
