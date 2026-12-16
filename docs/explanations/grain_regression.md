@@ -241,7 +241,7 @@ flowchart TB
 flowchart TB
     R(["regression map"]) --> BA["get_burn_area_interpolator()"]
     BA --> MC["_compute_iso_surface_area() → marching_cubes<br/>per iso level"]
-    MC --> SG["smooth_savitzky_golay → interp1d (cached)"]
+    MC --> SG["interp1d (cached)"]
     SG --> BR["get_burn_area(w)"]
     R --> VI["get_volume_interpolator()<br/>sorted distances + searchsorted → interp1d (cached)"]
     VI --> VO["get_volume(w)"]

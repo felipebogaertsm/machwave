@@ -11,7 +11,6 @@ from scipy.interpolate import interp1d
 from scipy.ndimage import binary_erosion
 
 import machwave.common.extras as extras
-import machwave.core.filters as filters
 import machwave.core.geometric as geometric
 import machwave.core.mechanics as mechanics
 import machwave.models.grain as grain
@@ -19,8 +18,6 @@ import machwave.models.grain.base as grain_base
 
 from . import base as fmm_base
 from . import contours as fmm_contours
-
-ISO_LEVEL_COUNT = 80
 
 # Meshing the iso-levels costs about a second per two million cells of the
 # distance field, so the cell count decides whether a process pool earns its
@@ -195,6 +192,7 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
         grid_resolution: int = fmm_base.DEFAULT_GRID_RESOLUTION,
         density_ratio: float = 1.0,
+        web_resolution: int = fmm_base.DEFAULT_WEB_RESOLUTION,
     ) -> None:
         self.burn_area_interpolator: Callable[[float], float] | None = None
         self.volume_interpolator: Callable[[float], float] | None = None
@@ -212,6 +210,7 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
             inhibited_surfaces=inhibited_surfaces,
             grid_resolution=grid_resolution,
             density_ratio=density_ratio,
+            web_resolution=web_resolution,
         )
 
     def validate(self) -> None:
@@ -421,7 +420,7 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
             inhibited_mask = excluded_mask & ~self.get_outer_diameter_mask()[0]
 
             # Levels 0 and max mesh the initial face and the wall; hold the end areas.
-            iso_levels = np.linspace(0.0, max_iso_level, ISO_LEVEL_COUNT + 2)[1:-1]
+            iso_levels = np.linspace(0.0, max_iso_level, self.web_resolution + 2)[1:-1]
             iso_surface_areas = _compute_iso_surface_areas(
                 distance_field, inhibited_mask, iso_levels, grid_spacing
             )
@@ -432,17 +431,13 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
             iso_surface_areas = np.concatenate(
                 ([iso_surface_areas[0]], iso_surface_areas, [iso_surface_areas[-1]])
             )
-
-            burn_area_smoothed = filters.smooth_savitzky_golay(
-                iso_surface_areas, window_length=9, polyorder=3
-            )
             self.burn_area_interpolator = interp1d(
                 web_distances_denormalized,
-                burn_area_smoothed,
+                iso_surface_areas,
                 bounds_error=False,
                 fill_value=(
-                    float(burn_area_smoothed[0]),
-                    float(burn_area_smoothed[-1]),
+                    float(iso_surface_areas[0]),
+                    float(iso_surface_areas[-1]),
                 ),  # type: ignore[arg-type]
                 assume_sorted=True,
             )
