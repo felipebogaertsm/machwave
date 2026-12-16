@@ -9,7 +9,8 @@ import machwave.common.extras as extras
 import machwave.models.grain as grain
 import machwave.models.grain.base as grain_base
 
-MINIMUM_GRID_RESOLUTION = 100
+MINIMUM_GRID_RESOLUTION_2D = 100
+MINIMUM_GRID_RESOLUTION_3D = 100
 DEFAULT_GRID_RESOLUTION_2D = 800
 DEFAULT_GRID_RESOLUTION_3D = 100
 DEFAULT_WEB_RESOLUTION = 200
@@ -56,6 +57,8 @@ def extrapolate_past_wall(
 
 class FMMGrainSegment(grain.GrainSegment, ABC):
     """Fast Marching Method (FMM) implementation of a grain segment."""
+
+    minimum_grid_resolution: int
 
     def __init__(
         self,
@@ -119,9 +122,9 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         """
         super().validate()
 
-        if not self.grid_resolution >= MINIMUM_GRID_RESOLUTION:
+        if not self.grid_resolution >= self.minimum_grid_resolution:
             raise grain.GrainGeometryError(
-                f"Grid resolution must be at least {MINIMUM_GRID_RESOLUTION}, "
+                f"Grid resolution must be at least {self.minimum_grid_resolution}, "
                 f"got {self.grid_resolution}"
             )
         if not self.web_resolution >= MINIMUM_WEB_RESOLUTION:

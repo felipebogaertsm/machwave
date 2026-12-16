@@ -1,5 +1,6 @@
 import pytest
 
+import machwave.models.grain as grain_models
 import machwave.models.grain.fmm as grain_fmm
 from tests.factories import (
     ConicalGrainSegmentFactory,
@@ -55,3 +56,20 @@ def test_2d_grid_resolution_defaults_to_800(factory):
 def test_3d_grid_resolution_defaults_to_100(factory):
     segment = factory.build()
     assert segment.grid_resolution == grain_fmm.DEFAULT_GRID_RESOLUTION_3D == 100
+
+
+@pytest.mark.parametrize(
+    ("factory", "minimum_grid_resolution"),
+    [
+        (StarGrainSegmentFactory, grain_fmm.MINIMUM_GRID_RESOLUTION_2D),
+        (ConicalGrainSegmentFactory, grain_fmm.MINIMUM_GRID_RESOLUTION_3D),
+    ],
+)
+def test_grid_resolution_below_the_minimum_is_rejected(
+    factory, minimum_grid_resolution
+):
+    with pytest.raises(
+        grain_models.GrainGeometryError,
+        match=f"Grid resolution must be at least {minimum_grid_resolution}, got",
+    ):
+        factory.build(grid_resolution=minimum_grid_resolution - 1)

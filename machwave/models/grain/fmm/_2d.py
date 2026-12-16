@@ -18,6 +18,8 @@ from . import contours as fmm_contours
 class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
     """Fast Marching Method (FMM) implementation for 2D grain segment."""
 
+    minimum_grid_resolution = fmm_base.MINIMUM_GRID_RESOLUTION_2D
+
     def __init__(
         self,
         length: float,

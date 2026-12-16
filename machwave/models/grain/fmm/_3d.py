@@ -185,6 +185,8 @@ def _compute_iso_surface_areas(
 class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
     """Fast Marching Method (FMM) implementation for 3D grain segment."""
 
+    minimum_grid_resolution = fmm_base.MINIMUM_GRID_RESOLUTION_3D
+
     def __init__(
         self,
         length: float,
