@@ -9,6 +9,8 @@ import machwave.common.extras as extras
 import machwave.models.grain as grain
 import machwave.models.grain.base as grain_base
 
+MINIMUM_WEB_RESOLUTION = 1
+
 
 def extrapolate_past_wall(
     regression_values: NDArray[np.float64],
@@ -58,6 +60,7 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         length: float,
         outer_diameter: float,
         grid_resolution: int,
+        web_resolution: int,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
         density_ratio: float = 1.0,
     ) -> None:
@@ -68,6 +71,9 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
             length: Segment length [m].
             outer_diameter: Outer diameter [m].
             grid_resolution: Grid nodes per axis of the cross-section.
+            web_resolution: Web levels sampled for the burn area table, and for the
+                face area table in 2D. On a coarse grid, levels beyond one per node
+                spacing of web add time without accuracy.
             inhibited_surfaces: Surfaces inhibited from burning.
             density_ratio: Ratio of real to ideal propellant density.
 
@@ -79,6 +85,7 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         extras.require("skimage.measure", extras.FMM)
 
         self.grid_resolution = grid_resolution
+        self.web_resolution = web_resolution
 
         # Cache variables:
         self.coordinate_grids = None
@@ -106,7 +113,7 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         Validate the internal geometry of the grain.
 
         Raises:
-            GrainGeometryError: If the grid resolution is below its minimum.
+            GrainGeometryError: If the grid or web resolution is below its minimum.
         """
         super().validate()
 
@@ -114,6 +121,11 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
             raise grain.GrainGeometryError(
                 f"Grid resolution must be at least {self.minimum_grid_resolution}, "
                 f"got {self.grid_resolution}"
+            )
+        if not self.web_resolution >= MINIMUM_WEB_RESOLUTION:
+            raise grain.GrainGeometryError(
+                f"Web resolution must be at least {MINIMUM_WEB_RESOLUTION}, "
+                f"got {self.web_resolution}"
             )
 
     @abstractmethod

@@ -17,6 +17,7 @@ class DGrainSegment(grain_fmm.FMMGrainSegment2D):
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
         grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION_2D,
         density_ratio: float = 1.0,
+        web_resolution: int = grain_fmm.DEFAULT_WEB_RESOLUTION_2D,
     ) -> None:
         """
         Initialize a D-grain segment.
@@ -28,6 +29,7 @@ class DGrainSegment(grain_fmm.FMMGrainSegment2D):
             inhibited_surfaces: Surfaces inhibited from burning.
             grid_resolution: Grid points per axis of the cross-section.
             density_ratio: Ratio of real to ideal propellant density.
+            web_resolution: Web levels sampled for the burn area and face area tables.
         """
         self.slot_offset = slot_offset
 
@@ -37,6 +39,7 @@ class DGrainSegment(grain_fmm.FMMGrainSegment2D):
             inhibited_surfaces=inhibited_surfaces,
             grid_resolution=grid_resolution,
             density_ratio=density_ratio,
+            web_resolution=web_resolution,
         )
 
     def validate(self) -> None:

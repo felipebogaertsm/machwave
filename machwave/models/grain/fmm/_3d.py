@@ -20,8 +20,7 @@ from . import contours as fmm_contours
 
 MINIMUM_GRID_RESOLUTION_3D = 100
 DEFAULT_GRID_RESOLUTION_3D = 100
-DEFAULT_WEB_RESOLUTION = 200
-MINIMUM_WEB_RESOLUTION = 1
+DEFAULT_WEB_RESOLUTION_3D = 200
 
 # Meshing the iso-levels costs about a second per two million cells of the
 # distance field, so the cell count decides whether a process pool earns its
@@ -198,9 +197,8 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
         grid_resolution: int = DEFAULT_GRID_RESOLUTION_3D,
         density_ratio: float = 1.0,
-        web_resolution: int = DEFAULT_WEB_RESOLUTION,
+        web_resolution: int = DEFAULT_WEB_RESOLUTION_3D,
     ) -> None:
-        self.web_resolution = web_resolution
         self.burn_area_interpolator: Callable[[float], float] | None = None
         self.volume_interpolator: Callable[[float], float] | None = None
         self.padded_regression_map: np.ndarray | None = None
@@ -216,16 +214,12 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
             outer_diameter=outer_diameter,
             inhibited_surfaces=inhibited_surfaces,
             grid_resolution=grid_resolution,
+            web_resolution=web_resolution,
             density_ratio=density_ratio,
         )
 
     def validate(self) -> None:
         super().validate()
-        if not self.web_resolution >= MINIMUM_WEB_RESOLUTION:
-            raise grain.GrainGeometryError(
-                f"Web resolution must be at least {MINIMUM_WEB_RESOLUTION}, "
-                f"got {self.web_resolution}"
-            )
         self._validate_axial_resolution()
 
     def _validate_axial_resolution(self) -> None:

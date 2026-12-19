@@ -3,9 +3,9 @@ from collections.abc import Callable
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.integrate import cumulative_trapezoid
 from scipy.interpolate import interp1d
 
-import machwave.core.filters as filters
 import machwave.core.geometric as geometric
 import machwave.core.mechanics as mechanics
 import machwave.models.grain as grain
@@ -16,6 +16,7 @@ from . import contours as fmm_contours
 
 MINIMUM_GRID_RESOLUTION_2D = 100
 DEFAULT_GRID_RESOLUTION_2D = 800
+DEFAULT_WEB_RESOLUTION_2D = 400
 
 
 class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
@@ -30,6 +31,7 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
         grid_resolution: int = DEFAULT_GRID_RESOLUTION_2D,
         density_ratio: float = 1.0,
+        web_resolution: int = DEFAULT_WEB_RESOLUTION_2D,
     ) -> None:
         self.face_area_interpolator: Callable[[float], float] | None = None
         self.burn_area_interpolator: Callable[[float], float] | None = None
@@ -38,6 +40,7 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
             outer_diameter=outer_diameter,
             inhibited_surfaces=inhibited_surfaces,
             grid_resolution=grid_resolution,
+            web_resolution=web_resolution,
             density_ratio=density_ratio,
         )
 
@@ -223,11 +226,11 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
         )
 
     def _get_burning_contours(
-        self, contour_field: NDArray[np.float64], iso_level: float
+        self, contour_field: NDArray[np.float64], web_level: float
     ) -> list[NDArray[np.float64]]:
         return [
             piece
-            for contour in fmm_contours.get_iso_contours(contour_field, iso_level)
+            for contour in fmm_contours.get_iso_contours(contour_field, web_level)
             for piece in self._split_into_burning_pieces(contour)
         ]
 
@@ -240,56 +243,87 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
             )
         )
 
+    @staticmethod
+    def _build_interpolator(
+        web_levels: NDArray[np.float64], values: NDArray[np.float64]
+    ) -> Callable[[float], float]:
+        return interp1d(
+            web_levels,
+            values,
+            bounds_error=False,
+            fill_value=(float(values[0]), float(values[-1])),  # type: ignore[arg-type]
+            assume_sorted=True,
+        )
+
+    def _build_web_level_tables(
+        self,
+    ) -> tuple[Callable[[float], float], Callable[[float], float]]:
+        """
+        Return the face area and burn area tables, built in one pass over web levels.
+
+        The face area is the exact initial face area minus the integral of the burning
+        perimeter over the web, so both tables come from the same contours. The face
+        area is kept as computed, even if it ends slightly below zero.
+        """
+        web_thickness_level = self.normalize(self.get_web_thickness())
+        initial_face_area = (
+            geometric.get_circle_area(self.outer_diameter)
+            - self.get_initial_port_area()
+        )
+        if web_thickness_level <= 0.0:
+            web_levels = np.zeros(1, dtype=np.float64)
+            burning_perimeters = np.zeros(1, dtype=np.float64)
+        else:
+            web_levels = np.linspace(
+                0.0, web_thickness_level, self.web_resolution, dtype=np.float64
+            )
+            contour_field = self._get_contour_field()
+            burning_perimeters = np.asarray(
+                [
+                    self._get_contours_length(
+                        self._get_burning_contours(contour_field, float(web_level))
+                    )
+                    for web_level in web_levels
+                ],
+                dtype=np.float64,
+            )
+
+        web_distances = np.asarray(self.denormalize(web_levels), dtype=np.float64)
+        face_areas = initial_face_area - cumulative_trapezoid(
+            burning_perimeters, web_distances, initial=0.0
+        )
+        lengths = np.asarray(
+            [self.get_length(float(web_distance)) for web_distance in web_distances],
+            dtype=np.float64,
+        )
+        burn_areas = burning_perimeters * lengths + self.exposed_end_count * np.maximum(
+            face_areas, 0.0
+        )
+
+        return (
+            self._build_interpolator(web_levels, face_areas),
+            self._build_interpolator(web_levels, burn_areas),
+        )
+
+    def _get_web_level_tables(
+        self,
+    ) -> tuple[Callable[[float], float], Callable[[float], float]]:
+        if self.face_area_interpolator is None or self.burn_area_interpolator is None:
+            self.face_area_interpolator, self.burn_area_interpolator = (
+                self._build_web_level_tables()
+            )
+        return self.face_area_interpolator, self.burn_area_interpolator
+
     def get_face_area_interpolator(self) -> Callable[[float], float]:
         """Return an interpolator mapping normalized web distance to face area [m^2]."""
-        if self.face_area_interpolator is None:
-            regression_map = self.get_regression_map()
-            valid = np.logical_not(self.get_outer_diameter_mask())
-
-            # Build face-area curve without per-step full-map scans
-            regression_distances_sorted = np.asarray(
-                regression_map[valid], dtype=np.float64
-            ).ravel()
-            regression_distances_sorted.sort()
-            max_regression_distance = (
-                float(regression_distances_sorted[-1])
-                if regression_distances_sorted.size
-                else 0.0
-            )
-
-            iso_level_count = int(max_regression_distance * self.grid_resolution) + 2
-            iso_levels_normalized = (
-                np.arange(iso_level_count, dtype=np.float64) / self.grid_resolution
-            )
-
-            count_at_or_below_level = np.searchsorted(
-                regression_distances_sorted, iso_levels_normalized, side="right"
-            )
-            solid_cell_count = float(
-                regression_distances_sorted.size
-            ) - count_at_or_below_level.astype(np.float64)
-            face_area_per_iso_level = np.asarray(
-                self.cells_to_square_meters(solid_cell_count), dtype=np.float64
-            )
-
-            face_area_smoothed = filters.smooth_savitzky_golay(face_area_per_iso_level)
-            self.face_area_interpolator = interp1d(
-                iso_levels_normalized,
-                face_area_smoothed,
-                bounds_error=False,
-                fill_value=(
-                    float(face_area_smoothed[0]),
-                    float(face_area_smoothed[-1]),
-                ),  # type: ignore[arg-type]
-                assume_sorted=True,
-            )
-
-        return self.face_area_interpolator
+        return self._get_web_level_tables()[0]
 
     def get_face_area(self, web_distance: float) -> float:
-        """Return the face area at the given web distance."""
+        """Return the face area at the given web distance [m^2], never negative."""
         web_distance_normalized = self.normalize(web_distance)
-        return float(self.get_face_area_interpolator()(web_distance_normalized))
+        return max(
+            0.0, float(self.get_face_area_interpolator()(web_distance_normalized))
+        )
 
     def get_port_area(self, web_distance: float) -> float:
         """Return the open cross-sectional port area [m^2]."""
@@ -298,79 +332,7 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
 
     def get_burn_area_interpolator(self) -> Callable[[float], float]:
         """Return a cached interpolator for burn area [m^2] vs normalized web."""
-        if self.burn_area_interpolator is None:
-            regression_map = self.get_regression_map()
-            valid = np.logical_not(self.get_outer_diameter_mask())
-            regression_distances_sorted = np.asarray(
-                regression_map[valid], dtype=np.float64
-            ).ravel()
-            if regression_distances_sorted.size == 0:
-                self.burn_area_interpolator = interp1d(
-                    np.asarray([0.0], dtype=np.float64),
-                    np.asarray([0.0], dtype=np.float64),
-                    bounds_error=False,
-                    fill_value=0.0,
-                    assume_sorted=True,
-                )
-                return self.burn_area_interpolator
-
-            regression_distances_sorted.sort()
-            max_regression_distance = float(regression_distances_sorted[-1])
-            iso_level_count = int(max_regression_distance * self.grid_resolution) + 2
-            iso_levels_normalized = (
-                np.arange(iso_level_count, dtype=np.float64) / self.grid_resolution
-            )
-
-            count_at_or_below_level = np.searchsorted(
-                regression_distances_sorted, iso_levels_normalized, side="right"
-            )
-            solid_cell_count = float(
-                regression_distances_sorted.size
-            ) - count_at_or_below_level.astype(np.float64)
-            face_area_per_iso_level = np.asarray(
-                self.cells_to_square_meters(solid_cell_count), dtype=np.float64
-            )
-
-            core_perimeter_per_iso_level = np.empty_like(
-                iso_levels_normalized, dtype=np.float64
-            )
-            contour_field = self._get_contour_field()
-            for i, dist in enumerate(iso_levels_normalized):
-                core_perimeter_per_iso_level[i] = self._get_contours_length(
-                    self._get_burning_contours(contour_field, float(dist))
-                )
-
-            web_distances_denormalized = np.asarray(
-                self.denormalize(iso_levels_normalized), dtype=np.float64
-            )
-            grain_length_per_web = np.asarray(
-                [self.get_length(float(wd)) for wd in web_distances_denormalized],
-                dtype=np.float64,
-            )
-            core_area_per_iso_level = (
-                core_perimeter_per_iso_level * grain_length_per_web
-            )
-            exposed_end_count = (not self.inhibited_surfaces.upper_end) + (
-                not self.inhibited_surfaces.lower_end
-            )
-            exposed_end_area_per_iso_level = exposed_end_count * face_area_per_iso_level
-            burn_area_per_iso_level = (
-                core_area_per_iso_level + exposed_end_area_per_iso_level
-            )
-
-            burn_area_smoothed = filters.smooth_savitzky_golay(burn_area_per_iso_level)
-            self.burn_area_interpolator = interp1d(
-                iso_levels_normalized,
-                burn_area_smoothed,
-                bounds_error=False,
-                fill_value=(
-                    float(burn_area_smoothed[0]),
-                    float(burn_area_smoothed[-1]),
-                ),  # type: ignore[arg-type]
-                assume_sorted=True,
-            )
-
-        return self.burn_area_interpolator
+        return self._get_web_level_tables()[1]
 
     def get_burn_area(self, web_distance: float) -> float:
         """Return burn area [m^2] at a given web distance."""
