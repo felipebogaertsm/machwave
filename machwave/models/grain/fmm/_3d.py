@@ -2,13 +2,12 @@ import concurrent.futures
 import math
 import multiprocessing
 import os
-from abc import ABC, abstractmethod
+from abc import ABC
 from collections.abc import Callable
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy.interpolate import interp1d
-from scipy.ndimage import binary_erosion
 
 import machwave.common.extras as extras
 import machwave.core.geometric as geometric
@@ -250,6 +249,14 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
         """
         return self.length / self.get_axial_resolution()
 
+    def _get_port_overhang(self) -> float:
+        """
+        Return how far a port runs past each end face [fraction of the outer radius].
+
+        One axial slice, so no end face reads as a port wall next to the end slices.
+        """
+        return self.normalize(self.get_axial_grid_spacing())
+
     def get_coordinate_grids(
         self,
     ) -> tuple[
@@ -257,13 +264,22 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
         NDArray[np.float64],
         NDArray[np.float64],
     ]:
+        """
+        Return the coordinate grids `(map_x, map_y, map_z)`.
+
+        Each array has shape `(axial_resolution, grid_resolution, grid_resolution)` in
+        fractions of the outer radius. `map_z` is the axial position from the aft
+        (nozzle) end face, at the slice centers.
+        """
         if self.coordinate_grids is None:
-            # Slice centers, half a slice in from each end face.
-            axial_resolution = self.get_axial_resolution()
-            half_slice = 0.5 / axial_resolution
+            half_slice = self.normalize(0.5 * self.get_axial_grid_spacing())
             map_y, map_z, map_x = np.meshgrid(
                 np.linspace(-1, 1, self.grid_resolution),
-                np.linspace(1 - half_slice, half_slice, axial_resolution),  # z axis
+                np.linspace(
+                    half_slice,
+                    self.normalize(self.length) - half_slice,
+                    self.get_axial_resolution(),
+                ),
                 np.linspace(-1, 1, self.grid_resolution),
             )
 
@@ -277,45 +293,6 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
             self.outer_diameter_mask = (map_x**2 + map_y**2) > 1
 
         return self.outer_diameter_mask
-
-    @abstractmethod
-    def generate_initial_face_map(self) -> NDArray[np.int_]:
-        """Generate the initial face map for the geometry (1 = propellant, 0 = void)."""
-        pass
-
-    def get_empty_face_map(self) -> np.ndarray:
-        """Return a face map of all ones, shaped like the coordinate grids."""
-        return np.ones_like(self.get_coordinate_grids()[0])
-
-    def _generate_masked_face(self) -> np.ma.MaskedArray:
-        face_map = self.generate_initial_face_map().copy()
-        excluded_mask = self.get_outer_diameter_mask().copy()
-        face_map, excluded_mask = self._apply_surface_inhibition(
-            face_map, excluded_mask
-        )
-        return np.ma.MaskedArray(face_map, excluded_mask)
-
-    def _apply_surface_inhibition(
-        self,
-        face_map: NDArray[np.int_],
-        excluded_mask: NDArray[np.bool_],
-    ) -> tuple[NDArray[np.int_], NDArray[np.bool_]]:
-        inner_surface_inhibited_cells = face_map == 0
-
-        if not self.inhibited_surfaces.outer_surface:
-            # Erode with the end faces padded as inside, so the boundary the
-            # erosion finds is the casing wall and not the end slices.
-            inside = ~excluded_mask
-            padded_inside = np.pad(
-                inside, ((1, 1), (0, 0), (0, 0)), constant_values=True
-            )
-            eroded = binary_erosion(padded_inside)[1:-1]
-            face_map[inside & np.logical_not(eroded)] = 0
-
-        if self.inhibited_surfaces.inner_surface:
-            excluded_mask = excluded_mask | inner_surface_inhibited_cells
-
-        return face_map, excluded_mask
 
     @property
     def has_cross_section_regression(self) -> bool:
@@ -482,7 +459,7 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
         """
         Calculates the port area at a given web distance and axial height z.
 
-        This method extracts a single 2D slice from the 3D face map by converting
+        This method extracts a single 2D slice from the 3D regression map by converting
         the physical height z into an integer index, and then computes the port
         area for that slice.
 

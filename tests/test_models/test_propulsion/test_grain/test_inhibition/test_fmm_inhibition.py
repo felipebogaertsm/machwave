@@ -191,15 +191,8 @@ def test_3d_outer_exposed_upper_end_inhibited():
     )
     mf = seg.get_masked_face()
 
-    from scipy.ndimage import binary_erosion
-
-    mid = mf.shape[0] // 2
-    sl = mf[mid]
-    inside = ~np.ma.getmaskarray(sl)
-    boundary = inside & ~binary_erosion(inside)
-
-    assert np.any((sl.data == 0) & boundary), (
-        "OD=F: outer boundary at mid-slice should be burning."
+    assert np.all(_is_unmasked_port_node(mf)[seg.get_outer_diameter_mask()]), (
+        "OD=F: nodes past the casing should be burning."
     )
     assert not _is_burning_end(seg, -1), "UE=T: upper end should not be burning."
 
@@ -214,14 +207,7 @@ def test_3d_outer_exposed_lower_end_inhibited():
     )
     mf = seg.get_masked_face()
 
-    from scipy.ndimage import binary_erosion
-
-    mid = mf.shape[0] // 2
-    sl = mf[mid]
-    inside = ~np.ma.getmaskarray(sl)
-    boundary = inside & ~binary_erosion(inside)
-
-    assert np.any((sl.data == 0) & boundary), (
-        "OD=F: outer boundary at mid-slice should be burning."
+    assert np.all(_is_unmasked_port_node(mf)[seg.get_outer_diameter_mask()]), (
+        "OD=F: nodes past the casing should be burning."
     )
     assert not _is_burning_end(seg, 0), "LE=T: lower end should not be burning."

@@ -1,5 +1,7 @@
 """
-Signed distance fields of plane shapes, negative inside and positive outside.
+Signed distance fields of plane shapes and solids of revolution.
+
+Negative inside and positive outside.
 
 References:
     Osher, S. and Fedkiw, R. (2003). Level Set Methods and Dynamic Implicit Surfaces.
@@ -104,6 +106,36 @@ def get_polygon(
             )
         is_inside ^= straddles_edge & (x < crossing_x)
     return np.where(is_inside, -distance, distance)
+
+
+def get_solid_of_revolution(
+    x: npt.NDArray[np.float64],
+    y: npt.NDArray[np.float64],
+    z: npt.NDArray[np.float64],
+    meridian_section: npt.ArrayLike,
+) -> npt.NDArray[np.float64]:
+    """
+    Return the exact signed distance to a solid of revolution about the z axis.
+
+    The nearest point of a surface of revolution lies in the same meridian half-plane,
+    so the distance is the signed distance to the meridian section, evaluated at the
+    distance from the axis. The section is mirrored about the axis, so the axis is not
+    read as a wall.
+
+    Args:
+        x: First cross-section coordinate of each point.
+        y: Second cross-section coordinate of each point.
+        z: Axial coordinate of each point.
+        meridian_section: Outline of the section in one meridian half-plane, as
+            `(radius, z)` vertices with non-negative radius, shape `(N, 2)`. It starts
+            and ends on the axis.
+
+    Returns:
+        Signed distance, negative inside the solid.
+    """
+    half_section = np.asarray(meridian_section, dtype=np.float64)
+    mirrored_half = half_section[-2:0:-1] * np.array([-1.0, 1.0])
+    return get_polygon(np.hypot(x, y), z, np.vstack((half_section, mirrored_half)))
 
 
 def get_annular_sector(

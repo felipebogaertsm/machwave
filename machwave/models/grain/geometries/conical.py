@@ -1,5 +1,6 @@
 import numpy as np
 
+import machwave.core.signed_distance as signed_distance
 import machwave.models.grain as grain
 import machwave.models.grain.base as grain_base
 import machwave.models.grain.fmm as grain_fmm
@@ -67,21 +68,29 @@ class ConicalGrainSegment(grain_fmm.FMMGrainSegment3D):
                 f"outer diameter ({self.outer_diameter})"
             )
 
-    def generate_initial_face_map(self) -> np.typing.NDArray[np.int_]:
-        """Return the initial face map for the conical port."""
+    def get_port_wall_distance(self) -> np.typing.NDArray[np.float64]:
+        """Return the signed distance to the conical port, a revolved trapezoid."""
         map_x, map_y, map_z = self.get_coordinate_grids()
-        core_map = self.get_empty_face_map()
+        lower_core_radius = self.normalize(self.lower_core_diameter) / 2
+        upper_core_radius = self.normalize(self.upper_core_diameter) / 2
+        length = self.normalize(self.length)
+        overhang = self._get_port_overhang()
+        radius_change_per_length = (upper_core_radius - lower_core_radius) / length
 
-        upper_core_normalized = self.normalize(self.upper_core_diameter)
-        lower_core_normalized = self.normalize(self.lower_core_diameter)
-
-        radius = np.sqrt(map_x**2 + map_y**2)
-        # map_z is 1 at the aft (nozzle) slice and 0 at the forward (bulkhead) slice.
-        core_diameter = (
-            map_z * (lower_core_normalized - upper_core_normalized)
-            + upper_core_normalized
+        aft_z = -overhang
+        forward_z = length + overhang
+        aft_radius = max(lower_core_radius - radius_change_per_length * overhang, 0.0)
+        forward_radius = max(
+            upper_core_radius + radius_change_per_length * overhang, 0.0
         )
-
-        core_map[radius < core_diameter / 2] = 0
-
-        return core_map
+        return signed_distance.get_solid_of_revolution(
+            map_x,
+            map_y,
+            map_z,
+            [
+                (0.0, aft_z),
+                (aft_radius, aft_z),
+                (forward_radius, forward_z),
+                (0.0, forward_z),
+            ],
+        )

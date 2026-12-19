@@ -18,8 +18,8 @@ The propellant outer surface lies on it.
 
 **Port wall distance**:
 The signed distance $`\varphi`$ from a grid node to the port wall, negative in the port and positive in the propellant, in fractions of the outer radius.
-A 2D geometry describes its port only through it.
-_Avoid_: level set, seed, initial face map (for 2D segments)
+A geometry describes its port only through it.
+_Avoid_: level set, seed, initial face map
 
 **Initial burning surface**:
 The surface that burns at ignition: the port wall, plus the outer surface when the casing is exposed, minus the inhibited surfaces.
@@ -27,10 +27,6 @@ _Avoid_: seed, zero level set, front
 
 **Inhibited surface**:
 A grain surface that does not burn: the outer surface, the port wall (inner surface) or an end face.
-
-**Face map**:
-A grid of cells marked propellant or port at a web distance.
-The 3D regression starts from the face map at zero web distance, the 2D regression from the port wall distance.
 
 **Regression map**:
 The distance from the initial burning surface to each grid node, solved by the fast marching method.
@@ -46,8 +42,8 @@ Grid nodes per axis of the cross-section, spanning the outer diameter.
 
 | Step | What it does |
 |---|---|
-| Sign | The 2D geometry returns the port wall distance |
+| Sign | The geometry returns the port wall distance |
 | Inhibit | Clips the port at the casing and applies the inhibited surfaces |
 | Solve | Runs the fast marching method, or the end burner case |
 
-3D segments start from a face map with their own inhibition, then share the solve step.
+3D segments also place a void slice past each exposed end face before the solve.

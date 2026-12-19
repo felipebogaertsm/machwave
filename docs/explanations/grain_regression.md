@@ -17,10 +17,9 @@ The FMM is a numerical algorithm for solving the Eikonal equation, which describ
 In the context of grain regression analysis, the wavefront represents the burning surface of the propellant, and the medium is the solid grain.
 
 In short, Machwave samples the grain cross-section on a grid of nodes.
-In 2D, each geometry gives the signed distance from every node to the port wall, negative in the port and positive in the propellant.
-In 3D, each geometry gives a face map, where each cell is either propellant or port.
+Each geometry gives the signed distance from every node to the port wall, negative in the port and positive in the propellant.
 Nodes outside the outer diameter are masked.
-The initial burning surface is the zero level of the signed distance in 2D, and the boundary between propellant and port in 3D.
+The initial burning surface is the zero level of the signed distance.
 The number of nodes is set by the grid resolution.
 A higher grid resolution represents the grain more accurately, but takes longer to compute.
 2D segments default to 800 nodes per axis and 3D segments to 100.
@@ -70,7 +69,7 @@ A `1` marks a cell on or outside the outer diameter ($x^2 + y^2 \geq 1$); the `0
 
 ![casing mask](../assets/explanations/grain_regression/mask.svg)
 
-**Sign the port: [`get_port_wall_distance()`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_port_wall_distance].**
+**Sign the port: [`get_port_wall_distance()`][machwave.models.grain.fmm.base.FMMGrainSegment.get_port_wall_distance].**
 Each grain geometry describes its own port here, as the signed distance from each node to the port wall.
 It is negative in the port and positive in the propellant, as a fraction of the grain radius.
 The circle, polygon and annular sector distances in `machwave.core.signed_distance` build the ports, and several ports are joined with their pointwise minimum.
@@ -107,12 +106,10 @@ At radius $r$, the 2D field is:
 | Outer surface inhibited | $\varphi$ on the casing and in the port within a node spacing past it | outside the casing, except those nodes until the distance is solved |
 | Core inhibited | | nodes with $\max(\varphi, r - 1) \leq 0$, and the nodes kept past an inhibited casing with $\varphi \leq 0$ |
 
-The 3D face map applies the same surfaces cell by cell:
+3D segments apply the same field and mask, and add the end faces:
 
 | Surface | Default | 3D |
 |---|---|---|
-| Outer | inhibited | ring inside the wall opens if uninhibited |
-| Core | burns | core masked slice by slice |
 | End faces | burn | a void slice placed past each exposed end, outside the segment |
 
 In 2D, the end faces are modeled by the grain length shrinking as they regress.
@@ -231,15 +228,15 @@ Since the port area in 3D varies along the grain, [`get_port_area(w, z)`][machwa
 
 The setup pipeline is shared by both implementations.
 They diverge only at how the burn area is measured and how volume and port area are read back.
-Methods marked `*` differ in 3D: `get_coordinate_grids` adds a `z` axis, the initial burning surface comes from a face map with its own inhibition, and `_compute_regression_distance` uses a per-axis grid spacing.
+Methods marked `*` differ in 3D: `get_coordinate_grids` adds a `z` axis, and `_compute_regression_distance` pads the exposed end faces and uses a per-axis grid spacing.
 
 **Shared setup — `FMMGrainSegment`**
 
 ```mermaid
 flowchart TB
     A["get_coordinate_grids() *"] --> B["get_outer_diameter_mask()"]
-    B --> C["get_port_wall_distance() *"]
-    C --> D["get_masked_face() *<br/>clips the port at the casing, applies inhibition"]
+    B --> C["get_port_wall_distance()"]
+    C --> D["get_masked_face()<br/>clips the port at the casing, applies inhibition"]
     D --> E["get_regression_map()<br/>via _compute_regression_distance * → skfmm.distance"]
     E --> F["get_web_thickness()"]
     E --> G["get_face_map(w)"]
