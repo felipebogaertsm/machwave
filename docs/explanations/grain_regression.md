@@ -11,7 +11,7 @@ This page explains how Machwave does grain regression.
 
 In Machwave, the burn of every grain is described by a single map that gives, for each point of the propellant, its distance from the surface that burns at ignition.
 For simple geometries - such as BATES, this map can be written in closed form.
-For more complex shape, it is computed numerically with the fast marching method.
+For more complex shapes, it is computed numerically with the fast marching method.
 The sections below first introduce the web distance and the assumptions behind the regression, then describe both methods, how the burn area is obtained from this map, and how the simulation uses the result.
 
 ## Burning Contours
