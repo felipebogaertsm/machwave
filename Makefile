@@ -63,7 +63,7 @@ coverage:
 docs:
 	@uv run mkdocs build
 docs-serve:
-	@uv run mkdocs serve --watch machwave
+	@uv run mkdocs serve --livereload --watch machwave
 docs-deploy:
 	@uv run mkdocs build --strict
 clean:
