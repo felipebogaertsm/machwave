@@ -8,19 +8,25 @@ References:
 """
 
 __all__ = [
-    "DEFAULT_GRID_RESOLUTION",
+    "DEFAULT_GRID_RESOLUTION_2D",
+    "DEFAULT_GRID_RESOLUTION_3D",
     "DEFAULT_WEB_RESOLUTION",
-    "MINIMUM_GRID_RESOLUTION",
+    "MINIMUM_GRID_RESOLUTION_2D",
+    "MINIMUM_GRID_RESOLUTION_3D",
     "FMMGrainSegment",
     "FMMGrainSegment2D",
     "FMMGrainSegment3D",
 ]
 
-from machwave.models.grain.fmm._2d import FMMGrainSegment2D
-from machwave.models.grain.fmm._3d import FMMGrainSegment3D
-from machwave.models.grain.fmm.base import (
-    DEFAULT_GRID_RESOLUTION,
-    DEFAULT_WEB_RESOLUTION,
-    MINIMUM_GRID_RESOLUTION,
-    FMMGrainSegment,
+from machwave.models.grain.fmm._2d import (
+    DEFAULT_GRID_RESOLUTION_2D,
+    MINIMUM_GRID_RESOLUTION_2D,
+    FMMGrainSegment2D,
 )
+from machwave.models.grain.fmm._3d import (
+    DEFAULT_GRID_RESOLUTION_3D,
+    DEFAULT_WEB_RESOLUTION,
+    MINIMUM_GRID_RESOLUTION_3D,
+    FMMGrainSegment3D,
+)
+from machwave.models.grain.fmm.base import FMMGrainSegment

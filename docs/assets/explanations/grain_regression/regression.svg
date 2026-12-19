@@ -5,7 +5,7 @@
 <rect x="66" y="0" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="88" y="0" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="110" y="0" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
-<rect x="132" y="0" width="22" height="22" fill="#440154" stroke="#ffffff" stroke-width="1.5"/>
+<rect x="132" y="0" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="154" y="0" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="176" y="0" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="198" y="0" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
@@ -77,7 +77,7 @@
 <rect x="220" y="110" width="22" height="22" fill="#2f9e83" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="242" y="110" width="22" height="22" fill="#385a8b" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="264" y="110" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
-<rect x="0" y="132" width="22" height="22" fill="#440154" stroke="#ffffff" stroke-width="1.5"/>
+<rect x="0" y="132" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="22" y="132" width="22" height="22" fill="#385a8b" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="44" y="132" width="22" height="22" fill="#2f9e83" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="66" y="132" width="22" height="22" fill="#84d053" stroke="#ffffff" stroke-width="1.5"/>
@@ -89,7 +89,7 @@
 <rect x="198" y="132" width="22" height="22" fill="#84d053" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="220" y="132" width="22" height="22" fill="#2f9e83" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="242" y="132" width="22" height="22" fill="#385a8b" stroke="#ffffff" stroke-width="1.5"/>
-<rect x="264" y="132" width="22" height="22" fill="#440154" stroke="#ffffff" stroke-width="1.5"/>
+<rect x="264" y="132" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="0" y="154" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="22" y="154" width="22" height="22" fill="#385a8b" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="44" y="154" width="22" height="22" fill="#2f9e83" stroke="#ffffff" stroke-width="1.5"/>
@@ -161,7 +161,7 @@
 <rect x="66" y="264" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="88" y="264" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="110" y="264" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
-<rect x="132" y="264" width="22" height="22" fill="#440154" stroke="#ffffff" stroke-width="1.5"/>
+<rect x="132" y="264" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="154" y="264" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="176" y="264" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>
 <rect x="198" y="264" width="22" height="22" fill="#eceff1" stroke="#ffffff" stroke-width="1.5"/>

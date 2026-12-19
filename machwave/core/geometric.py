@@ -60,3 +60,33 @@ def get_polygon_signed_area(vertices: npt.ArrayLike) -> float:
     vertices = np.asarray(vertices, dtype=np.float64)
     x, y = vertices[:, 0], vertices[:, 1]
     return 0.5 * float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))
+
+
+def get_segment_circle_crossing(
+    inside_point: npt.ArrayLike,
+    outside_point: npt.ArrayLike,
+    center: tuple[float, float],
+    radius: float,
+) -> npt.NDArray[np.float64]:
+    """
+    Return where a line segment leaving a circle crosses it.
+
+    Args:
+        inside_point: End of the segment inside the circle, as `(x, y)`.
+        outside_point: End of the segment outside the circle, as `(x, y)`.
+        center: Center of the circle, as `(x, y)`.
+        radius: Radius of the circle.
+
+    Returns:
+        Crossing point, as `(x, y)`.
+    """
+    inside_point = np.asarray(inside_point, dtype=np.float64)
+    step = np.asarray(outside_point, dtype=np.float64) - inside_point
+    offset = inside_point - np.asarray(center, dtype=np.float64)
+    step_squared = step @ step
+    half_linear_term = offset @ step
+    offset_excess = offset @ offset - radius**2
+    fraction = (
+        -half_linear_term + np.sqrt(half_linear_term**2 - step_squared * offset_excess)
+    ) / step_squared
+    return inside_point + fraction * step

@@ -16,10 +16,14 @@ Machwave uses the fast marching method (FMM) to compute the burn area for comple
 The FMM is a numerical algorithm for solving the Eikonal equation, which describes the evolution of a wavefront as it propagates through a medium.
 In the context of grain regression analysis, the wavefront represents the burning surface of the propellant, and the medium is the solid grain.
 
-In short, Machwave builds a map of the grain with matrices (depending on the geometry).
-Each cell in the map represents either a 1. point in the propellant; 2. a point outside the outer diameter; or 3. an empty point.
-The burn surface is defined by the boundary between 1 and 3.
-The number of cells in the map is determined by the grid resolution. A higher grid resolution means a more accurate representation of the grain, but longer computation time.
+In short, Machwave samples the grain cross-section on a grid of nodes.
+In 2D, each geometry gives the signed distance from every node to the port wall, negative in the port and positive in the propellant.
+In 3D, each geometry gives a face map, where each cell is either propellant or port.
+Nodes outside the outer diameter are masked.
+The initial burning surface is the zero level of the signed distance in 2D, and the boundary between propellant and port in 3D.
+The number of nodes is set by the grid resolution.
+A higher grid resolution represents the grain more accurately, but takes longer to compute.
+2D segments default to 800 nodes per axis and 3D segments to 100.
 
 The FMM algorithm then picks up this map and calculates the distance from the initial burning surface(s) to every point in the propellant grain.
 The result is a single regression map, that can be used to determine the perimeter of the burning surface at any web distance.
@@ -32,6 +36,7 @@ Machwave currently supports both 2D and 3D FMM regression, for constant and vary
 
 This section walks through a single tubular grain regression with a grid resolution of `n=13`, but the same steps apply to any other geometry.
 The map is kept this small for documentation only, real simulations have a lower limit of `n=100`.
+The core radius is 0.4 of the grain radius.
 
 **Generate the coordinate grids: [`get_coordinate_grids()`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_coordinate_grids].**
 Each cell is given a position `(x, y)` as a fraction of the grain radius, so the outer diameter sits at radius 1. The two grids are just the axis values broadcast across the cross-section:
@@ -45,93 +50,112 @@ y by row:     -1.00 -0.83 -0.67 -0.50 -0.33 -0.17  0.00  0.17  0.33  0.50  0.67 
 ![map_y gradient](../assets/explanations/grain_regression/coord_y.svg)
 
 **Mask the outer diameter: [`get_outer_diameter_mask()`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_outer_diameter_mask].**
-A `1` marks a cell outside the outer diameter ($x^2 + y^2 > 1$); the `0` cells are propellant.
+A `1` marks a cell on or outside the outer diameter ($x^2 + y^2 \geq 1$); the `0` cells are propellant.
 
 ```
- 1  1  1  1  1  1  0  1  1  1  1  1  1
+ 1  1  1  1  1  1  1  1  1  1  1  1  1
  1  1  1  0  0  0  0  0  0  0  1  1  1
  1  1  0  0  0  0  0  0  0  0  0  1  1
  1  0  0  0  0  0  0  0  0  0  0  0  1
  1  0  0  0  0  0  0  0  0  0  0  0  1
  1  0  0  0  0  0  0  0  0  0  0  0  1
- 0  0  0  0  0  0  0  0  0  0  0  0  0
+ 1  0  0  0  0  0  0  0  0  0  0  0  1
  1  0  0  0  0  0  0  0  0  0  0  0  1
  1  0  0  0  0  0  0  0  0  0  0  0  1
  1  0  0  0  0  0  0  0  0  0  0  0  1
  1  1  0  0  0  0  0  0  0  0  0  1  1
  1  1  1  0  0  0  0  0  0  0  1  1  1
- 1  1  1  1  1  1  0  1  1  1  1  1  1
+ 1  1  1  1  1  1  1  1  1  1  1  1  1
 ```
 
 ![casing mask](../assets/explanations/grain_regression/mask.svg)
 
-**Carve the core: [`generate_initial_face_map()`][machwave.models.grain.fmm.base.FMMGrainSegment.generate_initial_face_map].**
-Each grain geometry draws its own shape here.
-This example uses a circular core. Empty cells are `0`, solid propellant is `1`.
+**Sign the port: [`get_port_wall_distance()`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_port_wall_distance].**
+Each grain geometry describes its own port here, as the signed distance from each node to the port wall.
+It is negative in the port and positive in the propellant, as a fraction of the grain radius.
+The circle, polygon and annular sector distances in `machwave.core.signed_distance` build the ports, and several ports are joined with their pointwise minimum.
+The minimum is the exact distance in the propellant, which is where the regression keeps it next to the wall.
+This example uses a circular core, $\varphi = r - 0.4$.
 
 ```
- 1  1  1  1  1  1  1  1  1  1  1  1  1
- 1  1  1  1  1  1  1  1  1  1  1  1  1
- 1  1  1  1  1  1  1  1  1  1  1  1  1
- 1  1  1  1  1  1  1  1  1  1  1  1  1
- 1  1  1  1  1  0  0  0  1  1  1  1  1
- 1  1  1  1  0  0  0  0  0  1  1  1  1
- 1  1  1  1  0  0  0  0  0  1  1  1  1
- 1  1  1  1  0  0  0  0  0  1  1  1  1
- 1  1  1  1  1  0  0  0  1  1  1  1  1
- 1  1  1  1  1  1  1  1  1  1  1  1  1
- 1  1  1  1  1  1  1  1  1  1  1  1  1
- 1  1  1  1  1  1  1  1  1  1  1  1  1
- 1  1  1  1  1  1  1  1  1  1  1  1  1
+ 1.01  0.90  0.80  0.72  0.65  0.61  0.60  0.61  0.65  0.72  0.80  0.90  1.01
+ 0.90  0.78  0.67  0.57  0.50  0.45  0.43  0.45  0.50  0.57  0.67  0.78  0.90
+ 0.80  0.67  0.54  0.43  0.35  0.29  0.27  0.29  0.35  0.43  0.54  0.67  0.80
+ 0.72  0.57  0.43  0.31  0.20  0.13  0.10  0.13  0.20  0.31  0.43  0.57  0.72
+ 0.65  0.50  0.35  0.20  0.07 -0.03 -0.07 -0.03  0.07  0.20  0.35  0.50  0.65
+ 0.61  0.45  0.29  0.13 -0.03 -0.16 -0.23 -0.16 -0.03  0.13  0.29  0.45  0.61
+ 0.60  0.43  0.27  0.10 -0.07 -0.23 -0.40 -0.23 -0.07  0.10  0.27  0.43  0.60
+ 0.61  0.45  0.29  0.13 -0.03 -0.16 -0.23 -0.16 -0.03  0.13  0.29  0.45  0.61
+ 0.65  0.50  0.35  0.20  0.07 -0.03 -0.07 -0.03  0.07  0.20  0.35  0.50  0.65
+ 0.72  0.57  0.43  0.31  0.20  0.13  0.10  0.13  0.20  0.31  0.43  0.57  0.72
+ 0.80  0.67  0.54  0.43  0.35  0.29  0.27  0.29  0.35  0.43  0.54  0.67  0.80
+ 0.90  0.78  0.67  0.57  0.50  0.45  0.43  0.45  0.50  0.57  0.67  0.78  0.90
+ 1.01  0.90  0.80  0.72  0.65  0.61  0.60  0.61  0.65  0.72  0.80  0.90  1.01
 ```
 
 ![initial port](../assets/explanations/grain_regression/initial_face.svg)
 
 **Apply the inhibitors: [`get_masked_face()`][machwave.models.grain.fmm.base.FMMGrainSegment.get_masked_face].**
-Lays the initial face over the outer-diameter mask, then `_apply_surface_inhibition` decides which of the grain's four surfaces are allowed to burn (an inhibited surface cannot burn).
+The port is clipped at the casing, then the inhibited surfaces decide which of the grain's four surfaces are allowed to burn (an inhibited surface cannot burn).
 By default only the outer surface is inhibited.
+At radius $r$, the 2D field is:
 
-| Surface | Default | 2D | 3D |
-|---|---|---|---|
-| Outer | inhibited | ring inside the wall opens if uninhibited | same |
-| Core | burns | core cells masked if inhibited | core masked slice by slice |
-| End faces | burn | modeled by the grain length shrinking as they regress | a void slice placed past each exposed end, outside the segment |
+| Case | Field | Mask |
+|---|---|---|
+| Always | $\max(\varphi, r - 1)$, so a port cannot start outside the casing | |
+| Outer surface exposed | $\min(\max(\varphi, r - 1), 1 - r)$ | outside the casing, after the distance is solved |
+| Outer surface inhibited | $\varphi$ on the casing and in the port within a node spacing past it | outside the casing, except those nodes until the distance is solved |
+| Core inhibited | | nodes with $\max(\varphi, r - 1) \leq 0$, and the nodes kept past an inhibited casing with $\varphi \leq 0$ |
+
+The 3D face map applies the same surfaces cell by cell:
+
+| Surface | Default | 3D |
+|---|---|---|
+| Outer | inhibited | ring inside the wall opens if uninhibited |
+| Core | burns | core masked slice by slice |
+| End faces | burn | a void slice placed past each exposed end, outside the segment |
+
+In 2D, the end faces are modeled by the grain length shrinking as they regress.
 
 ```
- ·  ·  ·  ·  ·  ·  1  ·  ·  ·  ·  ·  ·
- ·  ·  ·  1  1  1  1  1  1  1  ·  ·  ·
- ·  ·  1  1  1  1  1  1  1  1  1  ·  ·
- ·  1  1  1  1  1  1  1  1  1  1  1  ·
- ·  1  1  1  1  0  0  0  1  1  1  1  ·
- ·  1  1  1  0  0  0  0  0  1  1  1  ·
- 1  1  1  1  0  0  0  0  0  1  1  1  1
- ·  1  1  1  0  0  0  0  0  1  1  1  ·
- ·  1  1  1  1  0  0  0  1  1  1  1  ·
- ·  1  1  1  1  1  1  1  1  1  1  1  ·
- ·  ·  1  1  1  1  1  1  1  1  1  ·  ·
- ·  ·  ·  1  1  1  1  1  1  1  ·  ·  ·
- ·  ·  ·  ·  ·  ·  1  ·  ·  ·  ·  ·  ·
+    ·     ·     ·     ·     ·     ·     ·     ·     ·     ·     ·     ·     ·
+    ·     ·     ·  0.57  0.50  0.45  0.43  0.45  0.50  0.57     ·     ·     ·
+    ·     ·  0.54  0.43  0.35  0.29  0.27  0.29  0.35  0.43  0.54     ·     ·
+    ·  0.57  0.43  0.31  0.20  0.13  0.10  0.13  0.20  0.31  0.43  0.57     ·
+    ·  0.50  0.35  0.20  0.07 -0.03 -0.07 -0.03  0.07  0.20  0.35  0.50     ·
+    ·  0.45  0.29  0.13 -0.03 -0.16 -0.23 -0.16 -0.03  0.13  0.29  0.45     ·
+    ·  0.43  0.27  0.10 -0.07 -0.23 -0.40 -0.23 -0.07  0.10  0.27  0.43     ·
+    ·  0.45  0.29  0.13 -0.03 -0.16 -0.23 -0.16 -0.03  0.13  0.29  0.45     ·
+    ·  0.50  0.35  0.20  0.07 -0.03 -0.07 -0.03  0.07  0.20  0.35  0.50     ·
+    ·  0.57  0.43  0.31  0.20  0.13  0.10  0.13  0.20  0.31  0.43  0.57     ·
+    ·     ·  0.54  0.43  0.35  0.29  0.27  0.29  0.35  0.43  0.54     ·     ·
+    ·     ·     ·  0.57  0.50  0.45  0.43  0.45  0.50  0.57     ·     ·     ·
+    ·     ·     ·     ·     ·     ·     ·     ·     ·     ·     ·     ·     ·
 ```
 
 ![masked face](../assets/explanations/grain_regression/masked_face.svg)
 
 **Compute the regression map: [`get_regression_map()`][machwave.models.grain.fmm.base.FMMGrainSegment.get_regression_map].**
-Now the fast marching method runs. `skfmm.distance` fills every propellant cell with its distance from the burning surface, as a fraction of the grain radius. `skfmm` and the `skimage` used further down both arrive with the `fmm` extra (`pip install machwave[fmm]`). The map's largest value is the web thickness ([`get_web_thickness()`][machwave.models.grain.fmm.base.FMMGrainSegment.get_web_thickness]).
+Now the fast marching method runs.
+`skfmm.distance` fills every node with its signed distance from the initial burning surface, as a fraction of the grain radius, negative in the port.
+Within one node spacing of the initial burning surface, the initial distance is kept, because it is exact there.
+`skfmm` and the `skimage` used further down both arrive with the `fmm` extra (`pip install machwave[fmm]`).
+The map's largest value is the web thickness ([`get_web_thickness()`][machwave.models.grain.fmm.base.FMMGrainSegment.get_web_thickness]).
 
 ```
-  ·   ·   ·   ·   ·   · 0.5   ·   ·   ·   ·   ·   ·
-  ·   ·   · 0.5 0.4 0.4 0.4 0.4 0.4 0.5   ·   ·   ·
-  ·   · 0.5 0.4 0.3 0.2 0.2 0.2 0.3 0.4 0.5   ·   ·
-  · 0.5 0.4 0.3 0.2 0.1 0.1 0.1 0.2 0.3 0.4 0.5   ·
-  · 0.4 0.3 0.2 0.1 0.0 0.0 0.0 0.1 0.2 0.3 0.4   ·
-  · 0.4 0.2 0.1 0.0 0.0 0.0 0.0 0.0 0.1 0.2 0.4   ·
-0.5 0.4 0.2 0.1 0.0 0.0 0.0 0.0 0.0 0.1 0.2 0.4 0.5
-  · 0.4 0.2 0.1 0.0 0.0 0.0 0.0 0.0 0.1 0.2 0.4   ·
-  · 0.4 0.3 0.2 0.1 0.0 0.0 0.0 0.1 0.2 0.3 0.4   ·
-  · 0.5 0.4 0.3 0.2 0.1 0.1 0.1 0.2 0.3 0.4 0.5   ·
-  ·   · 0.5 0.4 0.3 0.2 0.2 0.2 0.3 0.4 0.5   ·   ·
-  ·   ·   · 0.5 0.4 0.4 0.4 0.4 0.4 0.5   ·   ·   ·
-  ·   ·   ·   ·   ·   · 0.5   ·   ·   ·   ·   ·   ·
+    ·     ·     ·     ·     ·     ·     ·     ·     ·     ·     ·     ·     ·
+    ·     ·     ·  0.58  0.51  0.46  0.43  0.46  0.51  0.58     ·     ·     ·
+    ·     ·  0.55  0.44  0.36  0.30  0.27  0.30  0.36  0.44  0.55     ·     ·
+    ·  0.58  0.44  0.32  0.21  0.13  0.10  0.13  0.21  0.32  0.44  0.58     ·
+    ·  0.51  0.36  0.21  0.07 -0.03 -0.07 -0.03  0.07  0.21  0.36  0.51     ·
+    ·  0.46  0.30  0.13 -0.03 -0.16 -0.23 -0.16 -0.03  0.13  0.30  0.46     ·
+    ·  0.43  0.27  0.10 -0.07 -0.23 -0.36 -0.23 -0.07  0.10  0.27  0.43     ·
+    ·  0.46  0.30  0.13 -0.03 -0.16 -0.23 -0.16 -0.03  0.13  0.30  0.46     ·
+    ·  0.51  0.36  0.21  0.07 -0.03 -0.07 -0.03  0.07  0.21  0.36  0.51     ·
+    ·  0.58  0.44  0.32  0.21  0.13  0.10  0.13  0.21  0.32  0.44  0.58     ·
+    ·     ·  0.55  0.44  0.36  0.30  0.27  0.30  0.36  0.44  0.55     ·     ·
+    ·     ·     ·  0.58  0.51  0.46  0.43  0.46  0.51  0.58     ·     ·     ·
+    ·     ·     ·     ·     ·     ·     ·     ·     ·     ·     ·     ·     ·
 ```
 
 ![regression field gradient](../assets/explanations/grain_regression/regression.svg)
@@ -142,19 +166,19 @@ Now the fast marching method runs. `skfmm.distance` fills every propellant cell 
 The face map at a web distance is obtained by thresholding the regression map at that web distance. `1` is solid propellant, `0` has burned away, and the dots are outside the casing. Example at `w=0.2`:
 
 ```
- ·  ·  ·  ·  ·  ·  1  ·  ·  ·  ·  ·  ·
+ ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·
  ·  ·  ·  1  1  1  1  1  1  1  ·  ·  ·
  ·  ·  1  1  1  1  1  1  1  1  1  ·  ·
+ ·  1  1  1  1  0  0  0  1  1  1  1  ·
  ·  1  1  1  0  0  0  0  0  1  1  1  ·
  ·  1  1  0  0  0  0  0  0  0  1  1  ·
  ·  1  1  0  0  0  0  0  0  0  1  1  ·
- 1  1  1  0  0  0  0  0  0  0  1  1  1
- ·  1  1  0  0  0  0  0  0  0  1  1  ·
  ·  1  1  0  0  0  0  0  0  0  1  1  ·
  ·  1  1  1  0  0  0  0  0  1  1  1  ·
+ ·  1  1  1  1  0  0  0  1  1  1  1  ·
  ·  ·  1  1  1  1  1  1  1  1  1  ·  ·
  ·  ·  ·  1  1  1  1  1  1  1  ·  ·  ·
- ·  ·  ·  ·  ·  ·  1  ·  ·  ·  ·  ·  ·
+ ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·
 ```
 
 ![regressed face map](../assets/explanations/grain_regression/face_map.svg)
@@ -166,8 +190,8 @@ A closed-loop curve is traced by `get_iso_contours` in `machwave.models.grain.fm
 Then, `get_length` sums the curve to calculate the burning perimeter. Cells outside the casing are lifted above every iso level before tracing, so the curve follows the burning front only, right up to the casing.
 
 ```
-(9.0, 8.2) (8.2, 9.0) (8.0, 9.1) (7.0, 9.6) (6.0, 9.6) (5.0, 9.6) ...
-... (6.0, 2.4) (7.0, 2.4) (8.0, 2.9) (9.0, 3.8) (9.6, 5.0) (9.6, 6.0) ... (closed)
+(9.0, 7.8) (8.9, 8.0) (8.0, 8.9) (7.8, 9.0) (7.0, 9.4) (6.0, 9.6) ...
+... (4.0, 3.1) (4.2, 3.0) (5.0, 2.6) (6.0, 2.4) (7.0, 2.6) (7.8, 3.0) ... (closed)
 ```
 
 ![burning front contour](../assets/explanations/grain_regression/contours.svg)
@@ -205,15 +229,17 @@ Since the port area in 3D varies along the grain, [`get_port_area(w, z)`][machwa
 
 ## Call Flow
 
-The setup pipeline is shared by both implementations. They diverge only at how the burn area is measured and how volume and port area are read back. Methods marked `*` are overridden in 3D: `get_coordinate_grids` adds a `z` axis, `_apply_surface_inhibition` works slice by slice, and `_compute_regression_distance` uses a per-axis grid spacing.
+The setup pipeline is shared by both implementations.
+They diverge only at how the burn area is measured and how volume and port area are read back.
+Methods marked `*` differ in 3D: `get_coordinate_grids` adds a `z` axis, the initial burning surface comes from a face map with its own inhibition, and `_compute_regression_distance` uses a per-axis grid spacing.
 
 **Shared setup — `FMMGrainSegment`**
 
 ```mermaid
 flowchart TB
     A["get_coordinate_grids() *"] --> B["get_outer_diameter_mask()"]
-    B --> C["generate_initial_face_map()"]
-    C --> D["get_masked_face()<br/>applies _apply_surface_inhibition *"]
+    B --> C["get_port_wall_distance() *"]
+    C --> D["get_masked_face() *<br/>clips the port at the casing, applies inhibition"]
     D --> E["get_regression_map()<br/>via _compute_regression_distance * → skfmm.distance"]
     E --> F["get_web_thickness()"]
     E --> G["get_face_map(w)"]

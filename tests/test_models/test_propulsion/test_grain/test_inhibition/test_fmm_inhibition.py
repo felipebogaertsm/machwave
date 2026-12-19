@@ -1,4 +1,4 @@
-"""Tests that FMM face-map inhibition is applied correctly for 2D and 3D grains."""
+"""Tests that FMM inhibition is applied correctly for 2D and 3D grains."""
 
 import numpy as np
 
@@ -24,12 +24,6 @@ CONICAL_PARAMS = dict(
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────
-
-
-def _burning_cells(masked_face) -> int:
-    """Count unmasked zero-valued (burning) pixels in a masked array."""
-    unmasked = ~np.ma.getmaskarray(masked_face)
-    return int(np.sum((masked_face.data == 0) & unmasked))
 
 
 def _boundary_ring_cells(masked_face) -> int:
@@ -66,72 +60,56 @@ def _is_burning_end(segment, idx: int) -> bool:
 # ── 2D: outer surface ─────────────────────────────────────────────────────────
 
 
+def _is_outside_casing(segment):
+    map_x, map_y = segment.get_coordinate_grids()
+    return np.hypot(map_x, map_y) >= 1
+
+
+def _is_unmasked_port_node(masked_face):
+    return (masked_face.data <= 0) & ~np.ma.getmaskarray(masked_face)
+
+
 def test_2d_outer_surface_inhibited_by_default():
-    """
-    Default config: outer surface IS inhibited → boundary ring = all propellant (1s).
-    """
-    seg = grain_geometries.StarGrainSegment(
-        **STAR_PARAMS
-    )  # outer_surface=True by default
+    seg = grain_geometries.StarGrainSegment(**STAR_PARAMS)
     mf = seg.get_masked_face()
 
-    from scipy.ndimage import binary_erosion
-
-    inside = ~np.ma.getmaskarray(mf)
-    boundary = inside & ~binary_erosion(inside)
-    # No burning cell (0) should sit on the outer boundary
-    assert not np.any((mf.data == 0) & boundary), (
-        "Outer surface should be inhibited but has burning cells on the boundary ring."
-    )
+    assert np.all(np.ma.getmaskarray(mf)[_is_outside_casing(seg)])
 
 
 def test_2d_outer_surface_exposed():
-    """OD=F → outer boundary ring must contain burning cells."""
     seg = grain_geometries.StarGrainSegment(
         **STAR_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(outer_surface=False),
     )
     mf = seg.get_masked_face()
 
-    from scipy.ndimage import binary_erosion
-
-    inside = ~np.ma.getmaskarray(mf)
-    boundary = inside & ~binary_erosion(inside)
-    assert np.any((mf.data == 0) & boundary), (
-        "Outer surface should be exposed but has no burning cells on the boundary ring."
-    )
+    assert np.all(_is_unmasked_port_node(mf)[_is_outside_casing(seg)])
 
 
 # ── 2D: inner surface ─────────────────────────────────────────────────────────
 
 
 def test_2d_inner_surface_exposed_by_default():
-    """Default config: inner surface NOT inhibited → bore pixels are burning (0)."""
     seg = grain_geometries.StarGrainSegment(**STAR_PARAMS)
     mf = seg.get_masked_face()
-    assert _burning_cells(mf) > 0, "Bore should be burning by default."
+
+    assert np.any(_is_unmasked_port_node(mf))
 
 
 def test_2d_inner_surface_inhibited():
-    """ID=T → bore pixels are masked out, not burning."""
     seg = grain_geometries.StarGrainSegment(
         **STAR_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(inner_surface=True),
     )
     mf = seg.get_masked_face()
-    # All unmasked region should be propellant (1), not bore
-    assert _burning_cells(mf) == 0, (
-        "Inner surface inhibited but bore pixels are still marked as burning."
-    )
+
+    assert not np.any(_is_unmasked_port_node(mf))
 
 
 # ── 2D: OD=F + ID=T interaction ──────────────────────────────────────────────
 
 
 def test_2d_outer_exposed_inner_inhibited():
-    """
-    OD=F, ID=T → outer boundary burns, bore is masked; they must not cancel each other.
-    """
     seg = grain_geometries.StarGrainSegment(
         **STAR_PARAMS,
         inhibited_surfaces=grain_models.InhibitedSurfaces(
@@ -139,18 +117,10 @@ def test_2d_outer_exposed_inner_inhibited():
         ),
     )
     mf = seg.get_masked_face()
+    outside_casing = _is_outside_casing(seg)
 
-    from scipy.ndimage import binary_erosion
-
-    inside = ~np.ma.getmaskarray(mf)
-    boundary = inside & ~binary_erosion(inside)
-
-    # Outer boundary must be burning
-    assert np.any((mf.data == 0) & boundary), "OD=F: outer boundary should be burning."
-    # No masked cell should appear inside the boundary (bore masked → outside mask)
-    # Bore is masked, so all unmasked burning cells come from the outer ring, not the
-    # bore
-    assert _burning_cells(mf) > 0, "There should be burning cells on the outer ring."
+    assert np.all(_is_unmasked_port_node(mf)[outside_casing])
+    assert not np.any(_is_unmasked_port_node(mf)[~outside_casing])
 
 
 # ── 3D: end faces ─────────────────────────────────────────────────────────────

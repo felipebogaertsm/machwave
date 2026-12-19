@@ -244,3 +244,13 @@ def test_convert_g_per_mol_to_kg_per_mol(molar_mass_g_per_mol, expected_kg_per_m
     assert conversions.convert_g_per_mol_to_kg_per_mol(
         molar_mass_g_per_mol
     ) == pytest.approx(expected_kg_per_mol, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("angle_degrees", "expected_radians"),
+    [(180.0, np.pi), (90.0, np.pi / 2), (0.0, 0.0), (-45.0, -np.pi / 4)],
+)
+def test_convert_degrees_to_radians(angle_degrees, expected_radians):
+    assert conversions.convert_degrees_to_radians(angle_degrees) == pytest.approx(
+        expected_radians, rel=1e-12
+    )

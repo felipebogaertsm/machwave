@@ -2,7 +2,7 @@ import concurrent.futures
 import math
 import multiprocessing
 import os
-from abc import ABC
+from abc import ABC, abstractmethod
 from collections.abc import Callable
 
 import numpy as np
@@ -18,6 +18,11 @@ import machwave.models.grain.base as grain_base
 
 from . import base as fmm_base
 from . import contours as fmm_contours
+
+MINIMUM_GRID_RESOLUTION_3D = 100
+DEFAULT_GRID_RESOLUTION_3D = 100
+DEFAULT_WEB_RESOLUTION = 200
+MINIMUM_WEB_RESOLUTION = 1
 
 # Meshing the iso-levels costs about a second per two million cells of the
 # distance field, so the cell count decides whether a process pool earns its
@@ -185,15 +190,18 @@ def _compute_iso_surface_areas(
 class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
     """Fast Marching Method (FMM) implementation for 3D grain segment."""
 
+    minimum_grid_resolution = MINIMUM_GRID_RESOLUTION_3D
+
     def __init__(
         self,
         length: float,
         outer_diameter: float,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = fmm_base.DEFAULT_GRID_RESOLUTION,
+        grid_resolution: int = DEFAULT_GRID_RESOLUTION_3D,
         density_ratio: float = 1.0,
-        web_resolution: int = fmm_base.DEFAULT_WEB_RESOLUTION,
+        web_resolution: int = DEFAULT_WEB_RESOLUTION,
     ) -> None:
+        self.web_resolution = web_resolution
         self.burn_area_interpolator: Callable[[float], float] | None = None
         self.volume_interpolator: Callable[[float], float] | None = None
         self.padded_regression_map: np.ndarray | None = None
@@ -210,11 +218,15 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
             inhibited_surfaces=inhibited_surfaces,
             grid_resolution=grid_resolution,
             density_ratio=density_ratio,
-            web_resolution=web_resolution,
         )
 
     def validate(self) -> None:
         super().validate()
+        if not self.web_resolution >= MINIMUM_WEB_RESOLUTION:
+            raise grain.GrainGeometryError(
+                f"Web resolution must be at least {MINIMUM_WEB_RESOLUTION}, "
+                f"got {self.web_resolution}"
+            )
         self._validate_axial_resolution()
 
     def _validate_axial_resolution(self) -> None:
@@ -265,6 +277,23 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
             self.outer_diameter_mask = (map_x**2 + map_y**2) > 1
 
         return self.outer_diameter_mask
+
+    @abstractmethod
+    def generate_initial_face_map(self) -> NDArray[np.int_]:
+        """Generate the initial face map for the geometry (1 = propellant, 0 = void)."""
+        pass
+
+    def get_empty_face_map(self) -> np.ndarray:
+        """Return a face map of all ones, shaped like the coordinate grids."""
+        return np.ones_like(self.get_coordinate_grids()[0])
+
+    def _generate_masked_face(self) -> np.ma.MaskedArray:
+        face_map = self.generate_initial_face_map().copy()
+        excluded_mask = self.get_outer_diameter_mask().copy()
+        face_map, excluded_mask = self._apply_surface_inhibition(
+            face_map, excluded_mask
+        )
+        return np.ma.MaskedArray(face_map, excluded_mask)
 
     def _apply_surface_inhibition(
         self,

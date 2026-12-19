@@ -17,6 +17,7 @@ biliquid engines, built on internal ballistics.
   grain geometries, feed systems, thrust chamber): read `docs/ai/physical-models.md`.
 - **`machwave/simulation`, `machwave/core/solvers` or `machwave/models/grain/fmm`:**
   read `docs/ai/simulation-patterns.md`.
+- **`machwave/models/grain`:** read `CONTEXT.md` for the terms of the grain regression.
 - **`tests/`, or adding tests for a change:** read `docs/ai/testing-patterns.md`.
 - **`docs/`, `mkdocs.yml`, or a change to public API or behaviour:** read
   `docs/ai/documentation.md`.

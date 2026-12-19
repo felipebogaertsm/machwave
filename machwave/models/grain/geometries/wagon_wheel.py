@@ -1,5 +1,8 @@
 import numpy as np
+import numpy.typing as npt
 
+import machwave.core.conversions as conversions
+import machwave.core.signed_distance as signed_distance
 import machwave.models.grain as grain
 import machwave.models.grain.base as grain_base
 import machwave.models.grain.fmm as grain_fmm
@@ -18,7 +21,7 @@ class WagonWheelGrainSegment(grain_fmm.FMMGrainSegment2D):
         port_outer_diameter: float,
         port_angular_width: float,
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
-        grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION,
+        grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION_2D,
         density_ratio: float = 1.0,
     ) -> None:
         """
@@ -91,32 +94,25 @@ class WagonWheelGrainSegment(grain_fmm.FMMGrainSegment2D):
                 f"{max_angular_width} (360 / {self.number_of_ports})"
             )
 
-    def generate_initial_face_map(self) -> np.typing.NDArray[np.int_]:
-        """NOTE: Still needs to correctly implement wagon wheel ports."""
+    def get_port_wall_distance(self) -> npt.NDArray[np.float64]:
+        """Return the signed distance to the central core and the spoke ports."""
         map_x, map_y = self.get_coordinate_grids()
-        core_map = self.get_empty_face_map()
-
-        core_diameter_normalized = self.normalize(self.core_diameter)
-        port_inner_diameter_normalized = self.normalize(self.port_inner_diameter)
-        port_outer_diameter_normalized = self.normalize(self.port_outer_diameter)
-
-        radius = np.sqrt(map_x**2 + map_y**2)
-
-        core_map[radius < core_diameter_normalized / 2] = 0
-
-        for port_index in range(int(self.number_of_ports)):
-            displacement_angle = 2 * np.pi / self.number_of_ports * (port_index)
-
-            theta_2 = np.deg2rad(self.port_angular_width / 2) + displacement_angle
-            theta_1 = displacement_angle - np.deg2rad(self.port_angular_width / 2)
-
-            map_x_y_arctan = np.arctan(map_y / map_x)
-
-            core_map[
-                (radius < port_outer_diameter_normalized / 2)
-                & (radius > port_inner_diameter_normalized / 2)
-                & (np.abs(map_x_y_arctan) < theta_2)
-                & (np.abs(map_x_y_arctan) > theta_1)
-            ] = 0
-
-        return core_map
+        ports = [
+            signed_distance.get_circle(
+                map_x, map_y, (0.0, 0.0), self.normalize(self.core_diameter) / 2
+            )
+        ]
+        for port_index in range(self.number_of_ports):
+            ports.append(
+                signed_distance.get_annular_sector(
+                    map_x,
+                    map_y,
+                    inner_radius=self.normalize(self.port_inner_diameter) / 2,
+                    outer_radius=self.normalize(self.port_outer_diameter) / 2,
+                    center_angle=2 * np.pi * port_index / self.number_of_ports,
+                    half_angle=conversions.convert_degrees_to_radians(
+                        self.port_angular_width / 2
+                    ),
+                )
+            )
+        return signed_distance.get_union(*ports)
