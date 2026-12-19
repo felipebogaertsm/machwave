@@ -18,7 +18,7 @@ class ConicalGrainSegment(grain_fmm.FMMGrainSegment3D):
         inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
         grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION_3D,
         density_ratio: float = 1.0,
-        web_resolution: int = grain_fmm.DEFAULT_WEB_RESOLUTION,
+        web_resolution: int = grain_fmm.DEFAULT_WEB_RESOLUTION_3D,
     ) -> None:
         """
         Initialize a conical grain segment.

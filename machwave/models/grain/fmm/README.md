@@ -114,8 +114,9 @@ Here is a step by step flow of how it works:
 ### 4. Compute ballistic properties
 
 1. Interpolation functions are built (`get_face_area_interpolator`,
-   `get_burn_area_interpolator`) by sorting regression map values and applying smoothing
-   (Savitzky-Golay filter).
+   `get_burn_area_interpolator`) in one pass that traces the burning perimeter at
+   `web_resolution` web levels. The face area is the initial face area minus the
+   perimeter integrated over the web.
 2. Face area is calculated (`get_face_area`) using the interpolation function.
 3. Port area is calculated (`get_port_area`) by subtracting face area from total
    circular area.

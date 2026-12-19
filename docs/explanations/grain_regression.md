@@ -196,12 +196,23 @@ Then, `get_length` sums the curve to calculate the burning perimeter. Cells outs
 **Burn area across the web: [`get_burn_area(w)`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_burn_area].**
 The contour gives the burning perimeter at a single web distance.
 The burn area is that perimeter times the current grain length, plus any uninhibited end faces.
-At each web step Machwave contours the front and evaluates that burn area, building the burn area as a function of web. The curve is then smoothed with a Savitzky-Golay filter (`smooth_savitzky_golay` in `machwave.core.filters`).
+Machwave contours the front at `web_resolution` evenly spaced web levels, from zero to the web thickness, and evaluates that burn area at each one.
+The curve is used as traced, with no smoothing.
+
+The face area comes from the same contours.
+It starts at the casing area minus the exact initial port area and loses the perimeter integrated over the web:
+
+$$
+A_f(w) = A_{f,0} - \int_0^w P(w')\,dw'
+$$
+
+where $A_f$ is the face area, $A_{f,0}$ the initial face area, $P$ the burning perimeter and $w$ the web distance.
+A face area that ends slightly below zero at the web thickness reads as zero.
 
 The burn area curve is interpolated with `scipy`'s `interp1d` by [`get_burn_area_interpolator`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_burn_area_interpolator] and then cached. So `get_burn_area(w)` does not run the FMM at all, just a quick lookup and interpolation.
 
 **Volume: [`get_volume(w)`][machwave.models.grain.base.GrainSegment2D.get_volume].**
-The volume is the current grain length times the face area, reusing the same cached, smoothed face-area curve that feeds the port area, so it adds no work of its own.
+The volume is the current grain length times the face area, reusing the same cached face-area curve that feeds the port area, so it adds no work of its own.
 
 **Port area: [`get_port_area(w)`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_port_area].**
 The port is the empty space inside the casing: the casing cross-section minus the solid face area. It comes straight from the cached face area, so it needs no extra work.
@@ -246,13 +257,13 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    R(["regression map"]) --> BA["get_burn_area_interpolator()"]
-    R --> FA["get_face_area_interpolator()"]
-    BA --> CT["get_contours(w) → find_contours<br/>(marching squares), per web step"]
-    CT --> LN["get_length()"]
-    LN --> CO["perimeter × get_length(w)<br/>+ uninhibited end faces"]
-    CO --> SG["smooth_savitzky_golay → interp1d (cached)"]
-    SG --> BR["get_burn_area(w)"]
+    R(["regression map"]) --> CT["find_contours (marching squares)<br/>at each web level"]
+    CT --> FT["face area = initial face area<br/>− perimeter integrated over the web"]
+    CT --> CO["perimeter × get_length(w)<br/>+ uninhibited end faces"]
+    FT --> CO
+    CO --> BA["get_burn_area_interpolator()<br/>interp1d (cached)"]
+    FT --> FA["get_face_area_interpolator()<br/>interp1d (cached)"]
+    BA --> BR["get_burn_area(w)"]
     FA --> FV["get_face_area(w)"]
     FV --> PA["get_port_area(w)"]
     FV --> VO["get_volume(w) = length × face area"]
