@@ -69,7 +69,7 @@ A `1` marks a cell on or outside the outer diameter ($x^2 + y^2 \geq 1$); the `0
 
 ![casing mask](../assets/explanations/grain_regression/mask.svg)
 
-**Sign the port: [`get_port_wall_distance()`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_port_wall_distance].**
+**Sign the port: [`get_port_wall_distance()`][machwave.models.grain.fmm.base.FMMGrainSegment.get_port_wall_distance].**
 Each grain geometry describes its own port here, as the signed distance from each node to the port wall.
 It is negative in the port and positive in the propellant, as a fraction of the grain radius.
 The circle, polygon and annular sector distances in `machwave.core.signed_distance` build the ports, and several ports are joined with their pointwise minimum.
@@ -235,8 +235,8 @@ Methods marked `*` differ in 3D: `get_coordinate_grids` adds a `z` axis, and `_c
 ```mermaid
 flowchart TB
     A["get_coordinate_grids() *"] --> B["get_outer_diameter_mask()"]
-    B --> C["get_port_wall_distance() *"]
-    C --> D["get_masked_face() *<br/>clips the port at the casing, applies inhibition"]
+    B --> C["get_port_wall_distance()"]
+    C --> D["get_masked_face()<br/>clips the port at the casing, applies inhibition"]
     D --> E["get_regression_map()<br/>via _compute_regression_distance * → skfmm.distance"]
     E --> F["get_web_thickness()"]
     E --> G["get_face_map(w)"]

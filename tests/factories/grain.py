@@ -1,8 +1,24 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypeVar
 
+import machwave.models.grain.fmm as grain_fmm
 import machwave.models.grain.geometries as grain_geometries
+
+SegmentType = TypeVar("SegmentType", bound=grain_fmm.FMMGrainSegment3D)
+
+
+def _with_minimum_grid_resolution(
+    segment_class: type[SegmentType], minimum_grid_resolution: int | None
+) -> type[SegmentType]:
+    """Return the segment class, with its grid floor lowered for convergence studies."""
+    if minimum_grid_resolution is None:
+        return segment_class
+    return type(
+        segment_class.__name__,
+        (segment_class,),
+        {"minimum_grid_resolution": minimum_grid_resolution},
+    )
 
 
 class BatesSegmentFactory:
@@ -94,7 +110,9 @@ class DGrainSegmentFactory:
 
 class ConicalGrainSegmentFactory:
     @classmethod
-    def build(cls, **overrides: Any) -> grain_geometries.ConicalGrainSegment:
+    def build(
+        cls, *, minimum_grid_resolution: int | None = None, **overrides: Any
+    ) -> grain_geometries.ConicalGrainSegment:
         kwargs: dict[str, Any] = dict(
             length=1.0,
             outer_diameter=0.1,
@@ -103,12 +121,16 @@ class ConicalGrainSegmentFactory:
             density_ratio=1.0,
         )
         kwargs.update(overrides)
-        return grain_geometries.ConicalGrainSegment(**kwargs)
+        return _with_minimum_grid_resolution(
+            grain_geometries.ConicalGrainSegment, minimum_grid_resolution
+        )(**kwargs)
 
 
 class FinocylGrainSegmentFactory:
     @classmethod
-    def build(cls, **overrides: Any) -> grain_geometries.FinocylGrainSegment:
+    def build(
+        cls, *, minimum_grid_resolution: int | None = None, **overrides: Any
+    ) -> grain_geometries.FinocylGrainSegment:
         kwargs: dict[str, Any] = dict(
             length=0.3,
             outer_diameter=0.1,
@@ -124,4 +146,6 @@ class FinocylGrainSegmentFactory:
         kwargs.setdefault(
             "fin_axial_offset", (kwargs["length"] - kwargs["finned_length"]) / 2
         )
-        return grain_geometries.FinocylGrainSegment(**kwargs)
+        return _with_minimum_grid_resolution(
+            grain_geometries.FinocylGrainSegment, minimum_grid_resolution
+        )(**kwargs)

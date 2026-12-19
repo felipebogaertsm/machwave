@@ -74,8 +74,7 @@ class ConicalGrainSegment(grain_fmm.FMMGrainSegment3D):
         lower_core_radius = self.normalize(self.lower_core_diameter) / 2
         upper_core_radius = self.normalize(self.upper_core_diameter) / 2
         length = self.normalize(self.length)
-        # the port runs one slice past each end face, so no end face reads as a wall
-        overhang = self.normalize(self.get_axial_grid_spacing())
+        overhang = self._get_port_overhang()
         radius_change_per_length = (upper_core_radius - lower_core_radius) / length
 
         aft_z = -overhang

@@ -151,43 +151,46 @@ class FinocylGrainSegment(grain_fmm.FMMGrainSegment3D):
                 f"interface(s)"
             )
 
-    def _get_fin_depth_section(self) -> list[tuple[float, float]]:
+    def _get_fin_depth_section(self, core_radius: float) -> list[tuple[float, float]]:
         """
         Return the outline of one fin in the plane along it and the axis.
 
         Vertices are `(distance along the fin from the axis, axial position from the
-        aft end)` [fraction of the outer radius]. The fin tip tapers linearly from the
-        bore to full depth over the transition length, at each interface with a
-        cylindrical section. A fin flush with an end face runs one slice past it, so
-        the end face does not read as a wall.
+        aft end)`. The tip tapers linearly from the bore to full depth over the
+        transition length at each interface with a cylindrical section.
+
+        Args:
+            core_radius: Bore radius [fraction of the outer radius].
+
+        Returns:
+            Outline vertices [fraction of the outer radius].
         """
-        core_radius = self.normalize(self.core_diameter) / 2
-        tip = core_radius + self.normalize(self.fin_length)
-        transition = self.normalize(self.transition_length)
+        fin_tip_radius = core_radius + self.normalize(self.fin_length)
+        transition_length = self.normalize(self.transition_length)
         fin_start = self.normalize(self.fin_axial_offset)
         fin_end = self.normalize(self.fin_axial_offset + self.finned_length)
-        overhang = self.normalize(self.get_axial_grid_spacing())
+        overhang = self._get_port_overhang()
 
         if self.fin_axial_offset > 0:
-            aft = [
+            aft_vertices = [
                 (0.0, fin_start),
                 (core_radius, fin_start),
-                (tip, fin_start + transition),
+                (fin_tip_radius, fin_start + transition_length),
             ]
         else:
-            aft = [(0.0, -overhang), (tip, -overhang)]
+            aft_vertices = [(0.0, -overhang), (fin_tip_radius, -overhang)]
 
         if self.fin_axial_offset + self.finned_length < self.length:
-            forward = [
-                (tip, fin_end - transition),
+            forward_vertices = [
+                (fin_tip_radius, fin_end - transition_length),
                 (core_radius, fin_end),
                 (0.0, fin_end),
             ]
         else:
             forward_end = self.normalize(self.length) + overhang
-            forward = [(tip, forward_end), (0.0, forward_end)]
+            forward_vertices = [(fin_tip_radius, forward_end), (0.0, forward_end)]
 
-        return aft + forward
+        return aft_vertices + forward_vertices
 
     def get_port_wall_distance(self) -> np.typing.NDArray[np.float64]:
         """
@@ -198,8 +201,9 @@ class FinocylGrainSegment(grain_fmm.FMMGrainSegment3D):
         just outside its edges.
         """
         map_x, map_y, map_z = self.get_coordinate_grids()
+        core_radius = self.normalize(self.core_diameter) / 2
         half_fin_width = self.normalize(self.fin_width) / 2
-        fin_depth_section = self._get_fin_depth_section()
+        fin_depth_section = self._get_fin_depth_section(core_radius)
 
         fins = []
         for i in range(self.number_of_fins):
@@ -212,7 +216,5 @@ class FinocylGrainSegment(grain_fmm.FMMGrainSegment3D):
                     signed_distance.get_polygon(along_fin, map_z, fin_depth_section),
                 )
             )
-        bore = signed_distance.get_circle(
-            map_x, map_y, (0.0, 0.0), self.normalize(self.core_diameter) / 2
-        )
+        bore = signed_distance.get_circle(map_x, map_y, (0.0, 0.0), core_radius)
         return signed_distance.get_union(bore, *fins)

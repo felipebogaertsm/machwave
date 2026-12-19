@@ -21,12 +21,14 @@ ENDS_EXPOSED = grain_base.InhibitedSurfaces(
 )
 
 # measured +1.30% in the last cell before burnout, from the distance solve at the casing
-OVERSHOOT_TOLERANCE = 0.02
+OVERSHOOT_TOLERANCE = 0.015
 # measured +0.02% at 200 web levels, marching cubes round-off
 UNDERSHOOT_TOLERANCE = 0.005
-ORDER_GRID_RESOLUTIONS = (51, 101, 151)
-# measured 0.84 between 51 and 101 nodes and 1.07 between 101 and 151
+ODD_GRID_RESOLUTIONS = (51, 101, 151)
+EVEN_GRID_RESOLUTIONS = (50, 100, 150)
+# measured 0.84 and 1.07 on odd grids, 0.88 and 0.97 on even grids
 MIN_OBSERVED_ORDER = 0.7
+MIN_ORDER_STUDY_GRID_RESOLUTION = 50
 
 
 def _closed_form_burn_area(web_distance):
@@ -37,16 +39,15 @@ def _closed_form_burn_area(web_distance):
 
 
 def _build_tube(grid_resolution):
-    tube = ConicalGrainSegmentFactory.build(
+    return ConicalGrainSegmentFactory.build(
         length=LENGTH,
         outer_diameter=OUTER_DIAMETER,
         upper_core_diameter=CORE_DIAMETER,
         lower_core_diameter=CORE_DIAMETER,
         inhibited_surfaces=ENDS_EXPOSED,
+        grid_resolution=grid_resolution,
+        minimum_grid_resolution=MIN_ORDER_STUDY_GRID_RESOLUTION,
     )
-    # set after validation, which rejects grids below the 3D minimum
-    tube.grid_resolution = grid_resolution
-    return tube
 
 
 def _get_relative_errors_before_burnout(tube, burnout_web_distance):
@@ -93,8 +94,17 @@ def test_burn_area_is_zero_from_one_cell_past_burnout(segment, burnout_web_dista
     )
 
 
-def test_burn_area_error_before_burnout_converges_at_first_order(burnout_web_distance):
-    tubes = [_build_tube(resolution) for resolution in ORDER_GRID_RESOLUTIONS]
+@pytest.mark.parametrize(
+    "grid_resolutions",
+    [
+        pytest.param(ODD_GRID_RESOLUTIONS, id="odd"),
+        pytest.param(EVEN_GRID_RESOLUTIONS, id="even"),
+    ],
+)
+def test_burn_area_error_before_burnout_converges_at_first_order(
+    grid_resolutions, burnout_web_distance
+):
+    tubes = [_build_tube(resolution) for resolution in grid_resolutions]
     worst_errors = np.array(
         [
             np.abs(

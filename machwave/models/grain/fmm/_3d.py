@@ -249,6 +249,14 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
         """
         return self.length / self.get_axial_resolution()
 
+    def _get_port_overhang(self) -> float:
+        """
+        Return how far a port runs past each end face [fraction of the outer radius].
+
+        One axial slice, so no end face reads as a port wall next to the end slices.
+        """
+        return self.normalize(self.get_axial_grid_spacing())
+
     def get_coordinate_grids(
         self,
     ) -> tuple[
