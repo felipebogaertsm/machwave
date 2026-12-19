@@ -107,3 +107,30 @@ def test_union_and_intersection_take_the_minimum_and_maximum():
     assert signed_distance.get_intersection(first, second) == pytest.approx(
         [0.5, 2.0, 0.5]
     )
+
+
+# frustum of radius 1 at z = 0 and 0.5 at z = 1, its slanted side on 2r + z = 2
+FRUSTUM_MERIDIAN_SECTION = [(0.0, 0.0), (1.0, 0.0), (0.5, 1.0), (0.0, 1.0)]
+DIAGONAL = 1.0 / math.sqrt(2.0)
+
+
+@pytest.mark.parametrize(
+    ("point", "expected"),
+    [
+        ((0.0, 0.0, 0.5), -0.5),
+        ((0.1, 0.0, 0.5), -0.5),
+        ((0.6, 0.0, 0.5), -0.3 / math.sqrt(5.0)),
+        ((0.6 * DIAGONAL, -0.6 * DIAGONAL, 0.5), -0.3 / math.sqrt(5.0)),
+        ((0.0, 2.0, 0.5), 2.5 / math.sqrt(5.0)),
+        ((0.0, 0.0, 2.0), 1.0),
+        ((0.0, 0.5, -0.25), 0.25),
+        ((-2.0, 0.0, -1.0), math.sqrt(2.0)),
+        ((0.75 * DIAGONAL, 0.75 * DIAGONAL, 0.5), 0.0),
+    ],
+)
+def test_solid_of_revolution_is_the_exact_distance_to_a_frustum(point, expected):
+    x, y, z = (np.array([coordinate]) for coordinate in point)
+
+    field = signed_distance.get_solid_of_revolution(x, y, z, FRUSTUM_MERIDIAN_SECTION)
+
+    assert field == pytest.approx([expected], abs=1e-15)

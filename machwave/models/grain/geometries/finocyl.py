@@ -1,5 +1,6 @@
 import numpy as np
 
+import machwave.core.signed_distance as signed_distance
 import machwave.models.grain as grain
 import machwave.models.grain.base as grain_base
 import machwave.models.grain.fmm as grain_fmm
@@ -150,65 +151,68 @@ class FinocylGrainSegment(grain_fmm.FMMGrainSegment3D):
                 f"interface(s)"
             )
 
-    def _fin_depth_fraction(
-        self, axial_position: np.typing.NDArray[np.float64]
-    ) -> np.typing.NDArray[np.float64]:
+    def _get_fin_depth_section(self) -> list[tuple[float, float]]:
         """
-        Return the fin depth as a fraction of full depth at each axial position.
+        Return the outline of one fin in the plane along it and the axis.
 
-        Arguments:
-            axial_position: Axial position(s) along the grain, measured from the aft
-                (nozzle) end [m].
-
-        Returns:
-            Fin depth fraction(s) between 0 and 1, where 1 corresponds to the full fin
-            length.
+        Vertices are `(distance along the fin from the axis, axial position from the
+        aft end)` [fraction of the outer radius]. The fin tip tapers linearly from the
+        bore to full depth over the transition length, at each interface with a
+        cylindrical section. A fin flush with an end face runs one slice past it, so
+        the end face does not read as a wall.
         """
-        fin_start = self.fin_axial_offset
-        fin_end = self.fin_axial_offset + self.finned_length
+        core_radius = self.normalize(self.core_diameter) / 2
+        tip = core_radius + self.normalize(self.fin_length)
+        transition = self.normalize(self.transition_length)
+        fin_start = self.normalize(self.fin_axial_offset)
+        fin_end = self.normalize(self.fin_axial_offset + self.finned_length)
+        overhang = self.normalize(self.get_axial_grid_spacing())
 
-        if self.transition_length == 0:
-            return ((axial_position >= fin_start) & (axial_position <= fin_end)).astype(
-                np.float64
-            )
+        if self.fin_axial_offset > 0:
+            aft = [
+                (0.0, fin_start),
+                (core_radius, fin_start),
+                (tip, fin_start + transition),
+            ]
+        else:
+            aft = [(0.0, -overhang), (tip, -overhang)]
 
-        rise = (
-            np.clip((axial_position - fin_start) / self.transition_length, 0.0, 1.0)
-            if fin_start > 0
-            else (axial_position >= fin_start).astype(np.float64)
-        )
-        fall = (
-            np.clip((fin_end - axial_position) / self.transition_length, 0.0, 1.0)
-            if fin_end < self.length
-            else (axial_position <= fin_end).astype(np.float64)
-        )
-        return np.minimum(rise, fall)
+        if self.fin_axial_offset + self.finned_length < self.length:
+            forward = [
+                (tip, fin_end - transition),
+                (core_radius, fin_end),
+                (0.0, fin_end),
+            ]
+        else:
+            forward_end = self.normalize(self.length) + overhang
+            forward = [(tip, forward_end), (0.0, forward_end)]
 
-    def generate_initial_face_map(self) -> np.typing.NDArray[np.int_]:
-        """Return the initial face map for the finocyl port."""
+        return aft + forward
+
+    def get_port_wall_distance(self) -> np.typing.NDArray[np.float64]:
+        """
+        Return the signed distance to the finocyl port, the bore joined to the fins.
+
+        Each fin is the slab across its width intersected with its depth section
+        along the axis, so its zero level is exact and its magnitude is slightly low
+        just outside its edges.
+        """
         map_x, map_y, map_z = self.get_coordinate_grids()
-        core_map = self.get_empty_face_map()
+        half_fin_width = self.normalize(self.fin_width) / 2
+        fin_depth_section = self._get_fin_depth_section()
 
-        core_radius_normalized = self.normalize(self.core_diameter) / 2
-        fin_width_normalized = self.normalize(self.fin_width)
-        fin_length_normalized = self.normalize(self.fin_length)
-
-        radius = np.sqrt(map_x**2 + map_y**2)
-        core_map[radius < core_radius_normalized] = 0
-
-        axial_position = (1 - map_z) * self.length
-        local_fin_tip_normalized = core_radius_normalized + (
-            self._fin_depth_fraction(axial_position) * fin_length_normalized
-        )
-
+        fins = []
         for i in range(self.number_of_fins):
             theta = 2 * np.pi / self.number_of_fins * i
-            within_width = (
-                np.abs(np.cos(theta) * map_x + np.sin(theta) * map_y)
-                < fin_width_normalized / 2
+            across_fin = np.cos(theta) * map_x + np.sin(theta) * map_y
+            along_fin = np.sin(theta) * map_x - np.cos(theta) * map_y
+            fins.append(
+                signed_distance.get_intersection(
+                    np.abs(across_fin) - half_fin_width,
+                    signed_distance.get_polygon(along_fin, map_z, fin_depth_section),
+                )
             )
-            radial = np.sin(theta) * map_x - np.cos(theta) * map_y
-            within_length = (radial > 0) & (radial < local_fin_tip_normalized)
-            core_map[within_width & within_length] = 0
-
-        return core_map
+        bore = signed_distance.get_circle(
+            map_x, map_y, (0.0, 0.0), self.normalize(self.core_diameter) / 2
+        )
+        return signed_distance.get_union(bore, *fins)

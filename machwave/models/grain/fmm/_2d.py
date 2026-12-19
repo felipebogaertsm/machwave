@@ -1,4 +1,4 @@
-from abc import ABC, abstractmethod
+from abc import ABC
 from collections.abc import Callable
 
 import numpy as np
@@ -62,25 +62,6 @@ class FMMGrainSegment2D(fmm_base.FMMGrainSegment, grain.GrainSegment2D, ABC):
             map_x, map_y = self.get_coordinate_grids()
             self.outer_diameter_mask = (map_x**2 + map_y**2) >= 1
         return self.outer_diameter_mask
-
-    @abstractmethod
-    def get_port_wall_distance(self) -> NDArray[np.float64]:
-        """
-        Return the signed distance from each grid node to the port wall.
-
-        The regression keeps this distance within a node spacing of the wall, so it
-        must be exact there. Ports may be joined with their pointwise minimum, which
-        is exact in the propellant. Describe the port alone: the segment clips it at
-        the casing and applies the inhibited surfaces.
-
-        Returns:
-            Signed distance on the coordinate grids, negative in the port and
-            positive in the propellant [fraction of the outer radius].
-        """
-        pass
-
-    def _generate_masked_face(self) -> np.ma.MaskedArray:
-        return self._inhibit_port_wall_distance(self.get_port_wall_distance())
 
     def _compute_regression_distance(self, masked_face: np.ndarray) -> np.ndarray:
         """Keep the exact initial distance next to the initial burning surface."""

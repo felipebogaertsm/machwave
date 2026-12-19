@@ -127,8 +127,19 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         pass
 
     @abstractmethod
-    def _generate_masked_face(self) -> np.ma.MaskedArray:
-        """Return the field the regression starts from, masked where it cannot burn."""
+    def get_port_wall_distance(self) -> NDArray[np.float64]:
+        """
+        Return the signed distance from each grid node to the port wall.
+
+        The regression keeps this distance within a node spacing of the wall, so it
+        must be exact there. Ports may be joined with their pointwise minimum, which
+        is exact in the propellant. Describe the port alone: the segment clips it at
+        the casing and applies the inhibited surfaces.
+
+        Returns:
+            Signed distance on the coordinate grids, negative in the port and
+            positive in the propellant [fraction of the outer radius].
+        """
         pass
 
     def normalize(self, value: int | float) -> float:
@@ -248,7 +259,9 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
     def get_masked_face(self) -> np.ma.MaskedArray:
         """Return the field the regression starts from, masked where it cannot burn."""
         if self.masked_face is None:
-            self.masked_face = self._generate_masked_face()
+            self.masked_face = self._inhibit_port_wall_distance(
+                self.get_port_wall_distance()
+            )
         return self.masked_face
 
     @property

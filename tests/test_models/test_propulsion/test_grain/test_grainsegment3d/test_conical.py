@@ -21,6 +21,9 @@ CORE_DIAMETER = 15e-3
 TOLERANCE = 0.15
 WEB_DISTANCE_TRAVEL_PERCENTAGE = 0.8
 NUMBER_OF_ITERATIONS = 3
+FRUSTUM_GRID_RESOLUTION = 101
+# measured +1.07%, +0.93% at 51 nodes and +1.12% at 151, marching cubes on a slant
+FRUSTUM_BURN_AREA_TOLERANCE = 0.02
 
 
 @pytest.fixture
@@ -97,6 +100,34 @@ def test_port_area(conical_grain_segment_1, bates_equivalent_1):
 
     assert value == pytest.approx(expected_value, abs=tolerance), (
         f"Expected value {expected_value} with tolerance {tolerance}"
+    )
+
+
+def test_burn_area_at_ignition_is_the_frustum_lateral_area():
+    """With inhibited ends the burning surface at ignition is the lateral area of the
+    frustum bounding the port."""
+    length = 0.1
+    upper_core_radius = 0.01
+    lower_core_radius = 0.025
+    segment = ConicalGrainSegmentFactory.build(
+        length=length,
+        outer_diameter=0.1,
+        upper_core_diameter=2 * upper_core_radius,
+        lower_core_diameter=2 * lower_core_radius,
+        inhibited_surfaces=InhibitedSurfaces(
+            outer_surface=True, upper_end=True, lower_end=True
+        ),
+        grid_resolution=FRUSTUM_GRID_RESOLUTION,
+    )
+
+    lateral_area = (
+        np.pi
+        * (upper_core_radius + lower_core_radius)
+        * np.hypot(lower_core_radius - upper_core_radius, length)
+    )
+
+    assert segment.get_burn_area(0.0) == pytest.approx(
+        lateral_area, rel=FRUSTUM_BURN_AREA_TOLERANCE
     )
 
 

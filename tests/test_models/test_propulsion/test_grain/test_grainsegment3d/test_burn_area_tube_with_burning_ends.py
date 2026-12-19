@@ -20,10 +20,13 @@ ENDS_EXPOSED = grain_base.InhibitedSurfaces(
     outer_surface=True, upper_end=False, lower_end=False
 )
 
-# measured +1.15% at 200 web levels, from the 1 mm grid at the casing
+# measured +1.30% in the last cell before burnout, from the distance solve at the casing
 OVERSHOOT_TOLERANCE = 0.02
-# measured -0.01% at 200 web levels and -0.20% at 320, marching cubes round-off
+# measured +0.02% at 200 web levels, marching cubes round-off
 UNDERSHOOT_TOLERANCE = 0.005
+ORDER_GRID_RESOLUTIONS = (51, 101, 151)
+# measured 0.84 between 51 and 101 nodes and 1.07 between 101 and 151
+MIN_OBSERVED_ORDER = 0.7
 
 
 def _closed_form_burn_area(web_distance):
@@ -33,16 +36,35 @@ def _closed_form_burn_area(web_distance):
     return np.pi * port_diameter * burning_length + 2 * end_face_area
 
 
-@pytest.fixture(scope="module")
-def segment():
-    return ConicalGrainSegmentFactory.build(
+def _build_tube(grid_resolution):
+    tube = ConicalGrainSegmentFactory.build(
         length=LENGTH,
         outer_diameter=OUTER_DIAMETER,
         upper_core_diameter=CORE_DIAMETER,
         lower_core_diameter=CORE_DIAMETER,
         inhibited_surfaces=ENDS_EXPOSED,
-        grid_resolution=GRID_RESOLUTION,
     )
+    # set after validation, which rejects grids below the 3D minimum
+    tube.grid_resolution = grid_resolution
+    return tube
+
+
+def _get_relative_errors_before_burnout(tube, burnout_web_distance):
+    cell = tube.get_radial_grid_spacing()
+    web_distances = np.linspace(0.0, burnout_web_distance - cell, SAMPLE_COUNT)
+    return np.array(
+        [
+            tube.get_burn_area(float(web_distance))
+            / _closed_form_burn_area(web_distance)
+            - 1
+            for web_distance in web_distances
+        ]
+    )
+
+
+@pytest.fixture(scope="module")
+def segment():
+    return _build_tube(GRID_RESOLUTION)
 
 
 @pytest.fixture(scope="module")
@@ -53,17 +75,7 @@ def burnout_web_distance():
 def test_burn_area_follows_the_closed_form_up_to_one_cell_before_burnout(
     segment, burnout_web_distance
 ):
-    cell = segment.get_radial_grid_spacing()
-    web_distances = np.linspace(0.0, burnout_web_distance - cell, SAMPLE_COUNT)
-
-    relative_errors = np.array(
-        [
-            segment.get_burn_area(float(web_distance))
-            / _closed_form_burn_area(web_distance)
-            - 1
-            for web_distance in web_distances
-        ]
-    )
+    relative_errors = _get_relative_errors_before_burnout(segment, burnout_web_distance)
 
     assert relative_errors.max() < OVERSHOOT_TOLERANCE
     assert relative_errors.min() > -UNDERSHOOT_TOLERANCE
@@ -79,3 +91,22 @@ def test_burn_area_is_zero_from_one_cell_past_burnout(segment, burnout_web_dista
         segment.get_burn_area(float(web_distance)) == 0.0
         for web_distance in web_distances
     )
+
+
+def test_burn_area_error_before_burnout_converges_at_first_order(burnout_web_distance):
+    tubes = [_build_tube(resolution) for resolution in ORDER_GRID_RESOLUTIONS]
+    worst_errors = np.array(
+        [
+            np.abs(
+                _get_relative_errors_before_burnout(tube, burnout_web_distance)
+            ).max()
+            for tube in tubes
+        ]
+    )
+    cells = np.array([tube.get_radial_grid_spacing() for tube in tubes])
+
+    observed_orders = np.log(worst_errors[:-1] / worst_errors[1:]) / np.log(
+        cells[:-1] / cells[1:]
+    )
+
+    assert np.all(observed_orders > MIN_OBSERVED_ORDER)

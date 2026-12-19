@@ -15,25 +15,7 @@ Here is a step by step flow of how it works:
 ### 1. Model the geometry
 
 1. The geometry is mapped onto a 2D or 3D grid.
-   A 2D geometry returns the signed distance from each node to the port wall (`get_port_wall_distance`), negative in the port and positive in the propellant.
-   A 3D geometry returns a face map (`generate_initial_face_map`), where `1` means solid propellant and `0` means void.
-
-   Example 3D face map slice (simple circular port):
-
-   ```
-   [[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1],
-    [1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]]
-   ```
+   The geometry returns the signed distance from each node to the port wall (`get_port_wall_distance`), negative in the port and positive in the propellant.
 
 2. The circular outer boundary is enforced with a mask (`get_outer_diameter_mask`). Elements outside
    the unit-radius circle in normalized coordinates are considered outside the grain
@@ -58,26 +40,9 @@ Here is a step by step flow of how it works:
 
 ### 2. Compute the regression distance map
 
-1. The port wall distance or face map is combined with the circular mask and the inhibited surfaces (`get_masked_face`) to create a `MaskedArray`.
-   In 2D the port is first clipped at the casing.
+1. The port wall distance is combined with the circular mask and the inhibited surfaces (`get_masked_face`) to create a `MaskedArray`.
+   The port is first clipped at the casing.
    This ensures FMM only operates within the valid grain region.
-
-   Example 3D masked face slice (-- = masked):
-
-   ```
-   [[ --,  --,  --,  --,  --,  --,  --,  --,  --,  --,  --,  --],
-    [ --,  --,  --,   1,   1,   1,   1,   1,   1,  --,  --,  --],
-    [ --,  --,   1,   1,   1,   1,   1,   1,   1,   1,  --,  --],
-    [ --,   1,   1,   1,   1,   1,   1,   1,   1,   1,   1,  --],
-    [ --,   1,   1,   1,   1,   0,   0,   1,   1,   1,   1,  --],
-    [ --,   1,   1,   1,   0,   0,   0,   0,   1,   1,   1,  --],
-    [ --,   1,   1,   1,   0,   0,   0,   0,   1,   1,   1,  --],
-    [ --,   1,   1,   1,   1,   0,   0,   1,   1,   1,   1,  --],
-    [ --,   1,   1,   1,   1,   1,   1,   1,   1,   1,   1,  --],
-    [ --,  --,   1,   1,   1,   1,   1,   1,   1,   1,  --,  --],
-    [ --,  --,  --,   1,   1,   1,   1,   1,   1,  --,  --,  --],
-    [ --,  --,  --,  --,  --,  --,  --,  --,  --,  --,  --,  --]]
-   ```
 
 2. The Fast Marching Method is applied (`get_regression_map`) using `skfmm.distance` to
    calculate the distance from each solid propellant point to the nearest void. The
