@@ -5,7 +5,7 @@ In order to determine the chamber pressure, and therefore the thrust, the burn a
 
 The burn area is the area of all the exposed propellant grain surfaces.
 It can be determined by grain regression, which is a purely geometric analysis of how the grain shape evolves as the propellant burns.
-This page explains how Machwave does grain regression, including how it tracks the burning surface over time for different geometries.
+This page explains how Machwave does grain regression.
 
 ![Burning surface of a tubular grain receding from the port to the casing](../assets/explanations/grain_regression/regression_animation.svg)
 
