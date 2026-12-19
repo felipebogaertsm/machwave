@@ -21,7 +21,7 @@ The model makes three assumptions:
 
 - The whole initial burning surface ignites at the same instant.
 - The burn rate is uniform over the burning surface at each instant. Erosive burning along the port is not modeled.
-- The propellant is homogeneous, with no voids or cracks that would open new surface.
+- The propellant is homogeneous, with no voids or cracks.
 
 Under these assumptions, the burning surface at a web distance $w$ is the initial burning surface offset by $w$ into the propellant.
 
