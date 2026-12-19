@@ -12,6 +12,7 @@ This page explains how Machwave does grain regression.
 In Machwave, the burn of every grain is described by a single map that gives, for each point of the propellant, its distance from the surface that burns at ignition.
 For simple geometries - such as BATES, this map can be written in closed form.
 For more complex shapes, it is computed numerically with the fast marching method.
+
 The sections below first introduce the web distance and the assumptions behind the regression, then describe both methods, how the burn area is obtained from this map, and how the simulation uses the result.
 
 ## Burning Contours
@@ -31,9 +32,11 @@ Under these assumptions, the burning surface at a web distance $w$ is the initia
 
 ## Regression as a Distance Map
 
-If the burning surface at $w$ is the initial surface offset by $w$, it is also the set of points located at a distance $w$ from the initial burning surface.
-This allows the whole burn to be described by a single scalar field, called the regression map.
-For each point of the propellant, the regression map gives its distance to the initial burning surface:
+One way to track the burning surface is to construct a new offset surface at every web distance.
+Machwave instead computes, once, the web distance at which the burning surface reaches each point of the propellant.
+Because the surface moves at the same rate everywhere, this is the distance from the point to the nearest point of the initial burning surface.
+For example, a point 5 mm from the initial burning surface starts burning when $w$ = 5 mm.
+The result is a map over the whole grain, called the regression map:
 
 $$
 T(\mathbf{x}) = \min_{\mathbf{s} \in S_0} \lVert \mathbf{x} - \mathbf{s} \rVert
@@ -45,6 +48,7 @@ where:
 - $\mathbf{x}$ is a point of the propellant [m]
 - $S_0$ is the initial burning surface
 
+The burning surface at any web distance $w$ is then the contour $T = w$ of the map, like a contour line on a topographic map.
 Since the map depends only on the initial geometry, it does not change during the burn.
 Once it is known, every quantity the simulation needs can be read from it at a given web distance:
 
@@ -63,21 +67,13 @@ After that point, the burning surface breaks into slivers, which shrink until th
 ![Burning surface sweeping the regression map of a star grain, with its burn area](../assets/explanations/grain_regression/regression_map_animation.svg)
 
 With this formulation, grain regression reduces to obtaining the regression map.
-Machwave uses two methods for this, and they differ only in how the map is obtained:
 
-| | Closed form | Fast marching method |
-|---|---|---|
-| Map | Written by hand for one shape | Solved on a grid from the port shape |
-| Shapes | BATES | Any port, in a cross-section or a volume |
-| Error | None | 0.01 % to 0.3 % of the burn area (see [Accuracy](#accuracy)) |
-| Cost | A few arithmetic operations per call | One solve per segment, then table lookups |
-| Dependencies | None | The `fmm` extra |
+## Closed Form
 
-## BATES in Closed Form
-
-BATES is the one shape in Machwave whose regression map is written by hand.
-This is possible because the offset of a cylinder is another cylinder, and the offset of a flat face is another flat face.
-The distance from a point to the initial burning surface is therefore the smallest of its distances to the core and to the two end faces:
+The regression map can be written in closed form when the initial burning surface is made of shapes whose offsets keep the same form, such as cylinders and flat faces.
+The map is then the smallest of the distances to each of these shapes.
+A BATES segment is an example.
+Its core is a cylinder and its end faces are flat, so the distance from a point to the initial burning surface is the smallest of its distances to the core and to the two end faces:
 
 $$
 T(r, z) = \min\!\left(r - \frac{d_0}{2},\; z,\; L_0 - z\right)
@@ -90,50 +86,16 @@ where:
 - $d_0$ is the initial core diameter [m]
 - $L_0$ is the initial segment length [m]
 
-From this map, the geometry at any web distance follows directly.
-The core diameter grows by twice the web distance, and each end face recedes by the web distance:
-
-$$
-d(w) = d_0 + 2w, \qquad L(w) = L_0 - 2w
-$$
-
-The burn area is the sum of the core surface and the two end faces:
-
-$$
-A_b(w) = \pi\, d(w)\, L(w) + 2\,\frac{\pi}{4}\left(D^2 - d(w)^2\right)
-$$
-
-where:
-
-- $A_b$ is the burn area [m²]
-- $D$ is the outer diameter [m]
-- $d$ is the core diameter [m]
-- $L$ is the segment length [m]
-
-The segment is consumed when the core reaches the casing or when the two end faces meet, whichever happens first:
-
-$$
-w_{max} = \min\!\left(\frac{D - d_0}{2},\; \frac{L_0}{2}\right)
-$$
-
-These equations are implemented in [`BatesSegment`][machwave.models.grain.geometries.bates.BatesSegment].
-
-As the burn progresses, the core surface grows while the end faces shrink.
-The animation below shows both contributions for a segment with $D$ = 41 mm, $d_0$ = 15 mm and $L_0$ = 68 mm.
-For this segment, the burn area starts at 54.9 cm², rises to a peak of 62.5 cm² and ends at 54.1 cm².
-
-![Section of a BATES segment regressing, with the core and end face burn areas](../assets/explanations/grain_regression/bates_animation.svg)
-
-## Other Shapes
-
-For other shapes, the burning surface changes topology during the burn, as tips round off, neighbouring ports merge and slivers form against the casing.
-A closed-form solution would need a separate set of equations for each phase between these events, and a new set for every shape.
-To avoid this, Machwave computes the regression map numerically for every shape other than BATES.
-With this approach, a new geometry only needs to describe its port.
-
-![Star, rod and tube, multi-port and D-grain cross-sections regressing](../assets/explanations/grain_regression/geometry_animations.svg)
+The core diameter, segment length, burn area and web thickness then follow from the usual BATES equations.
+BATES is currently the only geometry Machwave computes in closed form, in [`BatesSegment`][machwave.models.grain.geometries.bates.BatesSegment].
 
 ## Fast Marching Method
+
+For most other shapes, the burning surface changes topology during the burn, as tips round off, neighbouring ports merge and slivers form against the casing.
+A closed form would need a separate set of equations for each phase and each shape, so Machwave computes the regression map numerically, and a new geometry only needs to describe its port.
+The price is a small numerical error, between 0.01 % and 0.3 % of the burn area (see [Accuracy](#accuracy)), and one solve per segment before the simulation starts, where a closed form is exact and costs a few arithmetic operations.
+
+![Star, rod and tube, multi-port and D-grain cross-sections regressing](../assets/explanations/grain_regression/geometry_animations.svg)
 
 The numerical method relies on a property of the regression map.
 Because the burning surface moves at unit speed along its normal, the map satisfies the Eikonal equation (Sethian, 1999):
@@ -144,16 +106,10 @@ $$
 
 The fast marching method solves this equation on a grid, in a single pass that moves outward from the initial burning surface.
 Willcox et al. (2007) applied the same distance function to grain burnback.
-The following subsections describe the grid, the input the solver receives from each geometry, and how the solution advances from node to node.
-
-### Grid
-
-The cross-section is sampled on a square grid of nodes that spans the outer diameter.
-All lengths on the grid are expressed as fractions of the outer radius, so the casing is always the circle $r = 1$.
-The number of nodes per axis is called the grid resolution.
 
 ### Solver Input
 
+The cross-section is sampled on a square grid of nodes spanning the outer diameter, with lengths expressed as fractions of the outer radius.
 Each geometry describes its port to the solver through the port wall distance $\varphi$, which is the signed distance from each node to the port wall:
 
 $$
@@ -174,45 +130,12 @@ where:
 
 *Tube with a port radius of 0.4 on a 13-node grid, kept small to show each node. Red is negative (port) and blue positive (propellant).*
 
-A signed distance allows the port wall to be placed between nodes.
-Along a grid line, the wall is located where the linear interpolation of $\varphi$ crosses zero:
-
-$$
-x_w = x_i + (x_{i+1} - x_i)\,\frac{\varphi_i}{\varphi_i - \varphi_{i+1}}
-$$
-
-where:
-
-- $x_w$ is the port wall position [fraction of the outer radius]
-- $x_i$, $x_{i+1}$ are the positions of two neighbouring nodes [fraction of the outer radius]
-- $\varphi_i$, $\varphi_{i+1}$ are their port wall distances, of opposite signs [fraction of the outer radius]
-
-As an example, consider the middle row of the tube.
-The node at $x = -0.500$ has $\varphi = +0.100$, and the node at $x = -0.333$ has $\varphi = -0.067$.
-Interpolating between them places the port wall at $x_w = -0.400$, which is the exact port radius.
-A map that only flags each node as port or propellant would place the wall on a node instead, up to one node spacing (0.167) away from its true position.
-
-![One cell of the tube, with the port wall between two nodes](../assets/explanations/grain_regression/one_cell.svg)
-
-The ports themselves are built from exact distances to circles, polygons, annular sectors and solids of revolution.
-When a grain has several ports, their distances are combined by taking the pointwise minimum, which remains exact in the propellant.
+Because the distance is signed, the port wall lies where $\varphi$ crosses zero, between nodes, so its position is not rounded to the node spacing.
 
 ### Marching
 
-The idea behind the marching step is easiest to see in one dimension.
-There, the Eikonal equation reduces to $\lvert dT/dx \rvert = 1$, which means that each node is one node spacing farther from the port wall than its neighbour on the port side.
-Consider a row of nodes spaced 0.10 apart, with the port wall at $x = 0.40$:
-
-| Node position $x$ | 0.35 | 0.45 | 0.55 | 0.65 |
-|---|---|---|---|---|
-| Port wall distance $\varphi$ (input) | −0.05 | +0.05 | | |
-| Regression map $T$ (output) | −0.05 | 0.05 | 0.15 | 0.25 |
-
-The two nodes next to the wall keep the distance given as input.
-Every other node is then computed from the node before it, as $T_{i+1} = T_i + h$.
-
-In two dimensions, a node can be reached along both axes, and the one-dimensional step is no longer enough.
-The value of the node is instead found by solving the discrete form of the Eikonal equation:
+The nodes next to the port wall keep their input distance.
+Every other node is computed from its already known neighbours by solving the discrete form of the Eikonal equation:
 
 $$
 \left(\frac{T - T_a}{h}\right)^2 + \left(\frac{T - T_b}{h}\right)^2 = 1
@@ -227,11 +150,8 @@ where:
 For example, with $T_a = 0.10$, $T_b = 0.14$ and $h = 0.10$, the node gets $T = 0.188$.
 Taking the one-dimensional step from the nearer neighbour would give 0.20, which overestimates the distance when the surface arrives at an angle to the grid.
 
-An important property of this update is that it uses only neighbours with smaller values.
-This allows the method to fix the nodes in order of increasing $T$.
-At each step, the node with the smallest tentative value is taken as final, and its neighbours are updated from it.
-In this way, the map is completed in a single pass, at a cost of order $N \log N$ for $N$ nodes.
-Machwave uses the `scikit-fmm` solver, which applies the second-order form of the update wherever two nodes are available along an axis.
+The update uses only neighbours with smaller values, so the method fixes the nodes in order of increasing $T$.
+The map is completed in a single pass, at a cost of order $N \log N$ for $N$ nodes.
 
 ![Nodes of a star grain fixed in order of distance from the port wall](../assets/explanations/grain_regression/fast_marching_animation.svg)
 
@@ -251,9 +171,9 @@ Each segment has four surfaces that can be inhibited or exposed, and this choice
 
 | Surface | Inhibited | Exposed |
 |---|---|---|
-| Outer surface | The casing is a wall, and the burning surface ends on it. Default. | The outer surface joins the initial burning surface. |
-| Port wall | The port wall does not burn. | The port wall is the initial burning surface. Default. |
-| End faces | The segment keeps its length at that end. | The end face burns and recedes by the web distance. Default. |
+| Outer surface | The casing is a wall, and the burning surface ends on it. | The outer surface joins the initial burning surface. |
+| Port wall | The port wall does not burn. | The port wall is the initial burning surface. |
+| End faces | The segment keeps its length at that end. | The end face burns and recedes by the web distance. |
 
 The effect on the burn can be large.
 The same star grain has a web thickness of 12.9 mm, 7.2 mm or 16.7 mm, depending on which surfaces burn:
@@ -261,10 +181,6 @@ The same star grain has a web thickness of 12.9 mm, 7.2 mm or 16.7 mm, depending
 ![Star grain regressing with three sets of inhibited surfaces](../assets/explanations/grain_regression/inhibited_surfaces.svg)
 
 *Burning surface every 1.5 mm of web. Dark lines are inhibited surfaces.*
-
-Two particular cases are worth noting.
-An end burner, with no burning surface in its cross-section, regresses only along its length, and its burn area is the face area times the number of exposed end faces.
-A BATES segment, on the other hand, always has an inhibited outer surface and two exposed end faces.
 
 ## Burn Area from the Map
 
@@ -302,8 +218,6 @@ From these, the volume is $V = L\,A_f$, and the port area is the casing area min
 Since the face area is computed from the same perimeter as the burn area, the volume lost per unit of web equals the burn area, $dV/dw = -A_b$.
 This keeps the propellant mass and the mass flow consistent throughout the burn.
 
-Both tables are built once per segment, at evenly spaced web levels from zero to the web thickness, and the simulation interpolates them linearly.
-
 ## Grains That Vary Along the Length
 
 Some grains, such as a conical port or a finocyl, have a cross-section that changes along the axis.
@@ -314,17 +228,10 @@ The table below compares the two cases:
 | | Constant cross-section (2D) | Varying cross-section (3D) |
 |---|---|---|
 | Map | Cross-section | Volume |
-| Default grid | 800 nodes per axis | 100 nodes per axis, 166 slices for the example length |
 | End faces | The length shortens, $L = L_0 - n_e\,w$ | Part of the initial burning surface |
 | Burn area | Contour length times length, plus end faces | Area of the surface $T = w$, meshed with marching cubes (Lorensen & Cline, 1987) |
 | Volume | Length times face area | Propellant nodes counted at each web level |
 | Port area | One value | One value per slice. The mass flux uses the smallest. |
-| Web levels | 400 | 200 |
-
-Two details are specific to the three-dimensional case.
-First, an exposed end face can only burn if there is void past it, so the map is solved with one void slice beyond each exposed end.
-Second, the port wall distance of the conical grain is computed as the distance to its meridian section, a trapezoid.
-This is valid because the nearest point of a surface of revolution always lies in the same meridian plane.
 
 ![Section of a conical grain regressing, with its burn area](../assets/explanations/grain_regression/conical_animation.svg)
 
@@ -351,21 +258,12 @@ where:
 - $P_0$ is the chamber stagnation pressure [Pa]
 - $\Delta t$ is the time step [s]
 
-At every step, the simulation reads four quantities from each grain segment:
-
-| Quantity | Used for |
-|---|---|
-| Burn area $A_b(w)$ | Mass flow generated by the grain |
-| Propellant volume $V(w)$ | Free chamber volume and propellant mass |
-| Port area $A_p(w)$ | Mass flux through the port |
-| Web thickness $w_{max}$ | The web distance at which the segment is consumed |
-
 When a grain has several segments, all of them share the same web distance.
 
 ## Accuracy
 
 A tube is the cross-section of a BATES segment, so solving a tube with the fast marching method and comparing it with the closed form gives a direct measure of the numerical error.
-The chart below shows the largest burn area error over the first 97 % of the web thickness, for the BATES example used above.
+The chart below shows the largest burn area error over the first 97 % of the web thickness, for a BATES segment with an outer diameter of 41 mm, a core diameter of 15 mm and a length of 68 mm.
 
 ![Largest burn area error against grid resolution](../assets/explanations/grain_regression/accuracy.svg)
 
@@ -377,7 +275,7 @@ Locally, the burn area is least accurate in three situations:
 | Limit | Cause |
 |---|---|
 | Sharp tips narrower than a node spacing | A star point or fin edge narrower than one node spacing is rounded between nodes. Marching cubes also cuts sharp edges in 3D. |
-| Casing contact | The burning perimeter drops when the burning surface reaches an inhibited casing, and the table spreads the drop over one web interval. In the tube at 800 nodes, the burn area matches the closed form to 0.01 % until 0.03 mm before burnout, then falls to 19 cm² at burnout while the closed form holds 54.1 cm². |
+| Casing contact | The burning perimeter drops when the burning surface reaches an inhibited casing, and the table spreads the drop over one web interval. |
 | Last node spacing before 3D burnout | The last burning surface is smaller than a node spacing, so marching cubes resolves it with few triangles. |
 
 ## Implementation
@@ -386,19 +284,11 @@ The table below lists where each part of the method is implemented:
 
 | Part | Implemented in |
 |---|---|
-| Segment interface | [`GrainSegment`][machwave.models.grain.base.GrainSegment], grouped in a [`Grain`][machwave.models.grain.base.Grain] |
-| Inhibited surfaces | [`InhibitedSurfaces`][machwave.models.grain.base.InhibitedSurfaces] |
+| Segment interface and inhibited surfaces | [`GrainSegment`][machwave.models.grain.base.GrainSegment], [`Grain`][machwave.models.grain.base.Grain] and [`InhibitedSurfaces`][machwave.models.grain.base.InhibitedSurfaces] |
 | Closed form | [`BatesSegment`][machwave.models.grain.geometries.bates.BatesSegment] |
-| Port wall distance | [`get_port_wall_distance`][machwave.models.grain.fmm.base.FMMGrainSegment.get_port_wall_distance] in each geometry, from `machwave.core.signed_distance` |
-| Initial burning surface | [`get_masked_face`][machwave.models.grain.fmm.base.FMMGrainSegment.get_masked_face] |
-| Regression map | [`get_regression_map`][machwave.models.grain.fmm.base.FMMGrainSegment.get_regression_map] |
-| 2D tables | [`get_burn_area_interpolator`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_burn_area_interpolator] and [`get_face_area_interpolator`][machwave.models.grain.fmm._2d.FMMGrainSegment2D.get_face_area_interpolator] |
-| 3D tables | [`get_burn_area_interpolator`][machwave.models.grain.fmm._3d.FMMGrainSegment3D.get_burn_area_interpolator] and [`get_volume_interpolator`][machwave.models.grain.fmm._3d.FMMGrainSegment3D.get_volume_interpolator] |
+| Constant cross-section geometries | Subclasses of [`FMMGrainSegment2D`][machwave.models.grain.fmm._2d.FMMGrainSegment2D] |
+| Varying cross-section geometries | Subclasses of [`FMMGrainSegment3D`][machwave.models.grain.fmm._3d.FMMGrainSegment3D] |
 
-A fast marching segment is processed in four steps.
-First, the geometry returns the port wall distance.
-Then, the inhibited surfaces are applied, the map is solved, and the tables are built.
-The 2D geometries are subclasses of [`FMMGrainSegment2D`][machwave.models.grain.fmm._2d.FMMGrainSegment2D], and the 3D geometries are subclasses of [`FMMGrainSegment3D`][machwave.models.grain.fmm._3d.FMMGrainSegment3D].
 The fast marching method comes from `scikit-fmm`, and marching squares and cubes come from `scikit-image`, both included in the `fmm` extra.
 
 ## References

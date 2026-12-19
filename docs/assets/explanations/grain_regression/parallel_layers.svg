@@ -10,18 +10,8 @@
 <path d="M114.5,27.6 L106.6,35.9 L100.2,45.2 L95.5,55.5 L92.4,66.7 L79.8,66.6 L69.1,68.0 L58.3,71.1 L47.9,76.2 M272.1,76.2 L261.7,71.1 L250.9,68.0 L240.2,66.6 L227.6,66.7 L224.1,55.1 L219.3,44.8 L212.8,35.4 L205.0,27.4 M20.0,162.2 L25.2,171.9 L32.1,180.8 L39.6,188.0 L50.6,195.8 L46.4,207.0 L44.2,218.2 L43.9,228.9 L45.5,240.6 M118.5,293.7 L129.8,291.7 L140.6,288.0 L150.4,282.6 L159.8,275.2 L160.2,275.2 L170.1,282.9 L179.4,288.0 L190.2,291.7 L201.5,293.7 M274.5,240.6 L276.1,228.9 L275.8,218.2 L273.6,207.0 L269.4,195.8 L280.4,188.0 L287.9,180.8 L294.8,171.9 L300.0,162.2" fill="none" stroke="#e2683c" stroke-width="1.5" opacity="0.75"/>
 <path d="M87.4,40.3 L81.9,52.7 L68.3,54.2 M251.7,54.2 L237.8,52.7 L235.3,46.2 L232.3,40.1 M23.7,191.8 L28.4,196.4 L33.9,200.9 L32.1,207.9 L31.0,214.3 M289.0,214.3 L287.9,207.9 L286.1,200.9 L291.6,196.4 L296.3,191.8 M148.2,299.5 L154.2,296.3 L159.8,292.7 L171.8,299.5" fill="none" stroke="#e2683c" stroke-width="1.5" opacity="0.75"/>
 <path d="M207.9,225.7 L184.7,168.2 L237.4,135.0 L236.9,134.7 L175.2,138.8 L160.2,79.0 L159.8,79.0 L144.8,138.8 L83.1,134.7 L82.6,135.0 L135.3,168.2 L112.1,225.8 L159.8,186.1 L160.2,186.1 L207.4,225.7 L207.9,225.7" fill="none" stroke="#1b1b1b" stroke-width="2.5" stroke-linejoin="round"/>
-<line x1="166" y1="64.04878048780488" x2="332" y2="62" stroke="#6b7079"/>
-<circle cx="160" cy="78.04878048780488" r="3.5" fill="#1b1b1b"/>
-<text x="340" y="58" font-size="13" fill="#3a3f47" font-weight="bold">Tip of a star point</text>
-<text x="340" y="76" font-size="13" fill="#3a3f47">The burning surface opens into</text>
-<text x="340" y="93" font-size="13" fill="#3a3f47">an arc of radius w around it.</text>
-<line x1="180.2" y1="136.8" x2="332" y2="152" stroke="#6b7079"/>
-<circle cx="175.2" cy="138.8" r="3.5" fill="#1b1b1b"/>
-<text x="340" y="148" font-size="13" fill="#3a3f47" font-weight="bold">Propellant corner between points</text>
-<text x="340" y="166" font-size="13" fill="#3a3f47">The two flat walls recede and</text>
-<text x="340" y="183" font-size="13" fill="#3a3f47">the corner stays sharp.</text>
-<line x1="340" y1="236" x2="360" y2="236" stroke="#1b1b1b" stroke-width="2.5"/>
-<text x="370" y="240" font-size="13" fill="#3a3f47">Port wall at ignition</text>
-<line x1="340" y1="262" x2="360" y2="262" stroke="#e2683c" stroke-width="1.5"/>
-<text x="370" y="266" font-size="13" fill="#3a3f47">Burning surface every 2 mm of web</text>
+<line x1="340" y1="147" x2="360" y2="147" stroke="#1b1b1b" stroke-width="2.5"/>
+<text x="370" y="151" font-size="13" fill="#3a3f47">Port wall at ignition</text>
+<line x1="340" y1="173" x2="360" y2="173" stroke="#e2683c" stroke-width="1.5"/>
+<text x="370" y="177" font-size="13" fill="#3a3f47">Burning surface every 2 mm of web</text>
 </svg>
