@@ -1,17 +1,17 @@
 # Writing
 
-Text in this repository is scannable. A reader gets the point from labels, tables and
-equations before reading a sentence. This covers docstrings, issues, pull requests and
-the pages in `docs/`.
+Issues, pull requests and docstrings are scannable. A reader gets the point from labels,
+tables and equations before reading a sentence. The published pages in `docs/` read like
+an engineering textbook: the argument builds in order and each sentence leads to the
+next. Both share the structure, sentence and word rules below.
 
-## Scannable structure
+## Structure
 
 - Every comparison is a table, with one row per case or option and one column per
   property that separates them.
 - Every set of parallel statements is a labeled list, such as `Before` and `After`.
-- Every relation between quantities is an equation, stated once, with the sentence
-  around it kept minimal. It goes in a math block, or inline when it sits in a table
-  cell.
+- Every relation between quantities is an equation, stated once. It goes in a math
+  block, or inline when it sits in a table cell.
 - Every symbol of a block equation is defined in a `where:` list right under it, one
   bullet per symbol with its unit in brackets. `docs/explanations/thrust.md` shows the
   format.
@@ -19,17 +19,34 @@ the pages in `docs/`.
   bullet per consequence or assumption, as in the end conditions of
   `docs/explanations/simulation_loop.md`. Older pages, such as
   `docs/explanations/mass_balance.md`, still write these as paragraphs.
-- Prose is what remains: a lead-in, the reason under a table, a docstring paragraph.
+- In issues, pull requests and docstrings, prose is what remains: a lead-in, the reason
+  under a table, a docstring paragraph.
+
+## Textbook pages
+
+- The page opens with the problem and why it matters, then says what it covers. A
+  section opens by saying where it fits, as in "So far, the initial burning surface has
+  been taken as known."
+- The goal comes before the method: what is calculated and why, then how.
+- A term is defined in plain words before it is used.
+- Each step of an argument gets its own sentence, joined to the last by "because", "as a
+  result" or "this is possible because". The reader should not have to unpack a cause
+  and its effect from one dense sentence.
+- Each section stays on the page's subject. Context the subject feeds into comes after
+  it, as the coupling with the simulation follows the geometry in
+  `docs/explanations/grain_regression.md`.
+- `docs/explanations/grain_regression.md` shows the style. The other pages are still
+  written in the scannable style.
 
 ## Sentences
 
 - One sentence per line in issue and pull request bodies and in the published pages of
   `docs/`.
-- One fact per sentence, or one cause joined to its consequence with "so" or "because".
+- In issues, pull requests and docstrings: one fact per sentence, or one cause joined to
+  its consequence with "so" or "because". The first sentence states the fact, once, with
+  its number in place of a qualifier.
 - Clauses end in periods, where a semicolon or a joining colon would otherwise go.
-- Short, plain sentences in English. The first one states the fact, once, with its
-  number in place of a qualifier. Emphasis comes from order, with the important thing
-  first.
+- Plain English. Emphasis comes from order, with the important thing first.
 - Guardrail: no rhetorical openers, "X, not Y" contrasts, heavy bolding or hedging.
 
 ## Words and numbers
