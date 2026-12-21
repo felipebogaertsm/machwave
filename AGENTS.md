@@ -65,7 +65,8 @@ workflow file.
 - Workflow:
   - Branch per issue: `{issue_number}-short-summary`. Independent bugs get separate
     issues, branches and pull requests.
-  - Commit subjects state the behaviour change. Bodies are two lines at most: the cause
+  - Commit subjects start with a verb, as pull request titles do in
+    `docs/ai/issues-and-pull-requests.md`. Bodies are two lines at most: the cause
     and the measured result. Stage files by explicit path.
   - Issues and pull requests follow the forms in `.github/ISSUE_TEMPLATE/` and
     `.github/PULL_REQUEST_TEMPLATE.md`. Each form says what goes in its sections.

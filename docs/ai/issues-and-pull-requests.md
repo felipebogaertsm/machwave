@@ -6,8 +6,22 @@ follows `docs/ai/writing.md`.
 
 ## Titles
 
-- A title states the wrong or new behaviour in about 60 characters, starting at the
-  subject: "Boundary layer loss uses time since ignition as the burn time".
+- A pull request title is a command that starts with a verb: Add, Create, Fix, Remove,
+  Rename, Move, Update. It completes "Merging this will ...".
+- A feature request or cleanup title follows the same rule, for the work to be done.
+- A bug report title names the symptom and where it happens.
+- A question title is a question.
+- Every title is about 60 characters at most, in sentence case, with no final period.
+
+| Kind | Bad | Good |
+| --- | --- | --- |
+| Pull request | Grain segments live in their own module | Create grain segments module |
+| Pull request | 2D burn area and face area come from one unsmoothed pass | Remove smoothing from the 2D burn area |
+| Pull request | Conical grains start from an exact port wall distance | Use exact port wall distance for conical grains |
+| Feature request | Tank held at a setpoint by an ideal pressure regulator | Add an ideal pressure regulator |
+| Cleanup | Grain base module is too large | Split the grain base module |
+| Bug report | Wrong specific impulse | CEA returns 0 s frozen specific impulse for KNSU |
+| Question | Simulation timestep as a pure state-space step | Should the simulation timestep be a pure function? |
 
 ## Bodies
 
