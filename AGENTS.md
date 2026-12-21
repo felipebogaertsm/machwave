@@ -42,7 +42,7 @@ workflow file.
 
 - Run the smallest relevant test first, then `make check` and `make test`. Add
   `make docs-deploy` when `docs/`, `mkdocs.yml` or a docstring changed.
-- For a physics change, state which verification test ran and its result.
+- For a physics change, tell the user which verification test ran and its result.
 - Say which checks could not run and why. Never imply something was tested when it was
   not.
 - After about three failed attempts at the same failure, stop and report what you tried.

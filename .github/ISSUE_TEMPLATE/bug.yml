@@ -1,37 +1,23 @@
-name: Bug
+name: Bug report
 description: Something gives a wrong result, fails or crashes.
 labels: [bug]
 body:
   - type: textarea
     attributes:
-      label: What happens
-      description: What you expected, with the value and its source for a wrong result. What happens instead. The effect on a named case, with its number.
-      placeholder: |
-        - Expected:
-        - Actual:
-        - Effect:
+      label: Description
+      description: What goes wrong, in a few sentences. Add the cause if you know it.
     validations:
       required: true
   - type: textarea
     attributes:
-      label: How to reproduce
-      description: The shortest script or steps that show it, with the full traceback if there is one.
+      label: Steps to reproduce
+      description: The shortest script that shows it, with the full traceback if there is one.
       render: python
   - type: textarea
     attributes:
-      label: Why it happens
-      description: The mechanism, if known, with the magnitudes that put this case where it fails.
-      placeholder: |
-        The governing equation in a math block, with its source and equation number.
-
-        where:
-
-        - one bullet per symbol, with its unit
-
-        The chain from the equation to the symptom:
-
-        - one bullet per step
+      label: Expected behavior
+      description: What should happen. For a wrong result, give the expected value and its source.
   - type: input
     attributes:
-      label: Machwave version
+      label: Version
       placeholder: python -c "import machwave; print(machwave.__version__)"
