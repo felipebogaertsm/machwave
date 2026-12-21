@@ -61,11 +61,11 @@ format:
 coverage:
 	@uv run pytest --cov=machwave --cov-branch --cov-report=term-missing --cov-report=html --cov-report=xml tests/
 docs:
-	@uv run mkdocs build
+	@NO_MKDOCS_2_WARNING=1 uv run mkdocs build
 docs-serve:
-	@uv run mkdocs serve --watch machwave
+	@NO_MKDOCS_2_WARNING=1 uv run mkdocs serve --livereload --watch machwave
 docs-deploy:
-	@uv run mkdocs build --strict
+	@NO_MKDOCS_2_WARNING=1 uv run mkdocs build --strict
 clean:
 	@rm -rf build dist site htmlcov .coverage
 	@find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
