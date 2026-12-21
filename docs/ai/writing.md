@@ -4,7 +4,8 @@ Issues, pull requests and docstrings are scannable. A reader gets the point from
 tables and equations before reading a sentence. The published pages in `docs/` read like
 an engineering textbook: the argument builds in order and each sentence leads to the
 next. Both share the structure, sentence and word rules below. In issues and pull
-requests, the length and sections in `docs/ai/issues-and-pull-requests.md` come first.
+requests, `docs/ai/issues-and-pull-requests.md` comes first, and it prefers lists to
+tables.
 
 ## Structure
 

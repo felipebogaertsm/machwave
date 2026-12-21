@@ -23,19 +23,45 @@ follows `docs/ai/writing.md`.
 | Bug report | Wrong specific impulse | CEA returns 0 s frozen specific impulse for KNSU |
 | Question | Simulation timestep as a pure state-space step | Should the simulation timestep be a pure function? |
 
-## Bodies
+## Sections
 
-- A pull request description is about 100 words. An issue is as short as the problem
-  allows, and one or two sentences are enough for a cleanup.
-- Use only the sections in the form, and delete the ones that do not apply.
-- A pull request has no list of tests or passing checks, which the diff and CI already
+Use only the sections in the form, in its order. The optional ones appear only when the
+change needs them. An empty or "not applicable" section is deleted.
+
+| Section | Include it when |
+| --- | --- |
+| Summary, Problem, Description | Always |
+| Acceptance criteria | Always, in a feature request |
+| Theory | An equation is added, corrected or needed to follow the text |
+| Breaking changes | Code that worked before stops working |
+| Alternatives | A real choice was made between options |
+| References | An equation, value or method comes from a source |
+
+## How to write each section
+
+- **Summary:** what changes for a user, then why, in two to five short sentences. A
+  reader who knows propulsion and has not seen the code understands it on first read.
+  Give the one or two numbers that matter, each with its case and its unit.
+- **Problem:** what is missing or wrong today and who it affects. No solution yet.
+- **Acceptance criteria:** a checklist of observable results, each true or false. A
+  physics result gives its value, tolerance and source. "Works correctly" is not one.
+- **Theory:** the final equation in a math block, then one bullet per symbol with its
+  unit. For a correction, give the old and the new form. No derivation, and no
+  background a propulsion engineer already knows.
+- **Breaking changes:** one bullet per break, with what stops working and what to do
+  instead: "`smooth_savitzky_golay` is removed. Use `scipy.signal.savgol_filter`."
+- **Alternatives:** one bullet per option, with the reason it was not chosen.
+- **References:** author, title, year, and the equation, table or page number. No source
+  that the text does not use.
+
+## Length and format
+
+- The Summary is under 100 words. An issue for a cleanup needs one or two sentences
+  besides its acceptance criteria.
+- Lists over tables. A table is only for a few numbers, with at most four columns and
+  cells of a few words. A cell never holds a sentence.
+- No list of tests, passing checks, files or functions, which the diff and CI already
   show. A check that could not run gets one line in the summary.
-- The reasoning and the options stay in the issue. When an issue has several options,
-  its Alternatives section is a table with the chosen one marked.
-- A results table goes in a pull request only when one or two numbers in the summary
-  cannot show a physics result.
-- The body describes behaviour, what a user or caller observes. It carries no file
-  lists or per-function changelogs, which the diff already gives. A function is named
-  only where a reader has to find it, as in a breaking change.
-- Equations go in ```` ```math ```` blocks and inline math in `` $`...`$ ``, never in
-  code formatting. A table cell takes the inline form.
+- The reasoning stays in the issue. The pull request does not repeat it.
+- Block equations go in ```` ```math ```` blocks and inline math in `` $`...`$ ``, never
+  in code formatting.

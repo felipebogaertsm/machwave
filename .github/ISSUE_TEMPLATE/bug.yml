@@ -17,6 +17,14 @@ body:
     attributes:
       label: Expected behavior
       description: What should happen. For a wrong result, give the expected value and its source.
+  - type: textarea
+    attributes:
+      label: Theory
+      description: Only when an equation is needed to understand the issue. The equation in a math block, then one bullet per symbol with its unit.
+  - type: textarea
+    attributes:
+      label: References
+      description: Only sources the issue relies on, each with its equation, table or page number.
   - type: input
     attributes:
       label: Version

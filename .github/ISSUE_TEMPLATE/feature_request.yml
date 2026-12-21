@@ -11,8 +11,25 @@ body:
   - type: textarea
     attributes:
       label: Proposed solution
-      description: What should change, with links to any paper or data it relies on.
+      description: What should change, in a few sentences.
+  - type: textarea
+    attributes:
+      label: Acceptance criteria
+      description: The results that close this issue, one per line. Each can be checked as true or false.
+      placeholder: |
+        - [ ] The regulator holds the tank pressure within 1 % of the setpoint.
+        - [ ] A setpoint above the bottle pressure raises an error.
+    validations:
+      required: true
   - type: textarea
     attributes:
       label: Alternatives
-      description: Other options considered, and why they were not chosen.
+      description: Other options considered, one per bullet, and why each was not chosen.
+  - type: textarea
+    attributes:
+      label: Theory
+      description: Only when an equation is needed to understand the issue. The equation in a math block, then one bullet per symbol with its unit.
+  - type: textarea
+    attributes:
+      label: References
+      description: Only sources the issue relies on, each with its equation, table or page number.
