@@ -11,7 +11,7 @@ import pytest
 
 import machwave.core.geometric as geometric
 import machwave.models.grain as grain_models
-from machwave.models.grain.base import InhibitedSurfaces
+from machwave.models.grain.segment import InhibitedSurfaces
 from tests.factories import BatesSegmentFactory, ConicalGrainSegmentFactory
 
 LENGTH = 68e-3
