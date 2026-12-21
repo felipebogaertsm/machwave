@@ -13,7 +13,7 @@ import machwave.common.extras as extras
 import machwave.core.geometric as geometric
 import machwave.core.mechanics as mechanics
 import machwave.models.grain as grain
-import machwave.models.grain.base as grain_base
+import machwave.models.grain.segment as grain_segment
 
 from . import base as fmm_base
 from . import contours as fmm_contours
@@ -194,7 +194,7 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
         self,
         length: float,
         outer_diameter: float,
-        inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
+        inhibited_surfaces: grain_segment.InhibitedSurfaces | None = None,
         grid_resolution: int = DEFAULT_GRID_RESOLUTION_3D,
         density_ratio: float = 1.0,
         web_resolution: int = DEFAULT_WEB_RESOLUTION_3D,

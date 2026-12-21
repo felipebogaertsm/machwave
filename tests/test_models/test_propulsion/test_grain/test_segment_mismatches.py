@@ -3,8 +3,8 @@
 import pytest
 
 import machwave.models.grain as grain_models
-import machwave.models.grain.base as grain_base
 import machwave.models.grain.geometries as grain_geometries
+import machwave.models.grain.segment as grain_segment
 
 
 def _bates(
@@ -29,7 +29,7 @@ def _star(
     number_of_points: int = 5,
     point_length: float = 0.020,
     point_width: float = 0.010,
-    inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
+    inhibited_surfaces: grain_segment.InhibitedSurfaces | None = None,
     density_ratio: float = 1.0,
 ) -> grain_geometries.StarGrainSegment:
     return grain_geometries.StarGrainSegment(
@@ -79,7 +79,9 @@ class TestGrainGetSegmentMismatches:
         # the non-float equality branch.
         mismatches = _grain(
             _star(),
-            _star(inhibited_surfaces=grain_base.InhibitedSurfaces(outer_surface=False)),
+            _star(
+                inhibited_surfaces=grain_segment.InhibitedSurfaces(outer_surface=False)
+            ),
         ).get_segment_mismatches()
 
         assert len(mismatches) == 1

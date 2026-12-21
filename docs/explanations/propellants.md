@@ -168,7 +168,7 @@ Propellant classes derive from [`Propellant`][machwave.models.propellants.Propel
 [`Propellant.evaluate`][machwave.models.propellants.Propellant.evaluate] handles quantization and caching and returns a [`ThermochemicalProperties`][machwave.models.propellants.ThermochemicalProperties].
 On a cache miss it calls the RocketCEA wrapper in [services](../api/services.md) (`cea` extra).
 
-The density ratio is a parameter of [`GrainSegment`][machwave.models.grain.base.GrainSegment].
+The density ratio is a parameter of [`GrainSegment`][machwave.models.grain.segment.GrainSegment].
 Bundled propellants are in [`formulations`][machwave.models.propellants.formulations], loaded with [`get_propellant_from_json`][machwave.models.propellants.formulations.base.get_propellant_from_json].
 
 [`SolidMotorState`][machwave.simulation.solid.states.SolidMotorState] and [`BiliquidEngineState`][machwave.simulation.biliquid.states.BiliquidEngineState] evaluate the propellant once per timestep at the start-of-step chamber pressure.

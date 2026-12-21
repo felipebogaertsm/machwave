@@ -7,7 +7,7 @@ from scipy.ndimage import distance_transform_edt
 
 import machwave.common.extras as extras
 import machwave.models.grain as grain
-import machwave.models.grain.base as grain_base
+import machwave.models.grain.segment as grain_segment
 
 MINIMUM_WEB_RESOLUTION = 1
 
@@ -61,7 +61,7 @@ class FMMGrainSegment(grain.GrainSegment, ABC):
         outer_diameter: float,
         grid_resolution: int,
         web_resolution: int,
-        inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
+        inhibited_surfaces: grain_segment.InhibitedSurfaces | None = None,
         density_ratio: float = 1.0,
     ) -> None:
         """

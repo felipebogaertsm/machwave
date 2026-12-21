@@ -9,7 +9,7 @@ known at every web, including close to the casing.
 import numpy as np
 import pytest
 
-from machwave.models.grain.base import InhibitedSurfaces
+from machwave.models.grain.segment import InhibitedSurfaces
 from tests.factories import ConicalGrainSegmentFactory
 
 OUTER_DIAMETER = 0.1

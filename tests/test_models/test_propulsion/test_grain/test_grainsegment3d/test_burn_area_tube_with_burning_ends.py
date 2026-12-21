@@ -7,7 +7,7 @@ pi * (d + 2w) * (L - 2w) + 2 * pi / 4 * (D^2 - (d + 2w)^2).
 import numpy as np
 import pytest
 
-import machwave.models.grain.base as grain_base
+import machwave.models.grain.segment as grain_segment
 from tests.factories import ConicalGrainSegmentFactory
 
 LENGTH = 0.08
@@ -16,7 +16,7 @@ CORE_DIAMETER = 0.04
 GRID_RESOLUTION = 101
 SAMPLE_COUNT = 400
 
-ENDS_EXPOSED = grain_base.InhibitedSurfaces(
+ENDS_EXPOSED = grain_segment.InhibitedSurfaces(
     outer_surface=True, upper_end=False, lower_end=False
 )
 
