@@ -10,7 +10,7 @@ bisector between them. It matches a trace on a 4001-node grid within 0.05%.
 import numpy as np
 import pytest
 
-import machwave.models.grain.base as grain_base
+import machwave.models.grain.segment as grain_segment
 from tests.factories import FinocylGrainSegmentFactory
 
 # full-length fins and inhibited ends make the length a scale factor only
@@ -22,7 +22,7 @@ FIN_LENGTH = 0.0127
 FIN_WIDTH = 0.00635
 SAMPLE_COUNT = 60
 
-RADIAL_BURNING_ONLY = grain_base.InhibitedSurfaces(
+RADIAL_BURNING_ONLY = grain_segment.InhibitedSurfaces(
     outer_surface=True, upper_end=True, lower_end=True
 )
 

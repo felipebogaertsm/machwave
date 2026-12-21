@@ -2,13 +2,13 @@ import numpy as np
 
 import machwave.core.geometric as geometric
 import machwave.models.grain as grain
-import machwave.models.grain.base as grain_base
+import machwave.models.grain.segment as grain_segment
 
 
 class BatesSegment(grain.GrainSegment2D):
     """BATES grain segment: cylindrical with circular central port."""
 
-    INHIBITED_SURFACES = grain_base.InhibitedSurfaces(
+    INHIBITED_SURFACES = grain_segment.InhibitedSurfaces(
         outer_surface=True,
         inner_surface=False,
         upper_end=False,

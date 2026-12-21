@@ -2,8 +2,8 @@ import numpy as np
 
 import machwave.core.signed_distance as signed_distance
 import machwave.models.grain as grain
-import machwave.models.grain.base as grain_base
 import machwave.models.grain.fmm as grain_fmm
+import machwave.models.grain.segment as grain_segment
 
 
 class ConicalGrainSegment(grain_fmm.FMMGrainSegment3D):
@@ -15,7 +15,7 @@ class ConicalGrainSegment(grain_fmm.FMMGrainSegment3D):
         outer_diameter: float,
         upper_core_diameter: float,
         lower_core_diameter: float,
-        inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
+        inhibited_surfaces: grain_segment.InhibitedSurfaces | None = None,
         grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION_3D,
         density_ratio: float = 1.0,
         web_resolution: int = grain_fmm.DEFAULT_WEB_RESOLUTION_3D,

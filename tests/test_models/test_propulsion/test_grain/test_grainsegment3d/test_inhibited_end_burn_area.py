@@ -7,17 +7,17 @@ burn area is pi * port_diameter * length.
 import numpy as np
 import pytest
 
-import machwave.models.grain.base as grain_base
+import machwave.models.grain.segment as grain_segment
 from tests.factories import ConicalGrainSegmentFactory
 
 EXPOSED_END_SEGMENT_LENGTH = 0.02
 SHORT_LENGTH = 0.005
 WEB_DISTANCE = 0.01
 
-BOTH_ENDS_INHIBITED = grain_base.InhibitedSurfaces(
+BOTH_ENDS_INHIBITED = grain_segment.InhibitedSurfaces(
     outer_surface=True, upper_end=True, lower_end=True
 )
-AFT_END_EXPOSED = grain_base.InhibitedSurfaces(
+AFT_END_EXPOSED = grain_segment.InhibitedSurfaces(
     outer_surface=True, upper_end=True, lower_end=False
 )
 

@@ -2,8 +2,8 @@ import numpy as np
 import numpy.typing as npt
 
 import machwave.models.grain as grain
-import machwave.models.grain.base as grain_base
 import machwave.models.grain.fmm as grain_fmm
+import machwave.models.grain.segment as grain_segment
 
 
 class DGrainSegment(grain_fmm.FMMGrainSegment2D):
@@ -14,7 +14,7 @@ class DGrainSegment(grain_fmm.FMMGrainSegment2D):
         length: float,
         outer_diameter: float,
         slot_offset: float,
-        inhibited_surfaces: grain_base.InhibitedSurfaces | None = None,
+        inhibited_surfaces: grain_segment.InhibitedSurfaces | None = None,
         grid_resolution: int = grain_fmm.DEFAULT_GRID_RESOLUTION_2D,
         density_ratio: float = 1.0,
         web_resolution: int = grain_fmm.DEFAULT_WEB_RESOLUTION_2D,
