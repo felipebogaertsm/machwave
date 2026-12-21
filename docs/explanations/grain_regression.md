@@ -284,7 +284,7 @@ The table below lists where each part of the method is implemented:
 
 | Part | Implemented in |
 |---|---|
-| Segment interface and inhibited surfaces | [`GrainSegment`][machwave.models.grain.base.GrainSegment], [`Grain`][machwave.models.grain.base.Grain] and [`InhibitedSurfaces`][machwave.models.grain.base.InhibitedSurfaces] |
+| Segment interface and inhibited surfaces | [`GrainSegment`][machwave.models.grain.segment.GrainSegment], [`Grain`][machwave.models.grain.base.Grain] and [`InhibitedSurfaces`][machwave.models.grain.segment.InhibitedSurfaces] |
 | Closed form | [`BatesSegment`][machwave.models.grain.geometries.bates.BatesSegment] |
 | Constant cross-section geometries | Subclasses of [`FMMGrainSegment2D`][machwave.models.grain.fmm._2d.FMMGrainSegment2D] |
 | Varying cross-section geometries | Subclasses of [`FMMGrainSegment3D`][machwave.models.grain.fmm._3d.FMMGrainSegment3D] |
