@@ -44,16 +44,10 @@ def _star(
 
 
 def _grain(*segments) -> grain_models.Grain:
-    grain = grain_models.Grain()
-    for segment in segments:
-        grain.add_segment(segment)
-    return grain
+    return grain_models.Grain(segments=segments)
 
 
 class TestGrainGetSegmentMismatches:
-    def test_empty_grain(self):
-        assert grain_models.Grain().get_segment_mismatches() == []
-
     def test_single_segment(self):
         assert _grain(_bates()).get_segment_mismatches() == []
 

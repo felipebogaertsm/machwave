@@ -26,9 +26,8 @@ def bates_segment_olympus_60():
 
 @pytest.fixture
 def bates_grain_olympus(bates_segment_olympus_45, bates_segment_olympus_60):
-    grain = grain_models.Grain(spacing=10e-3)
-    for _ in range(4):
-        grain.add_segment(bates_segment_olympus_45)
-    for _ in range(3):
-        grain.add_segment(bates_segment_olympus_60)
+    grain = grain_models.Grain(
+        segments=[bates_segment_olympus_45] * 4 + [bates_segment_olympus_60] * 3,
+        spacing=10e-3,
+    )
     return grain

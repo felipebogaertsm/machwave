@@ -50,8 +50,7 @@ def test_minimum_port_area_matches_the_tightest_station(tapered_segment):
 
 
 def test_mass_flux_uses_the_bottleneck_port_area(tapered_segment):
-    grain = grain_models.Grain(spacing=0.0)
-    grain.add_segment(tapered_segment)
+    grain = grain_models.Grain(segments=[tapered_segment], spacing=0.0)
 
     mass_flux = grain.get_mass_flux_per_segment(BURN_RATE, IDEAL_DENSITY, WEB_DISTANCE)
 

@@ -9,6 +9,7 @@ import pytest
 
 import machwave.models.grain as grain_models
 import machwave.models.grain.geometries.bates as bates_geometry
+from tests.factories import BatesSegmentFactory
 
 
 class TestGrainSpacing:
@@ -16,20 +17,24 @@ class TestGrainSpacing:
 
     def test_grain_default_spacing(self):
         """Test that Grain has default spacing of 0.0."""
-        grain = grain_models.Grain()
+        grain = grain_models.Grain(segments=[BatesSegmentFactory.build()])
         assert grain.spacing == 0.0
 
     def test_grain_custom_spacing(self):
         """Test that Grain accepts custom spacing value."""
         spacing = 0.01
-        grain = grain_models.Grain(spacing=spacing)
+        grain = grain_models.Grain(
+            segments=[BatesSegmentFactory.build()], spacing=spacing
+        )
         assert grain.spacing == spacing
 
     def test_grain_negative_spacing(self):
         """Test that Grain can have negative spacing (overlapping segments)."""
         # Negative spacing might be used for overlapping segments
         spacing = -0.005
-        grain = grain_models.Grain(spacing=spacing)
+        grain = grain_models.Grain(
+            segments=[BatesSegmentFactory.build()], spacing=spacing
+        )
         assert grain.spacing == spacing
 
     def test_segment_no_spacing_attribute(self):
@@ -55,17 +60,13 @@ class TestGrainSpacing:
 
     def test_total_length_with_no_spacing(self):
         """Test total_length calculation with zero spacing."""
-        grain = grain_models.Grain(spacing=0.0)
-
         segment = bates_geometry.BatesSegment(
             outer_diameter=0.086,
             core_diameter=0.032,
             length=0.150,
         )
 
-        grain.add_segment(segment)
-        grain.add_segment(segment)
-        grain.add_segment(segment)
+        grain = grain_models.Grain(segments=[segment] * 3, spacing=0.0)
 
         # Total length = 3 * 0.150 = 0.450
         expected_length = 3 * 0.150
@@ -74,17 +75,13 @@ class TestGrainSpacing:
     def test_total_length_with_spacing(self):
         """Test total_length calculation with positive spacing."""
         spacing = 0.01
-        grain = grain_models.Grain(spacing=spacing)
-
         segment = bates_geometry.BatesSegment(
             outer_diameter=0.086,
             core_diameter=0.032,
             length=0.150,
         )
 
-        grain.add_segment(segment)
-        grain.add_segment(segment)
-        grain.add_segment(segment)
+        grain = grain_models.Grain(segments=[segment] * 3, spacing=spacing)
 
         # Total length = 3 * 0.150 + 2 * 0.01 = 0.450 + 0.02 = 0.470
         expected_length = 3 * 0.150 + 2 * spacing
@@ -93,15 +90,13 @@ class TestGrainSpacing:
     def test_total_length_single_segment_ignores_spacing(self):
         """Test that spacing is ignored for single segment."""
         spacing = 0.01
-        grain = grain_models.Grain(spacing=spacing)
-
         segment = bates_geometry.BatesSegment(
             outer_diameter=0.086,
             core_diameter=0.032,
             length=0.150,
         )
 
-        grain.add_segment(segment)
+        grain = grain_models.Grain(segments=[segment], spacing=spacing)
 
         # Total length = 1 * 0.150 (spacing not added for single segment)
         expected_length = 0.150
@@ -110,16 +105,13 @@ class TestGrainSpacing:
     def test_total_length_with_negative_spacing(self):
         """Test total_length calculation with negative spacing (overlapping)."""
         spacing = -0.005  # 5mm overlap
-        grain = grain_models.Grain(spacing=spacing)
-
         segment = bates_geometry.BatesSegment(
             outer_diameter=0.086,
             core_diameter=0.032,
             length=0.150,
         )
 
-        grain.add_segment(segment)
-        grain.add_segment(segment)
+        grain = grain_models.Grain(segments=[segment, segment], spacing=spacing)
 
         # Total length = 2 * 0.150 + 1 * (-0.005) = 0.300 - 0.005 = 0.295
         expected_length = 2 * 0.150 + 1 * spacing
@@ -128,8 +120,6 @@ class TestGrainSpacing:
     def test_spacing_affects_cog_calculation(self):
         """Test that spacing is properly used in center of gravity calculations."""
         spacing = 0.01
-        grain = grain_models.Grain(spacing=spacing)
-
         segment1 = bates_geometry.BatesSegment(
             outer_diameter=117e-3,
             core_diameter=45e-3,
@@ -144,8 +134,7 @@ class TestGrainSpacing:
             density_ratio=1.0,
         )
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
+        grain = grain_models.Grain(segments=[segment1, segment2], spacing=spacing)
 
         cog = grain.get_center_of_gravity(web_distance=0.0)
 
@@ -183,14 +172,10 @@ class TestGrainSpacing:
         )
 
         # Grain with 1mm spacing
-        grain1 = grain_models.Grain(spacing=0.001)
-        grain1.add_segment(segment1)
-        grain1.add_segment(segment2)
+        grain1 = grain_models.Grain(segments=[segment1, segment2], spacing=0.001)
 
         # Grain with 10mm spacing
-        grain2 = grain_models.Grain(spacing=0.010)
-        grain2.add_segment(segment3)
-        grain2.add_segment(segment4)
+        grain2 = grain_models.Grain(segments=[segment3, segment4], spacing=0.010)
 
         # Verify different total lengths
         assert grain1.total_length < grain2.total_length

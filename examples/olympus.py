@@ -18,7 +18,6 @@ import machwave.simulation as simulation
 def main():
     propellant = formulations.solid.KNSB_NAKKA
 
-    grain = grain_models.Grain()
     bates_segment_45 = grain_models.geometries.BatesSegment(
         outer_diameter=0.116,
         core_diameter=0.045,
@@ -30,13 +29,7 @@ def main():
         length=0.200,
     )
 
-    grain.add_segment(bates_segment_45)
-    grain.add_segment(bates_segment_45)
-    grain.add_segment(bates_segment_45)
-    grain.add_segment(bates_segment_45)
-    grain.add_segment(bates_segment_60)
-    grain.add_segment(bates_segment_60)
-    grain.add_segment(bates_segment_60)
+    grain = grain_models.Grain(segments=[bates_segment_45] * 4 + [bates_segment_60] * 3)
 
     nozzle = thrust_chamber_models.Nozzle(
         throat_diameter=0.037,

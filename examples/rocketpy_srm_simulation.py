@@ -26,14 +26,12 @@ def main():
     # 1. Motor setup
     propellant = formulations.solid.KNSB_NAKKA
 
-    grain = grain_models.Grain(spacing=0.01)
     bates_segment = grain_models.geometries.BatesSegment(
         outer_diameter=0.085,
         core_diameter=0.035,
         length=0.150,
     )
-    for _ in range(4):
-        grain.add_segment(bates_segment)
+    grain = grain_models.Grain(segments=[bates_segment] * 4, spacing=0.01)
 
     nozzle = thrust_chamber_models.Nozzle(
         throat_diameter=0.022,

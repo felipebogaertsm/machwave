@@ -176,14 +176,13 @@ class TestBatesGrainMomentOfInertia:
 
     def test_single_segment_grain_moi(self):
         """Test MOI for a grain with a single BATES segment."""
-        grain = grain_models.Grain(spacing=0.0)
         segment = grain_geometries.BatesSegment(
             outer_diameter=0.117,
             core_diameter=0.045,
             length=0.2,
             density_ratio=1.0,
         )
-        grain.add_segment(segment)
+        grain = grain_models.Grain(segments=[segment], spacing=0.0)
 
         ideal_density = 1800.0
         grain_moi = grain.get_moment_of_inertia(
@@ -199,7 +198,6 @@ class TestBatesGrainMomentOfInertia:
 
     def test_two_segments_equal_moi(self):
         """Test MOI for two identical BATES segments."""
-        grain = grain_models.Grain(spacing=0.0)
         segment1 = grain_geometries.BatesSegment(
             outer_diameter=0.117,
             core_diameter=0.045,
@@ -213,8 +211,7 @@ class TestBatesGrainMomentOfInertia:
             density_ratio=1.0,
         )
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
+        grain = grain_models.Grain(segments=[segment1, segment2], spacing=0.0)
 
         ideal_density = 1800.0
         inertia_tensor = grain.get_moment_of_inertia(
@@ -238,16 +235,18 @@ class TestBatesGrainMomentOfInertia:
 
     def test_three_segments_with_spacing(self):
         """Test MOI for three BATES segments with spacing."""
-        grain = grain_models.Grain(spacing=0.05)  # 50mm spacing
-
-        for _ in range(3):
-            segment = grain_geometries.BatesSegment(
-                outer_diameter=0.117,
-                core_diameter=0.045,
-                length=0.2,
-                density_ratio=1.0,
-            )
-            grain.add_segment(segment)
+        grain = grain_models.Grain(
+            segments=[
+                grain_geometries.BatesSegment(
+                    outer_diameter=0.117,
+                    core_diameter=0.045,
+                    length=0.2,
+                    density_ratio=1.0,
+                )
+                for _ in range(3)
+            ],
+            spacing=0.05,  # 50mm spacing
+        )
 
         ideal_density = 1800.0
         inertia_tensor = grain.get_moment_of_inertia(
@@ -268,16 +267,18 @@ class TestBatesGrainMomentOfInertia:
 
     def test_moi_decreases_during_burn_multisegment(self):
         """Test that total MOI decreases as multi-segment grain burns."""
-        grain = grain_models.Grain(spacing=0.0)
-
-        for _ in range(2):
-            segment = grain_geometries.BatesSegment(
-                outer_diameter=0.117,
-                core_diameter=0.045,
-                length=0.2,
-                density_ratio=1.0,
-            )
-            grain.add_segment(segment)
+        grain = grain_models.Grain(
+            segments=[
+                grain_geometries.BatesSegment(
+                    outer_diameter=0.117,
+                    core_diameter=0.045,
+                    length=0.2,
+                    density_ratio=1.0,
+                )
+                for _ in range(2)
+            ],
+            spacing=0.0,
+        )
 
         ideal_density = 1800.0
         web_thickness = grain.segments[0].get_web_thickness()
@@ -296,8 +297,6 @@ class TestBatesGrainMomentOfInertia:
 
     def test_different_density_ratios(self):
         """Test MOI calculation with segments of different density ratios."""
-        grain = grain_models.Grain(spacing=0.0)
-
         segment1 = grain_geometries.BatesSegment(
             outer_diameter=0.117,
             core_diameter=0.045,
@@ -312,8 +311,7 @@ class TestBatesGrainMomentOfInertia:
             density_ratio=0.8,  # Different density ratio
         )
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
+        grain = grain_models.Grain(segments=[segment1, segment2], spacing=0.0)
 
         ideal_density = 1800.0
         inertia_tensor = grain.get_moment_of_inertia(
@@ -329,8 +327,6 @@ class TestBatesGrainMomentOfInertia:
 
     def test_parallel_axis_theorem_validation(self):
         """Validate that parallel axis theorem is correctly applied."""
-        grain = grain_models.Grain(spacing=0.1)
-
         # Create two different segments
         segment1 = grain_geometries.BatesSegment(
             outer_diameter=0.117,
@@ -346,8 +342,7 @@ class TestBatesGrainMomentOfInertia:
             density_ratio=1.0,
         )
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
+        grain = grain_models.Grain(segments=[segment1, segment2], spacing=0.1)
 
         ideal_density = 1800.0
         grain_moi = grain.get_moment_of_inertia(

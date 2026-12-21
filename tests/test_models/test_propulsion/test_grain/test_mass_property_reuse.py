@@ -19,28 +19,34 @@ WEB_DISTANCE = 0.004
 
 @pytest.fixture
 def bates_grain():
-    grain = grain_models.Grain(spacing=0.01)
-    for core_diameter, length, density_ratio in (
-        (0.04, 0.20, 1.0),
-        (0.05, 0.18, 0.95),
-        (0.06, 0.16, 0.90),
-    ):
-        grain.add_segment(
+    grain = grain_models.Grain(
+        segments=[
             BatesSegmentFactory.build(
                 outer_diameter=0.10,
                 core_diameter=core_diameter,
                 length=length,
                 density_ratio=density_ratio,
             )
-        )
+            for core_diameter, length, density_ratio in (
+                (0.04, 0.20, 1.0),
+                (0.05, 0.18, 0.95),
+                (0.06, 0.16, 0.90),
+            )
+        ],
+        spacing=0.01,
+    )
     return grain
 
 
 @pytest.fixture
 def finocyl_grain():
-    grain = grain_models.Grain(spacing=0.005)
-    grain.add_segment(FinocylGrainSegmentFactory.build())
-    grain.add_segment(FinocylGrainSegmentFactory.build(density_ratio=0.92))
+    grain = grain_models.Grain(
+        segments=[
+            FinocylGrainSegmentFactory.build(),
+            FinocylGrainSegmentFactory.build(density_ratio=0.92),
+        ],
+        spacing=0.005,
+    )
     return grain
 
 

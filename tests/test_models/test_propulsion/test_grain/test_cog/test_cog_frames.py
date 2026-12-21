@@ -44,8 +44,7 @@ def test_segment_origin_is_its_own_port_face(segment_factory) -> None:
 @all_geometries
 def test_grain_origin_matches_the_single_segment_it_holds(segment_factory) -> None:
     segment = segment_factory.build()
-    grain = grain_models.Grain()
-    grain.add_segment(segment)
+    grain = grain_models.Grain(segments=[segment])
 
     assert grain.get_center_of_gravity(web_distance=0.0)[0] == pytest.approx(
         segment.get_center_of_gravity(web_distance=0.0)[0]
@@ -53,12 +52,10 @@ def test_grain_origin_matches_the_single_segment_it_holds(segment_factory) -> No
 
 
 @all_geometries
-def test_grain_origin_is_the_port_of_the_last_added_segment(segment_factory) -> None:
+def test_grain_origin_is_the_port_of_the_last_segment(segment_factory) -> None:
     spacing = 7e-3
     segment = segment_factory.build()
-    grain = grain_models.Grain(spacing=spacing)
-    for _ in range(2):
-        grain.add_segment(segment)
+    grain = grain_models.Grain(segments=[segment] * 2, spacing=spacing)
 
     segment_cog = segment.get_center_of_gravity(web_distance=0.0)[0]
     forward_segment_cog = segment.length + spacing + segment_cog
