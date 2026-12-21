@@ -42,7 +42,7 @@ workflow file.
 
 - Run the smallest relevant test first, then `make check` and `make test`. Add
   `make docs-deploy` when `docs/`, `mkdocs.yml` or a docstring changed.
-- For a physics change, state which verification test ran and its result.
+- For a physics change, tell the user which verification test ran and its result.
 - Say which checks could not run and why. Never imply something was tested when it was
   not.
 - After about three failed attempts at the same failure, stop and report what you tried.
@@ -65,7 +65,8 @@ workflow file.
 - Workflow:
   - Branch per issue: `{issue_number}-short-summary`. Independent bugs get separate
     issues, branches and pull requests.
-  - Commit subjects state the behaviour change. Bodies are two lines at most: the cause
+  - Commit subjects start with a verb, as pull request titles do in
+    `docs/ai/issues-and-pull-requests.md`. Bodies are two lines at most: the cause
     and the measured result. Stage files by explicit path.
   - Issues and pull requests follow the forms in `.github/ISSUE_TEMPLATE/` and
     `.github/PULL_REQUEST_TEMPLATE.md`. Each form says what goes in its sections.

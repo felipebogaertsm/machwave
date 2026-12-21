@@ -3,13 +3,15 @@
 Issues, pull requests and docstrings are scannable. A reader gets the point from labels,
 tables and equations before reading a sentence. The published pages in `docs/` read like
 an engineering textbook: the argument builds in order and each sentence leads to the
-next. Both share the structure, sentence and word rules below.
+next. Both share the structure, sentence and word rules below. In issues and pull
+requests, `docs/ai/issues-and-pull-requests.md` comes first, and it prefers lists to
+tables.
 
 ## Structure
 
-- Every comparison is a table, with one row per case or option and one column per
-  property that separates them.
-- Every set of parallel statements is a labeled list, such as `Before` and `After`.
+- Every comparison of several cases or options is a table, with one row per case or
+  option and one column per property that separates them.
+- Every set of parallel statements is a list.
 - Every relation between quantities is an equation, stated once. It goes in a math
   block, or inline when it sits in a table cell.
 - Every symbol of a block equation is defined in a `where:` list right under it, one
