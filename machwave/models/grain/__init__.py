@@ -8,8 +8,8 @@ __all__ = [
     "geometries",
 ]
 
-from machwave.models.grain.base import (
-    Grain,
+from machwave.models.grain.base import Grain
+from machwave.models.grain.segment import (
     GrainGeometryError,
     GrainSegment,
     GrainSegment2D,
@@ -17,6 +17,6 @@ from machwave.models.grain.base import (
     InhibitedSurfaces,
 )
 
-# The geometries subclass through this package namespace, so they load after base.
+# The geometries subclass through this package namespace, so they load after segment.
 # isort: split
 from machwave.models.grain import geometries
