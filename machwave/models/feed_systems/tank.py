@@ -19,13 +19,15 @@ class TankFluidState:
         fluid_mass: Total mass of fluid in the tank [kg].
         volume: Volume the fluid fills [m^3].
         temperature: Fluid temperature [K].
-        pressure: Tank pressure [Pa]. Zero for an empty tank.
+        pressure: Tank pressure [Pa]. Zero for an empty self-pressurized tank.
         saturated_liquid_density: Saturated liquid density at the temperature
             [kg/m^3].
         saturated_vapor_density: Saturated vapor density at the temperature
             [kg/m^3].
-        density: Density of the fluid the tank delivers [kg/m^3]. The saturated
-            liquid while liquid remains, the bulk density once vapor alone does.
+        density: Density of the fluid the tank delivers [kg/m^3]. In a
+            self-pressurized tank, the saturated liquid while liquid remains and the
+            bulk density once vapor alone does. In a regulated tank, the liquid at
+            the setpoint pressure.
         liquid_mass: Mass of liquid in the tank [kg].
         is_delivering_liquid: Whether the tank still holds liquid to feed, which
             is while the fluid mass exceeds the saturated vapor that fills it.
@@ -47,6 +49,138 @@ class TankFluidState:
         if self.is_delivering_liquid:
             return self.saturated_vapor_density
         return self.density
+
+
+def validate_loading(
+    *, volume: float, temperature: float, initial_fluid_mass: float
+) -> None:
+    """
+    Validate what a tank is loaded with.
+
+    Args:
+        volume: Internal volume of the tank [m^3].
+        temperature: Loading temperature [K].
+        initial_fluid_mass: Loaded fluid mass [kg].
+
+    Raises:
+        ValueError: If the volume or the temperature is not strictly positive, or if
+            the mass is negative.
+    """
+    if volume <= 0.0:
+        raise ValueError(f"volume must be strictly positive, got {volume}")
+    if temperature <= 0.0:
+        raise ValueError(f"temperature must be strictly positive, got {temperature}")
+    if initial_fluid_mass < 0.0:
+        raise ValueError(
+            f"initial_fluid_mass must be non-negative, got {initial_fluid_mass}"
+        )
+
+
+def validate_two_phase_temperature(
+    coolprop: "coolprop_service.CoolPropService", temperature: float
+) -> None:
+    """
+    Validate a temperature against the two-phase range of a fluid.
+
+    The range spans the triple point up to, but not including, the critical
+    temperature. At and above the critical point the liquid and vapor phases
+    are no longer distinct, so the saturation model does not hold.
+
+    Args:
+        coolprop: Property service of the fluid.
+        temperature: Temperature to check [K].
+
+    Raises:
+        ValueError: If the fluid is unknown to CoolProp, or if the
+            temperature lies outside the two-phase range of the fluid.
+    """
+    try:
+        triple_point_temperature = coolprop.get_triple_point_temperature()
+        critical_temperature = coolprop.get_critical_temperature()
+    except ValueError as error:
+        raise ValueError(
+            "fluid_name must be a fluid recognized by CoolProp, got "
+            f"{coolprop.fluid_name!r}"
+        ) from error
+
+    if not triple_point_temperature <= temperature < critical_temperature:
+        raise ValueError(
+            f"temperature {temperature} K is outside the two-phase range "
+            f"of {coolprop.fluid_name}, which spans {triple_point_temperature} K "
+            f"(triple point) up to but excluding {critical_temperature} K "
+            f"(critical point)"
+        )
+
+
+class PropellantTank(abc.ABC):
+    """
+    What a propellant line, a feed system and the simulation need from a tank.
+
+    A tank carries no propellant state. The integrator owns it and passes it in as a
+    line state.
+
+    Attributes:
+        fluid_name: Name of the propellant in the CoolProp database.
+        volume: Internal volume of the tank [m^3].
+        temperature: Temperature the tank is loaded at [K].
+        initial_fluid_mass: Propellant mass the tank is loaded with [kg].
+        isothermal: Whether the temperature is held where the tank was loaded. If
+            not, the integrator carries the internal energy beside the mass.
+    """
+
+    fluid_name: str
+    volume: float
+    temperature: float
+    initial_fluid_mass: float
+    isothermal: bool
+
+    @property
+    @abc.abstractmethod
+    def initial_internal_energy(self) -> float:
+        """Internal energy of the propellant the tank is loaded with [J]."""
+
+    @abc.abstractmethod
+    def get_state(
+        self, line_state: "line_models.LineState", *, volume: float | None = None
+    ) -> TankFluidState:
+        """
+        Resolve the fluid in the tank at a line state.
+
+        Args:
+            line_state: Fluid mass and internal energy of the line.
+            volume: Volume the fluid fills [m^3]. None for the tank volume.
+
+        Returns:
+            The tank fluid state.
+        """
+
+    @abc.abstractmethod
+    def get_outflow_specific_enthalpy(
+        self, tank_state: TankFluidState, *, mass_drained: float
+    ) -> float:
+        """
+        Return the specific enthalpy of the fluid leaving the tank [J/kg].
+
+        Args:
+            tank_state: State of the tank at the start of the step, from
+                `get_state`.
+            mass_drained: Mass leaving the tank over the step [kg].
+
+        Returns:
+            Specific enthalpy of the leaving fluid [J/kg].
+        """
+
+    @abc.abstractmethod
+    def get_pressurant_mass_delivered(self, mass_drained: float) -> float:
+        """
+        Return the pressurant that enters the tank as propellant drains [kg].
+
+        Args:
+            mass_drained: Propellant mass drained from the tank [kg].
+
+        Returns:
+            Pressurant mass [kg]. Zero for a self-pressurized tank.
+        """
 
 
 class _ThermalModel(abc.ABC):
@@ -133,7 +267,7 @@ class _EnergyBalanceModel(_ThermalModel):
             ) from error
 
 
-class Tank:
+class Tank(PropellantTank):
     """
     A generic two-phase tank model for any single fluid recognized by CoolProp.
 
@@ -220,50 +354,15 @@ class Tank:
         Raises:
             ValueError: If any field is outside its valid physical range.
         """
-        if self.volume <= 0.0:
-            raise ValueError(f"volume must be strictly positive, got {self.volume}")
-        if self.temperature <= 0.0:
-            raise ValueError(
-                f"temperature must be strictly positive, got {self.temperature}"
-            )
-        if self.initial_fluid_mass < 0.0:
-            raise ValueError(
-                "initial_fluid_mass must be non-negative, got "
-                f"{self.initial_fluid_mass}"
-            )
+        validate_loading(
+            volume=self.volume,
+            temperature=self.temperature,
+            initial_fluid_mass=self.initial_fluid_mass,
+        )
         if self.overfill_tolerance < 0.0:
             raise ValueError(
                 "overfill_tolerance must be non-negative, got "
                 f"{self.overfill_tolerance}"
-            )
-
-    def _validate_temperature_range(self) -> None:
-        """
-        Validate the temperature against the two-phase range of the fluid.
-
-        The range spans the triple point up to, but not including, the critical
-        temperature: at and above the critical point the liquid and vapor phases
-        are no longer distinct, so the saturation model does not hold.
-
-        Raises:
-            ValueError: If the fluid is unknown to CoolProp, or if the
-                temperature lies outside the two-phase range of the fluid.
-        """
-        try:
-            triple_point_temperature = self._coolprop.get_triple_point_temperature()
-            critical_temperature = self._coolprop.get_critical_temperature()
-        except ValueError as error:
-            raise ValueError(
-                "fluid_name must be a fluid recognized by CoolProp, got "
-                f"{self.fluid_name!r}"
-            ) from error
-
-        if not triple_point_temperature <= self.temperature < critical_temperature:
-            raise ValueError(
-                f"temperature {self.temperature} K is outside the two-phase range "
-                f"of {self.fluid_name}, which spans {triple_point_temperature} K "
-                f"(triple point) up to but excluding {critical_temperature} K "
-                f"(critical point)"
             )
 
     def _check_not_overfilled(self, saturated_liquid_density: float) -> None:
@@ -308,7 +407,7 @@ class Tank:
         ):
             return thermal_model
 
-        self._validate_temperature_range()
+        validate_two_phase_temperature(self._coolprop, temperature)
         thermal_model = model_type(
             self._coolprop, fluid_name=self.fluid_name, loaded_temperature=temperature
         )
@@ -482,6 +581,10 @@ class Tank:
         vapor_enthalpy = self._coolprop.get_saturated_vapor_enthalpy(temperature)
         liquid_fraction = tank_state.liquid_mass / mass_drained
         return vapor_enthalpy + liquid_fraction * (liquid_enthalpy - vapor_enthalpy)
+
+    def get_pressurant_mass_delivered(self, mass_drained: float) -> float:
+        """Return zero, since the tank pressurizes itself [kg]."""
+        return 0.0
 
     def _get_deprecated_query_state(
         self,

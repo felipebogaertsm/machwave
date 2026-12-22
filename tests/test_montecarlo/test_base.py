@@ -84,6 +84,32 @@ def test_generate_scenario_randomizes_a_tank_behind_a_propellant_line() -> None:
     _assert_sampled(scenario.tank.temperature, line.tank.temperature)
 
 
+def test_generate_scenario_randomizes_the_setpoint_of_a_regulated_tank() -> None:
+    setpoint_pressure = montecarlo.MonteCarloParameter(7.0e6, spread=1.0e5)
+    regulator = factories.IdealPressureRegulatorFactory.build(
+        setpoint_pressure=setpoint_pressure
+    )
+    line = factories.PropellantLineFactory.build(
+        tank=factories.RegulatedTankFactory.build(regulator=regulator)
+    )
+
+    tank = _generate(line).tank
+
+    sampled_pressure = tank.regulator.setpoint_pressure
+    _assert_sampled(sampled_pressure, regulator.setpoint_pressure)
+    fresh_tank = factories.RegulatedTankFactory.build(
+        regulator=factories.IdealPressureRegulatorFactory.build(
+            setpoint_pressure=sampled_pressure
+        )
+    )
+    assert tank.get_state(line.initial_state) == fresh_tank.get_state(
+        line.initial_state
+    )
+    assert tank.get_pressurant_mass_delivered(
+        1.0
+    ) == fresh_tank.get_pressurant_mass_delivered(1.0)
+
+
 def test_generate_scenario_randomizes_the_loss_coefficient_of_a_line() -> None:
     loss_coefficient = montecarlo.MonteCarloParameter(10.0, spread=1.0)
     resistance = factories.QuadraticLossFactory.build(loss_coefficient=loss_coefficient)

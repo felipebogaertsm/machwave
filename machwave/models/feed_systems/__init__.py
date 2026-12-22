@@ -3,6 +3,7 @@ __all__ = [
     "FixedPressureDrop",
     "LineResistance",
     "LineState",
+    "PressureFedFeedSystem",
     "PropellantLine",
     "QuadraticLoss",
     "SingleLinePressureFedFeedSystem",
@@ -13,6 +14,7 @@ __all__ = [
 
 from machwave.models.feed_systems import components
 from machwave.models.feed_systems.base import FeedSystem
+from machwave.models.feed_systems.cycles.pressure_fed import PressureFedFeedSystem
 from machwave.models.feed_systems.cycles.single_line_pressure_fed import (
     SingleLinePressureFedFeedSystem,
 )

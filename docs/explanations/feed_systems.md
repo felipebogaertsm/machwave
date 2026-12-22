@@ -71,19 +71,47 @@ where:
 
 The piston loss is a fixed input, the same at every flow.
 
-### Single Line
+### Separate Tanks
 
-The single-line cycle is the one-line case:
+Each line runs on the pressure of its own tank:
 
 $$
-P_\text{head} = P_\text{tank}
+P_{\text{head},i} = P_{\text{tank},i}
 $$
 
-The tank pressurizes itself.
+The single-line cycle is the one-line case.
+It is the arrangement of an oxidizer-only hybrid feed and of a monoliquid engine.
+
+A tank is either self-pressurized or regulated.
 A self-pressurized propellant such as nitrous oxide is driven by its own vapor pressure while liquid remains, then blows down on the real-gas equation of state once the liquid is gone.
-An empty tank has zero pressure, which stops the flow at the injector element.
+An empty self-pressurized tank has zero pressure, which stops the flow at the injector element.
 
-This is the arrangement of an oxidizer-only hybrid feed and of a monoliquid engine.
+### Regulated Tanks
+
+A subcooled propellant has too little vapor pressure to feed the engine.
+A regulator then holds the ullage at a setpoint above the vapor pressure with stored inert gas, the pressurant.
+The pressurant fills the volume the liquid leaves (NASA SP-8112):
+
+$$
+\dot m_g = \dot m_l \frac{\rho_g}{\rho_l}
+$$
+
+where:
+
+- $\dot m_g$ is the pressurant mass flow into the ullage [kg/s]
+- $\dot m_l$ is the liquid mass flow out of the tank [kg/s]
+- $\rho_g$ is the pressurant density at the setpoint pressure and delivery temperature [kg/m$^3$]
+- $\rho_l$ is the liquid density at the setpoint pressure and loading temperature [kg/m$^3$]
+
+The regulator is ideal:
+
+- The tank pressure stays at the setpoint at any flow.
+- The supply never runs out.
+- The pressurant stays at its delivery temperature.
+- The propellant stays at its loading temperature and does not evaporate into the ullage.
+
+The simulation records the pressurant delivered to each tank.
+The gas in the ullage before the burn is not counted, and the pressurant does not enter the propellant mass, center of gravity or inertia.
 
 ## Line Loss
 
@@ -222,8 +250,8 @@ An isothermal tank holds it constant while liquid remains.
 | Lines | Engine | Cycle |
 | --- | --- | --- |
 | 1 | Hybrid motor (oxidizer only), monoliquid engine | Single line |
-| 2 | Biliquid engine | Stacked tanks |
-| 3 | Triliquid engine, with a diluent or coolant line | Stacked tanks |
+| 2 | Biliquid engine | Stacked tanks, separate tanks |
+| 3 | Triliquid engine, with a diluent or coolant line | Stacked tanks, separate tanks |
 
 The feed system, the injector and the recorded results work at every count.
 The thermochemistry of a three-propellant mixture is a separate problem: the equilibrium calculation takes one oxidizer and one fuel, so a third stream has to be blended into one of them before it can be evaluated.
@@ -234,7 +262,7 @@ A placement gives a bore inner diameter and the axial distance from the nozzle e
 With a placement, the biliquid simulation records the propellant center of gravity and inertia, as the solid simulation does for the grain.
 Where the propellant sits depends on the cycle:
 
-- A single line places its own tank. The fluid fills it from the aft end, over the tank volume divided by the bore area.
+- With separate tanks, each line places its own tank. The fluid fills it from the aft end, over the tank volume divided by the bore area.
 - A stacked system places the whole stack as one bore. Each line below the piston is a liquid column stacked from the aft end. The piston sits ahead of them, and the top of the stack fills the bore from the piston forward, over its tank volume plus the volume the piston has swept.
 
 The propellant in each volume is modeled with two assumptions:
@@ -263,15 +291,16 @@ Placements do not change the internal ballistics.
 
 ## Implementation
 
-A line is a [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine], with its role given by [`ComponentRole`][machwave.models.propellants.components.ComponentRole], its tank by [`Tank`][machwave.models.feed_systems.tank.Tank] and its line loss by a [`LineResistance`][machwave.models.feed_systems.lines.LineResistance].
+A line is a [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine], with its role given by [`ComponentRole`][machwave.models.propellants.components.ComponentRole], its tank by a [`PropellantTank`][machwave.models.feed_systems.tank.PropellantTank] and its line loss by a [`LineResistance`][machwave.models.feed_systems.lines.LineResistance].
 The two loss models are [`FixedPressureDrop`][machwave.models.feed_systems.lines.FixedPressureDrop] and [`QuadraticLoss`][machwave.models.feed_systems.lines.QuadraticLoss].
 The state each line contributes per timestep is a [`LineState`][machwave.models.feed_systems.lines.LineState], and the state at the injector face is a [`FluidState`][machwave.common.fluid_state.FluidState].
 
 Every cycle derives from [`FeedSystem`][machwave.models.feed_systems.base.FeedSystem].
 [`get_head_states`][machwave.models.feed_systems.base.FeedSystem.get_head_states] builds the head state of every line in one call.
 A concrete cycle implements only [`get_head_pressures`][machwave.models.feed_systems.base.FeedSystem.get_head_pressures], and the base class builds the fluid states from the tank states [`get_tank_states`][machwave.models.feed_systems.base.FeedSystem.get_tank_states] resolves.
-The two cycles are [`StackedTankPressureFedFeedSystem`][machwave.models.feed_systems.cycles.StackedTankPressureFedFeedSystem] and [`SingleLinePressureFedFeedSystem`][machwave.models.feed_systems.cycles.SingleLinePressureFedFeedSystem].
+The cycles are [`StackedTankPressureFedFeedSystem`][machwave.models.feed_systems.cycles.StackedTankPressureFedFeedSystem], [`PressureFedFeedSystem`][machwave.models.feed_systems.cycles.PressureFedFeedSystem] and its one-line case [`SingleLinePressureFedFeedSystem`][machwave.models.feed_systems.cycles.SingleLinePressureFedFeedSystem].
 Self-pressurization, blowdown and the energy balance are handled by [`Tank.get_state`][machwave.models.feed_systems.tank.Tank.get_state].
+A regulated tank is a [`RegulatedTank`][machwave.models.feed_systems.regulated_tank.RegulatedTank], held by an [`IdealPressureRegulator`][machwave.models.feed_systems.regulated_tank.IdealPressureRegulator].
 
 The orifice is an [`InjectorElement`][machwave.models.thrust_chamber.injector.InjectorElement], and an [`Injector`][machwave.models.thrust_chamber.injector.Injector] holds one element per line name.
 [`get_mass_flows`][machwave.models.thrust_chamber.injector.Injector.get_mass_flows] returns the flow of every line at a given chamber pressure.
@@ -279,7 +308,7 @@ The orifice is an [`InjectorElement`][machwave.models.thrust_chamber.injector.In
 [`get_line_mass_flows`][machwave.models.feed_systems.base.FeedSystem.get_line_mass_flows] solves the flow of each line with its line loss.
 The coupling with the chamber happens in [`BiliquidEngineState.run_timestep`][machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep].
 
-A placement is a [`TankPlacement`][machwave.models.feed_systems.lines.TankPlacement], on the line of a single-line system and as `stack_placement` on a stacked system.
+A placement is a [`TankPlacement`][machwave.models.feed_systems.lines.TankPlacement], on each line of a system with separate tanks and as `stack_placement` on a stacked system.
 [`FeedSystem.get_propellant_mass_properties`][machwave.models.feed_systems.base.FeedSystem.get_propellant_mass_properties] combines the tanks, and [`StackedTankPressureFedFeedSystem.get_propellant_mass_properties`][machwave.models.feed_systems.cycles.StackedTankPressureFedFeedSystem.get_propellant_mass_properties] lays out the stack.
 
 # References
@@ -288,4 +317,5 @@ A placement is a [`TankPlacement`][machwave.models.feed_systems.lines.TankPlacem
 2. Whitmore, S. A., & Chandler, S. N. (2010). Engineering model for self-pressurizing saturated-N2O-propellant feed systems. *Journal of Propulsion and Power*, 26(4), 706-714.
 3. Dyer, J., Doran, E., Dunn, Z., Lohner, K., Zilliac, G., & Cantwell, B. (2007). Modeling Feed System Flow Physics for Self-Pressurizing Propellants. *AIAA 2007-5702*.
 4. Idelchik, I. E. (1996). *Handbook of Hydraulic Resistance* (3rd ed.). Begell House. Chapter 1.
+5. NASA SP-8112 (1975). *Pressurization Systems for Liquid Rockets*.
 5. Meriam, J. L., & Kraige, L. G. (2012). *Engineering Mechanics: Dynamics* (7th ed.). Wiley. Appendix B and Appendix D, Table D/4.

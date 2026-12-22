@@ -208,6 +208,21 @@ class CoolPropService:
         """
         return CP.PropsSI("P", "T", temperature, "D", density, self.fluid_name)
 
+    def get_density_at_temperature_pressure(
+        self, temperature: float, pressure: float
+    ) -> float:
+        """
+        Get the density at a given temperature and pressure.
+
+        Args:
+            temperature: Temperature [K].
+            pressure: Pressure [Pa].
+
+        Returns:
+            Density [kg/m^3].
+        """
+        return CP.PropsSI("D", "T", temperature, "P", pressure, self.fluid_name)
+
     def get_internal_energy_at_temperature_density(
         self, temperature: float, density: float
     ) -> float:

@@ -1,4 +1,5 @@
 from collections.abc import Mapping, Sequence
+from typing import cast
 
 import numpy as np
 import numpy.typing as npt
@@ -20,7 +21,7 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
     As the lines below the piston drain, the fluid at the top of the stack fills its
     tank volume plus the liquid volume pushed out below. The top tank does boundary
     work on the piston. Tanks below the piston must be isothermal, because they stay
-    liquid-full at their loading temperature.
+    liquid-full at their loading temperature. Every tank is self-pressurized.
 
     The stack is one bore. The lines below the piston fill it from its aft end, each
     a liquid column, and the top of the stack fills it from the piston forward.
@@ -52,7 +53,8 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
         Raises:
             ValueError: If the pressurizing line is not one of the lines, if the
                 piston loss is negative, if a tank below the piston is not
-                isothermal, or if a line has a tank placement of its own.
+                isothermal, if a tank is not self-pressurized, or if a line has a tank
+                placement of its own.
         """
         super().__init__(lines)
 
@@ -68,6 +70,16 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
             )
 
         self._validate_pressure_losses()
+
+        regulated_lines = [
+            line.name for line in lines if not isinstance(line.tank, tank.Tank)
+        ]
+        if regulated_lines:
+            raise ValueError(
+                f"lines {regulated_lines} have a regulated tank, but the top of a "
+                "stack pressurizes itself and every tank below it; use "
+                "PressureFedFeedSystem"
+            )
 
         for name in self._lower_line_names:
             if not self.lines[name].tank.isothermal:
@@ -164,7 +176,7 @@ class StackedTankPressureFedFeedSystem(feed_system_base.FeedSystem):
         volumes: dict[str, float] = {}
         swept_volume = 0.0
         for name in self._lower_line_names:
-            lower_tank = self.lines[name].tank
+            lower_tank = cast(tank.Tank, self.lines[name].tank)
             liquid_density = lower_tank.saturated_liquid_density
             volumes[name] = fluid_masses[name] / liquid_density
             swept_volume += (
