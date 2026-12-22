@@ -8,10 +8,12 @@ and conform to the `machwave.models.feed_systems.base.FeedSystem` contract.
 """
 
 __all__ = [
+    "PressureFedFeedSystem",
     "SingleLinePressureFedFeedSystem",
     "StackedTankPressureFedFeedSystem",
 ]
 
+from machwave.models.feed_systems.cycles.pressure_fed import PressureFedFeedSystem
 from machwave.models.feed_systems.cycles.single_line_pressure_fed import (
     SingleLinePressureFedFeedSystem,
 )

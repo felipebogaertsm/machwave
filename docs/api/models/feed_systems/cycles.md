@@ -5,6 +5,7 @@ Concrete feed-system cycle implementations. A *cycle* is the topology that deter
 ## Available cycles
 
 - [`StackedTankPressureFedFeedSystem`](#stackedtankpressurefedfeedsystem) — Pressure-fed engine with the oxidizer tank stacked directly above a piston-separated fuel tank. Tank pressure provides both propellants' driving head.
+- [`PressureFedFeedSystem`](#pressurefedfeedsystem) — Pressure-fed engine whose lines each run on the pressure of their own tank, self-pressurized or regulated.
 - [`SingleLinePressureFedFeedSystem`](#singlelinepressurefedfeedsystem) — Pressure-fed engine feeding one line, which the tank pressurizes itself. The one-line case of the contract: an oxidizer-only hybrid feed or a monoliquid.
 
 The cycle reads tank state through the [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine] instances it was constructed with, and combines that state with any [component specs](components.md) it owns to say what reaches the injector face.
@@ -81,6 +82,50 @@ Head density comes from [`Tank.get_density`][machwave.models.feed_systems.tank.T
 
 The line loss is a [`FixedPressureDrop`][machwave.models.feed_systems.lines.FixedPressureDrop], the same at every flow, or a [`QuadraticLoss`][machwave.models.feed_systems.lines.QuadraticLoss], which grows with the square of the line flow.
 A line given no loss model takes a zero fixed pressure drop.
+
+---
+
+## `PressureFedFeedSystem`
+
+Any number of propellant lines, each on the pressure of its own tank.
+Each tank is a self-pressurized [`Tank`][machwave.models.feed_systems.tank.Tank] or a [`RegulatedTank`][machwave.models.feed_systems.regulated_tank.RegulatedTank].
+
+**Construction**
+
+```python
+from machwave.models.feed_systems import PressureFedFeedSystem, PropellantLine
+from machwave.models.feed_systems.regulated_tank import (
+    IdealPressureRegulator,
+    RegulatedTank,
+)
+from machwave.models.feed_systems.tank import Tank
+from machwave.models.propellants import ComponentRole
+
+feed_system = PressureFedFeedSystem(
+    lines=[
+        PropellantLine(
+            name="oxidizer",
+            role=ComponentRole.OXIDIZER,
+            tank=Tank("N2O", volume=0.010, temperature=298.0, initial_fluid_mass=5.0),
+        ),
+        PropellantLine(
+            name="fuel",
+            role=ComponentRole.FUEL,
+            tank=RegulatedTank(
+                "Ethanol",
+                volume=0.008,
+                temperature=298.0,
+                initial_fluid_mass=3.0,
+                regulator=IdealPressureRegulator(
+                    setpoint_pressure=5.0e6,  # Pa
+                    pressurant_name="Nitrogen",
+                    delivery_temperature=293.15,  # K
+                ),
+            ),
+        ),
+    ],
+)
+```
 
 ---
 

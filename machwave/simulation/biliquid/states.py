@@ -137,6 +137,11 @@ class BiliquidEngineState(simulation_states.MotorState):
             name: [state.fluid_mass] for name, state in initial_states.items()
         }
 
+        # cumulative pressurant delivered to each tank [kg]
+        self.pressurant_mass_per_line: dict[
+            str, simulation_states.SimulationStateArray
+        ] = {name: [0.0] for name in self.lines}
+
         # Second state variable of a tank running an energy balance, which the
         # integrator carries beside the mass. An isothermal tank has none.
         self.internal_energy_per_line: dict[str, float | None] = {
@@ -373,6 +378,10 @@ class BiliquidEngineState(simulation_states.MotorState):
         new_volumes = feed_system.get_tank_volumes(new_fluid_masses)
         for name, line in self.lines.items():
             self.fluid_mass_per_line[name].append(new_fluid_masses[name])
+            self.pressurant_mass_per_line[name].append(
+                self.pressurant_mass_per_line[name][-1]
+                + line.tank.get_pressurant_mass_delivered(mass_consumed[name])
+            )
             self.internal_energy_per_line[name] = self._drain_internal_energy(
                 tank=line.tank,
                 tank_state=tank_states[name],
@@ -423,7 +432,7 @@ class BiliquidEngineState(simulation_states.MotorState):
     @staticmethod
     def _drain_internal_energy(
         *,
-        tank: tank_models.Tank,
+        tank: tank_models.PropellantTank,
         tank_state: tank_models.TankFluidState,
         internal_energy: float | None,
         mass_drained: float,

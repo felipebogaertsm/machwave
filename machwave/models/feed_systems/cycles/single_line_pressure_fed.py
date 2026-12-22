@@ -1,20 +1,15 @@
-from collections.abc import Mapping
-
-import machwave.models.feed_systems.base as feed_system_base
+import machwave.models.feed_systems.cycles.pressure_fed as pressure_fed
 import machwave.models.feed_systems.lines as line_models
 import machwave.models.feed_systems.tank as tank
 import machwave.models.propellants.components as propellant_components
 
 
-class SingleLinePressureFedFeedSystem(feed_system_base.FeedSystem):
+class SingleLinePressureFedFeedSystem(pressure_fed.PressureFedFeedSystem):
     """
     Pressure-fed feed system delivering a single propellant line.
 
-    The tank pressurizes itself: a self-pressurized propellant rides its own
-    vapor pressure while liquid remains, and blows down on the real-gas
-    equation of state once none does. This is the one-line case of the feed
-    system contract, which an oxidizer-only hybrid feed and a monoliquid engine
-    both run on.
+    The one-line case of the pressure-fed cycle, which an oxidizer-only hybrid feed
+    and a monoliquid engine both run on.
     """
 
     def __init__(self, line: line_models.PropellantLine):
@@ -30,7 +25,7 @@ class SingleLinePressureFedFeedSystem(feed_system_base.FeedSystem):
     def from_oxidizer_tank(
         cls,
         *,
-        oxidizer_tank: tank.Tank,
+        oxidizer_tank: tank.PropellantTank,
         line_resistance: line_models.LineResistance = line_models.LOSSLESS_LINE,
     ) -> "SingleLinePressureFedFeedSystem":
         """
@@ -54,14 +49,3 @@ class SingleLinePressureFedFeedSystem(feed_system_base.FeedSystem):
     def line(self) -> line_models.PropellantLine:
         """The one line the system feeds."""
         return next(iter(self.lines.values()))
-
-    def get_head_pressures(
-        self, tank_states: Mapping[str, tank.TankFluidState]
-    ) -> dict[str, float]:
-        """
-        Return the tank pressure [Pa], keyed by line name.
-
-        Args:
-            tank_states: Tank fluid state of the line, keyed by line name.
-        """
-        return {self.line.name: tank_states[self.line.name].pressure}

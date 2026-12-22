@@ -243,7 +243,7 @@ class PropellantLine:
 
     name: str
     role: propellant_components.ComponentRole
-    tank: tank_models.Tank
+    tank: tank_models.PropellantTank
     resistance: LineResistance = LOSSLESS_LINE
     tank_placement: TankPlacement | None = None
 
@@ -278,7 +278,7 @@ class PropellantLine:
         Tank walls are not included.
 
         Args:
-            tank_state: State of the fluid in the tank, from `Tank.get_state`.
+            tank_state: State of the fluid in the tank, from its `get_state`.
             placement: Bore and aft end of the volume the fluid fills.
 
         Returns:

@@ -18,6 +18,8 @@ class BiliquidSimulationResult(
     """Simulation result for a biliquid engine run."""
 
     fluid_mass_per_line: dict[str, simulation_results.SimulationResultArray]
+    # cumulative pressurant delivered to each tank [kg], zero if self-pressurized
+    pressurant_mass_per_line: dict[str, simulation_results.SimulationResultArray]
     # injector flow of each line [kg/s], zero once the feed has stopped
     mass_flow_rate_per_line: dict[str, simulation_results.SimulationResultArray]
     # NaN where either side has stopped flowing
@@ -40,6 +42,10 @@ class BiliquidSimulationResult(
         }
         return {
             "fluid_mass_per_line": fluid_mass_per_line,
+            "pressurant_mass_per_line": {
+                name: np.asarray(series)
+                for name, series in state.pressurant_mass_per_line.items()
+            },
             "mass_flow_rate_per_line": {
                 name: np.asarray(series)
                 for name, series in state.mass_flow_rate_per_line.items()
@@ -94,6 +100,18 @@ class BiliquidSimulationResult(
         print("\nPROPELLANT REMAINING (kg)", file=file)
         label_width = max(len(name) for name in self.final_fluid_mass_per_line)
         for name, mass in self.final_fluid_mass_per_line.items():
+            print(
+                f"  {name.capitalize() + ':':<{label_width + 1}} {mass:.4f}", file=file
+            )
+
+        pressurant_masses = {
+            name: series[-1]
+            for name, series in self.pressurant_mass_per_line.items()
+            if series[-1] > 0.0
+        }
+        if pressurant_masses:
+            print("\nPRESSURANT USED (kg)", file=file)
+        for name, mass in pressurant_masses.items():
             print(
                 f"  {name.capitalize() + ':':<{label_width + 1}} {mass:.4f}", file=file
             )

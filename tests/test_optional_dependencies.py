@@ -162,6 +162,18 @@ def test_tank_construction_names_the_liquid_extra():
 
 
 @skip_if_installed("CoolProp")
+def test_pressure_regulator_construction_names_the_liquid_extra():
+    import machwave.models.feed_systems.regulated_tank as regulated_tank_models
+
+    with pytest.raises(ImportError, match=rf"machwave\[{extras.LIQUID}\]"):
+        regulated_tank_models.IdealPressureRegulator(
+            setpoint_pressure=7.0e6,
+            pressurant_name="Nitrogen",
+            delivery_temperature=293.15,
+        )
+
+
+@skip_if_installed("CoolProp")
 def test_saturated_liquid_component_names_the_liquid_extra():
     import machwave.models.propellants.components as propellant_components
 
