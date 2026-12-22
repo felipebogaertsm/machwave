@@ -43,12 +43,10 @@ def build_apcp_motor() -> tuple[
     motors_models.SolidMotor, machwave_simulation.InternalBallisticsSimulationParams
 ]:
     """MIT Cherry Limeade APCP motor with five identical BATES segments."""
-    grain = grain_models.Grain(spacing=0.01)
     bates_segment = BatesSegmentFactory.build(
         outer_diameter=0.085, core_diameter=0.035, length=0.150
     )
-    for _ in range(5):
-        grain.add_segment(bates_segment)
+    grain = grain_models.Grain(segments=[bates_segment] * 5, spacing=0.01)
 
     thrust_chamber = SolidMotorThrustChamberFactory.build(
         nozzle=NozzleFactory.build(
@@ -83,12 +81,10 @@ def build_kappa_rnakka_motor() -> tuple[
     motors_models.SolidMotor, machwave_simulation.InternalBallisticsSimulationParams
 ]:
     """Richard Nakka's Kappa motor (KNDX, four BATES segments)."""
-    grain = grain_models.Grain(spacing=5e-3)
     bates_segment = BatesSegmentFactory.build(
         outer_diameter=55e-3, core_diameter=19e-3, length=101.6e-3
     )
-    for _ in range(4):
-        grain.add_segment(bates_segment)
+    grain = grain_models.Grain(segments=[bates_segment] * 4, spacing=5e-3)
 
     thrust_chamber = SolidMotorThrustChamberFactory.build(
         nozzle=NozzleFactory.build(
@@ -122,12 +118,10 @@ def build_nero_motor() -> tuple[
     motors_models.SolidMotor, machwave_simulation.InternalBallisticsSimulationParams
 ]:
     """Supernova Rocketry Nero motor (KNDX, four BATES segments)."""
-    grain = grain_models.Grain(spacing=10e-3)
     bates_segment = BatesSegmentFactory.build(
         outer_diameter=41e-3, core_diameter=15e-3, length=67.5e-3
     )
-    for _ in range(4):
-        grain.add_segment(bates_segment)
+    grain = grain_models.Grain(segments=[bates_segment] * 4, spacing=10e-3)
 
     thrust_chamber = SolidMotorThrustChamberFactory.build(
         nozzle=NozzleFactory.build(
@@ -165,16 +159,17 @@ def build_finocyl_motor() -> tuple[
     Short grain so the fast marching method grid and per-step cost stay small,
     for exercising the 3D solid path (including tail-off past burnout).
     """
-    grain = grain_models.Grain()
-    grain.add_segment(
-        FinocylGrainSegmentFactory.build(
-            length=0.05,
-            outer_diameter=0.05,
-            core_diameter=0.02,
-            number_of_fins=4,
-            fin_length=0.008,
-            fin_width=0.003,
-        )
+    grain = grain_models.Grain(
+        segments=[
+            FinocylGrainSegmentFactory.build(
+                length=0.05,
+                outer_diameter=0.05,
+                core_diameter=0.02,
+                number_of_fins=4,
+                fin_length=0.008,
+                fin_width=0.003,
+            )
+        ]
     )
 
     thrust_chamber = SolidMotorThrustChamberFactory.build(
@@ -223,9 +218,7 @@ def build_rocketpy_example_motor(
                 outer_diameter=0.085, core_diameter=0.035, length=0.150
             )
         ] * 4
-    grain = grain_models.Grain(spacing=0.01)
-    for segment in segments:
-        grain.add_segment(segment)
+    grain = grain_models.Grain(segments=segments, spacing=0.01)
 
     thrust_chamber = SolidMotorThrustChamberFactory.build(
         nozzle=NozzleFactory.build(

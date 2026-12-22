@@ -21,8 +21,7 @@ class SolidMotorFactory:
     def build(cls, **overrides: Any) -> motors_models.SolidMotor:
         grain = overrides.pop("grain", None)
         if grain is None:
-            grain = grain_models.Grain()
-            grain.add_segment(BatesSegmentFactory.build())
+            grain = grain_models.Grain(segments=[BatesSegmentFactory.build()])
 
         propellant = overrides.pop("propellant", None) or solid_propellants.KNDX
         thrust_chamber = (

@@ -18,17 +18,13 @@ import machwave.simulation as simulation
 def main():
     propellant = formulations.solid.KNDX
 
-    grain = grain_models.Grain(spacing=10e-3)
     bates_segment = grain_models.geometries.BatesSegment(
         outer_diameter=41e-3,
         core_diameter=15e-3,
         length=67.5e-3,
     )
 
-    grain.add_segment(bates_segment)
-    grain.add_segment(bates_segment)
-    grain.add_segment(bates_segment)
-    grain.add_segment(bates_segment)
+    grain = grain_models.Grain(segments=[bates_segment] * 4, spacing=10e-3)
 
     nozzle = thrust_chamber_models.Nozzle(
         throat_diameter=9.5e-3,

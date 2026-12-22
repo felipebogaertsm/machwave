@@ -1,5 +1,6 @@
 import inspect
 import math
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -9,30 +10,34 @@ import machwave.models.grain.segment as grain_segment
 class Grain:
     """Assembly of one or more grain segments."""
 
-    def __init__(self, spacing: float = 0.0) -> None:
+    def __init__(
+        self,
+        segments: Sequence[grain_segment.GrainSegment],
+        spacing: float = 0.0,
+    ) -> None:
         """
         Initialize a grain assembly.
 
         Args:
+            segments: Grain segments, ordered from the bulkhead to the nozzle.
             spacing: Distance between segments [m]. Default is 0.0 (no spacing).
-        """
-        self.segments: list[grain_segment.GrainSegment] = []
-        self.spacing = spacing
-
-    def add_segment(self, new_segment: grain_segment.GrainSegment) -> None:
-        """
-        Add a new segment to the grain.
-
-        Args:
-            new_segment: The new segment to be added.
 
         Raises:
-            TypeError: If `new_segment` is not a `GrainSegment` instance.
+            ValueError: If `segments` is empty.
+            TypeError: If an item of `segments` is not a `GrainSegment`.
         """
-        if isinstance(new_segment, grain_segment.GrainSegment):
-            self.segments.append(new_segment)
-        else:
-            raise TypeError("Argument is not a GrainSegment class instance")
+        if not segments:
+            raise ValueError("Grain needs at least one segment, got 0.")
+        for index, segment in enumerate(segments):
+            if not isinstance(segment, grain_segment.GrainSegment):
+                raise TypeError(
+                    f"segments[{index}] must be a GrainSegment, "
+                    f"got {type(segment).__name__}."
+                )
+
+        # the Monte Carlo parameter search enters lists but not tuples
+        self.segments: list[grain_segment.GrainSegment] = list(segments)
+        self.spacing = spacing
 
     def get_propellant_mass_per_segment(
         self, *, web_distance: float, ideal_density: float
@@ -109,13 +114,7 @@ class Grain:
             to nozzle), with positive x pointing toward bulkhead. Add
             `SolidMotorThrustChamber.nozzle_exit_to_grain_port_distance` to
             reach the motor frame, which is measured from the nozzle exit.
-
-        Raises:
-            ValueError: If no segments are found in the grain.
         """
-        if not self.segments:
-            raise ValueError("No segments found, cannot compute CoG.")
-
         volumes = (
             self.get_propellant_volume_per_segment(web_distance)
             if volume_per_segment is None
@@ -125,7 +124,7 @@ class Grain:
 
         weighted_cogs = []
         global_cogs = []
-        # Iterate segments in reverse order (last added is closest to port)
+        # Iterate segments in reverse order (the last one is closest to port)
         axial_position = 0.0
 
         for index in reversed(range(self.segment_count)):
@@ -187,13 +186,7 @@ class Grain:
             Coordinate system: origin at grain's center of gravity, with x-axis
             in the axial direction (toward bulkhead) and y-/z-axes in the
             radial plane.
-
-        Raises:
-            ValueError: If no segments are found in the grain.
         """
-        if not self.segments:
-            raise ValueError("No segments found, cannot compute moment of inertia.")
-
         volumes = (
             self.get_propellant_volume_per_segment(web_distance)
             if volume_per_segment is None
@@ -207,7 +200,7 @@ class Grain:
         total_inertia = np.zeros((3, 3), dtype=np.float64)
 
         axial_position = 0.0
-        for index in reversed(range(self.segment_count)):  # last added is at the port
+        for index in reversed(range(self.segment_count)):  # the last one is at the port
             segment = self.segments[index]
             local_cog = segment.get_center_of_gravity(web_distance=web_distance)
 

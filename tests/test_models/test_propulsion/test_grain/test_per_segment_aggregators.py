@@ -9,30 +9,28 @@ from tests.factories import BatesSegmentFactory
 
 @pytest.fixture
 def mixed_grain():
-    grain = grain_models.Grain(spacing=0.0)
-    grain.add_segment(
-        BatesSegmentFactory.build(
-            outer_diameter=0.10,
-            core_diameter=0.04,
-            length=0.20,
-            density_ratio=1.0,
-        )
-    )
-    grain.add_segment(
-        BatesSegmentFactory.build(
-            outer_diameter=0.10,
-            core_diameter=0.05,
-            length=0.18,
-            density_ratio=0.95,
-        )
-    )
-    grain.add_segment(
-        BatesSegmentFactory.build(
-            outer_diameter=0.10,
-            core_diameter=0.06,
-            length=0.16,
-            density_ratio=0.90,
-        )
+    grain = grain_models.Grain(
+        segments=[
+            BatesSegmentFactory.build(
+                outer_diameter=0.10,
+                core_diameter=0.04,
+                length=0.20,
+                density_ratio=1.0,
+            ),
+            BatesSegmentFactory.build(
+                outer_diameter=0.10,
+                core_diameter=0.05,
+                length=0.18,
+                density_ratio=0.95,
+            ),
+            BatesSegmentFactory.build(
+                outer_diameter=0.10,
+                core_diameter=0.06,
+                length=0.16,
+                density_ratio=0.90,
+            ),
+        ],
+        spacing=0.0,
     )
     return grain
 

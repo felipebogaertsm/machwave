@@ -16,24 +16,24 @@ def main():
     propellant = formulations.solid.KNSB_NAKKA
 
     grain = grain_models.Grain(
-        spacing=montecarlo.MonteCarloParameter(0.010, spread=0.005),
-    )
-    for _ in range(4):
-        grain.add_segment(
+        segments=[
             grain_models.geometries.BatesSegment(
                 outer_diameter=montecarlo.MonteCarloParameter(0.115, spread=0.002),
                 core_diameter=montecarlo.MonteCarloParameter(0.045, spread=0.002),
                 length=montecarlo.MonteCarloParameter(0.200, spread=0.005),
             )
-        )
-    for _ in range(3):
-        grain.add_segment(
+            for _ in range(4)
+        ]
+        + [
             grain_models.geometries.BatesSegment(
                 outer_diameter=montecarlo.MonteCarloParameter(0.115, spread=0.002),
                 core_diameter=montecarlo.MonteCarloParameter(0.060, spread=0.002),
                 length=montecarlo.MonteCarloParameter(0.200, spread=0.005),
             )
-        )
+            for _ in range(3)
+        ],
+        spacing=montecarlo.MonteCarloParameter(0.010, spread=0.005),
+    )
 
     nozzle = thrust_chamber_models.Nozzle(
         throat_diameter=0.037,

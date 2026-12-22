@@ -20,16 +20,13 @@ We stack three identical BATES segments, 10 mm apart:
 ```python
 from machwave import grain as grain_models
 
-grain = grain_models.Grain(spacing=10e-3)
-
 bates_segment = grain_models.geometries.BatesSegment(
     outer_diameter=65e-3,
     core_diameter=22e-3,
     length=100e-3,
 )
 
-for _ in range(3):
-    grain.add_segment(bates_segment)
+grain = grain_models.Grain(segments=[bates_segment] * 3, spacing=10e-3)
 ```
 
 ## 3. Build the thrust chamber

@@ -14,7 +14,6 @@ import machwave.simulation as simulation
 def main():
     propellant = formulations.solid.KNSB_NAKKA
 
-    grain = grain_models.Grain()
     finocyl_segment = grain_models.geometries.FinocylGrainSegment(
         length=0.300,
         outer_diameter=0.090,
@@ -24,7 +23,7 @@ def main():
         fin_width=0.006,
         finned_length=0.300,
     )
-    grain.add_segment(finocyl_segment)
+    grain = grain_models.Grain(segments=[finocyl_segment])
 
     nozzle = thrust_chamber_models.Nozzle(
         throat_diameter=0.034,

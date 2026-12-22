@@ -146,9 +146,8 @@ class TestFMM3DGrainMultiSegmentMomentOfInertia:
 
     def test_single_segment_grain_moi(self, segment_factory, geometry_name):
         """Test MOI for a grain with a single 3D segment."""
-        grain = grain_models.Grain(spacing=0.0)
         segment = segment_factory(length=0.02, outer_diameter=0.1)
-        grain.add_segment(segment)
+        grain = grain_models.Grain(segments=[segment], spacing=0.0)
 
         ideal_density = 1800.0
         grain_moi = grain.get_moment_of_inertia(
@@ -164,12 +163,10 @@ class TestFMM3DGrainMultiSegmentMomentOfInertia:
 
     def test_two_segments_equal_moi(self, segment_factory, geometry_name):
         """Test MOI for two identical 3D segments."""
-        grain = grain_models.Grain(spacing=0.0)
         segment1 = segment_factory(length=0.02, outer_diameter=0.1)
         segment2 = segment_factory(length=0.02, outer_diameter=0.1)
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
+        grain = grain_models.Grain(segments=[segment1, segment2], spacing=0.0)
 
         ideal_density = 1800.0
         inertia_tensor = grain.get_moment_of_inertia(
@@ -196,11 +193,12 @@ class TestFMM3DGrainMultiSegmentMomentOfInertia:
 
     def test_three_segments_with_spacing(self, segment_factory, geometry_name):
         """Test MOI for three 3D segments with spacing."""
-        grain = grain_models.Grain(spacing=0.005)  # 5mm spacing
-
-        for _ in range(3):
-            segment = segment_factory(length=0.02, outer_diameter=0.1)
-            grain.add_segment(segment)
+        grain = grain_models.Grain(
+            segments=[
+                segment_factory(length=0.02, outer_diameter=0.1) for _ in range(3)
+            ],
+            spacing=0.005,  # 5mm spacing
+        )
 
         ideal_density = 1800.0
         inertia_tensor = grain.get_moment_of_inertia(
@@ -218,11 +216,12 @@ class TestFMM3DGrainMultiSegmentMomentOfInertia:
         self, segment_factory, geometry_name
     ):
         """Test that total MOI decreases as multi-segment grain burns."""
-        grain = grain_models.Grain(spacing=0.0)
-
-        for _ in range(2):
-            segment = segment_factory(length=0.02, outer_diameter=0.1)
-            grain.add_segment(segment)
+        grain = grain_models.Grain(
+            segments=[
+                segment_factory(length=0.02, outer_diameter=0.1) for _ in range(2)
+            ],
+            spacing=0.0,
+        )
 
         ideal_density = 1800.0
         web_thickness = grain.segments[0].get_web_thickness()
@@ -244,18 +243,18 @@ class TestFMM3DGrainMultiSegmentMomentOfInertia:
         ideal_density = 1800.0
 
         # Grain with no spacing
-        grain_no_spacing = grain_models.Grain(spacing=0.0)
         segment1 = segment_factory(length=0.02, outer_diameter=0.1)
         segment2 = segment_factory(length=0.02, outer_diameter=0.1)
-        grain_no_spacing.add_segment(segment1)
-        grain_no_spacing.add_segment(segment2)
+        grain_no_spacing = grain_models.Grain(
+            segments=[segment1, segment2], spacing=0.0
+        )
 
         # Grain with spacing
-        grain_with_spacing = grain_models.Grain(spacing=0.01)
         segment3 = segment_factory(length=0.02, outer_diameter=0.1)
         segment4 = segment_factory(length=0.02, outer_diameter=0.1)
-        grain_with_spacing.add_segment(segment3)
-        grain_with_spacing.add_segment(segment4)
+        grain_with_spacing = grain_models.Grain(
+            segments=[segment3, segment4], spacing=0.01
+        )
 
         moi_no_spacing = grain_no_spacing.get_moment_of_inertia(
             web_distance=0.0, ideal_density=ideal_density
@@ -278,14 +277,11 @@ class TestFMM3DGrainMultiSegmentMomentOfInertia:
         """
         Validate that parallel axis theorem is correctly applied in multi-segment grain.
         """
-        grain = grain_models.Grain(spacing=0.01)
-
         # Create two segments
         segment1 = segment_factory(length=0.02, outer_diameter=0.1)
         segment2 = segment_factory(length=0.02, outer_diameter=0.1)
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
+        grain = grain_models.Grain(segments=[segment1, segment2], spacing=0.01)
 
         ideal_density = 1800.0
         grain_moi = grain.get_moment_of_inertia(

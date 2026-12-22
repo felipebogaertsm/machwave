@@ -9,8 +9,6 @@ class TestBatesGrainCenterOfGravity:
 
     def test_single_segment_cog_position(self):
         """Test CoG with a single BATES segment of length 1.0m."""
-        grain = grain_models.Grain(spacing=0.1)  # Spacing doesn't matter with 1 segment
-
         segment = grain_geometries.BatesSegment(
             outer_diameter=117e-3,
             core_diameter=45e-3,
@@ -18,7 +16,8 @@ class TestBatesGrainCenterOfGravity:
             density_ratio=1.0,
         )
 
-        grain.add_segment(segment)
+        # Spacing doesn't matter with 1 segment
+        grain = grain_models.Grain(segments=[segment], spacing=0.1)
 
         cog = grain.get_center_of_gravity(web_distance=0.0)
 
@@ -27,8 +26,6 @@ class TestBatesGrainCenterOfGravity:
 
     def test_two_segments_equal_length_with_spacing(self):
         """Test CoG with 2 BATES segments of length 1.0m each with 0.1m spacing."""
-        grain = grain_models.Grain(spacing=0.1)
-
         segment_1 = grain_geometries.BatesSegment(
             outer_diameter=117e-3,
             core_diameter=45e-3,
@@ -43,8 +40,7 @@ class TestBatesGrainCenterOfGravity:
             density_ratio=1.0,
         )
 
-        grain.add_segment(segment_1)
-        grain.add_segment(segment_2)
+        grain = grain_models.Grain(segments=[segment_1, segment_2], spacing=0.1)
 
         cog = grain.get_center_of_gravity(web_distance=0.0)
 
@@ -53,8 +49,6 @@ class TestBatesGrainCenterOfGravity:
 
     def test_three_segments_equal_length_with_spacing(self):
         """Test CoG with 3 BATES segments of length 1.0m each with 0.2m spacing."""
-        grain = grain_models.Grain(spacing=0.2)
-
         segment1 = grain_geometries.BatesSegment(
             outer_diameter=117e-3,
             core_diameter=45e-3,
@@ -76,9 +70,7 @@ class TestBatesGrainCenterOfGravity:
             density_ratio=1.0,
         )
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
-        grain.add_segment(segment3)
+        grain = grain_models.Grain(segments=[segment1, segment2, segment3], spacing=0.2)
 
         cog = grain.get_center_of_gravity(web_distance=0.0)
 
@@ -87,8 +79,6 @@ class TestBatesGrainCenterOfGravity:
 
     def test_three_segments_variable_length_with_spacing(self):
         """Test CoG with 3 BATES segments of different lengths with 0.2m spacing."""
-        grain = grain_models.Grain(spacing=0.2)
-
         # L1 = 1.0m
         segment1 = grain_geometries.BatesSegment(
             outer_diameter=117e-3,
@@ -113,9 +103,7 @@ class TestBatesGrainCenterOfGravity:
             density_ratio=1.0,
         )
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
-        grain.add_segment(segment3)
+        grain = grain_models.Grain(segments=[segment1, segment2, segment3], spacing=0.2)
 
         cog = grain.get_center_of_gravity(web_distance=0.0)
 
@@ -139,8 +127,6 @@ class TestBatesGrainCenterOfGravity:
         Test CoG with 2 BATES segments of same length but different core
         diameters.
         """
-        grain = grain_models.Grain(spacing=0.1)
-
         # Segment 1: 45mm core diameter
         segment1 = grain_geometries.BatesSegment(
             outer_diameter=117e-3,
@@ -157,8 +143,7 @@ class TestBatesGrainCenterOfGravity:
             density_ratio=1.0,
         )
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
+        grain = grain_models.Grain(segments=[segment1, segment2], spacing=0.1)
 
         cog = grain.get_center_of_gravity(web_distance=0.0)
 
@@ -180,8 +165,6 @@ class TestBatesGrainCenterOfGravity:
         Test CoG with 2 BATES segments of same geometry but different
         densities.
         """
-        grain = grain_models.Grain(spacing=0.1)
-
         # Segment 1: full density
         segment1 = grain_geometries.BatesSegment(
             outer_diameter=117e-3,
@@ -198,8 +181,7 @@ class TestBatesGrainCenterOfGravity:
             density_ratio=0.7,
         )
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
+        grain = grain_models.Grain(segments=[segment1, segment2], spacing=0.1)
 
         cog = grain.get_center_of_gravity(web_distance=0.0)
 
@@ -223,15 +205,14 @@ class TestBatesGrainCenterOfGravity:
 
     def test_zero_mass_cog_is_initial_volume_weighted(self):
         """Zero density on unequal segments -> CoG is the initial-volume centroid."""
-        grain = grain_models.Grain(spacing=0.1)
         small = grain_geometries.BatesSegment(
             outer_diameter=117e-3, core_diameter=45e-3, length=1.0, density_ratio=0.0
         )
         big = grain_geometries.BatesSegment(
             outer_diameter=117e-3, core_diameter=45e-3, length=3.0, density_ratio=0.0
         )
-        grain.add_segment(small)  # forward, center at 3.6
-        grain.add_segment(big)  # aft, center at 1.5
+        # small is forward, center at 3.6; big is aft, center at 1.5
+        grain = grain_models.Grain(segments=[small, big], spacing=0.1)
 
         cog = grain.get_center_of_gravity(web_distance=0.0)
 
@@ -246,16 +227,16 @@ class TestBatesGrainCenterOfGravity:
         The unweighted centroid would jump ~0.5 m at the dead tail; weighting by
         initial volume keeps it continuous with the burn.
         """
-        grain = grain_models.Grain(spacing=0.1)
-        grain.add_segment(
-            grain_geometries.BatesSegment(
-                outer_diameter=117e-3, core_diameter=45e-3, length=1.0
-            )
-        )
-        grain.add_segment(
-            grain_geometries.BatesSegment(
-                outer_diameter=117e-3, core_diameter=45e-3, length=3.0
-            )
+        grain = grain_models.Grain(
+            segments=[
+                grain_geometries.BatesSegment(
+                    outer_diameter=117e-3, core_diameter=45e-3, length=1.0
+                ),
+                grain_geometries.BatesSegment(
+                    outer_diameter=117e-3, core_diameter=45e-3, length=3.0
+                ),
+            ],
+            spacing=0.1,
         )
 
         web_thickness = grain.segments[0].get_web_thickness()
@@ -267,8 +248,6 @@ class TestBatesGrainCenterOfGravity:
 
     def test_two_segments_zero_spacing(self):
         """Test CoG with 2 BATES segments with zero spacing (touching)."""
-        grain = grain_models.Grain(spacing=0.0)
-
         segment1 = grain_geometries.BatesSegment(
             outer_diameter=117e-3,
             core_diameter=45e-3,
@@ -283,8 +262,7 @@ class TestBatesGrainCenterOfGravity:
             density_ratio=1.0,
         )
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
+        grain = grain_models.Grain(segments=[segment1, segment2], spacing=0.0)
 
         cog = grain.get_center_of_gravity(web_distance=0.0)
 
@@ -296,8 +274,6 @@ class TestBatesGrainCenterOfGravity:
         Test that CoG remains constant during burn for 3 identical BATES segments.
         BATES grains are symmetric, so CoG should not change as they burn.
         """
-        grain = grain_models.Grain(spacing=0.1)
-
         segment1 = grain_geometries.BatesSegment(
             outer_diameter=117e-3,
             core_diameter=45e-3,
@@ -319,9 +295,7 @@ class TestBatesGrainCenterOfGravity:
             density_ratio=1.0,
         )
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
-        grain.add_segment(segment3)
+        grain = grain_models.Grain(segments=[segment1, segment2, segment3], spacing=0.1)
 
         # Get web thickness to test throughout burn
         web_thickness = segment1.get_web_thickness()
@@ -348,8 +322,6 @@ class TestBatesGrainCenterOfGravity:
         When the thinner segment burns out, CoG should be at center of remaining
         segment.
         """
-        grain = grain_models.Grain(spacing=0.1)
-
         # Segment 1: smaller web thickness (30mm core, wt ≈ 21.75mm)
         segment1 = grain_geometries.BatesSegment(
             outer_diameter=73.5e-3,
@@ -366,8 +338,7 @@ class TestBatesGrainCenterOfGravity:
             density_ratio=1.0,
         )
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
+        grain = grain_models.Grain(segments=[segment1, segment2], spacing=0.1)
 
         # Get web thickness for each segment
         wt1 = segment1.get_web_thickness()

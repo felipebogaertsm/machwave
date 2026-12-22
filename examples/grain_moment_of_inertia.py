@@ -77,16 +77,18 @@ def example_multi_segment():
     print("EXAMPLE 2: Three-Segment Grain Assembly")
     print("=" * 60)
 
-    grain = grain_models.Grain(spacing=0.010)  # 10 mm spacing
-
-    for i in range(3):
-        segment = bates_geometry.BatesSegment(
-            outer_diameter=0.117,
-            core_diameter=0.045,
-            length=0.150,
-            density_ratio=1.0,
-        )
-        grain.add_segment(segment)
+    grain = grain_models.Grain(
+        segments=[
+            bates_geometry.BatesSegment(
+                outer_diameter=0.117,
+                core_diameter=0.045,
+                length=0.150,
+                density_ratio=1.0,
+            )
+            for _ in range(3)
+        ],
+        spacing=0.010,  # 10 mm spacing
+    )
 
     ideal_density = 1800.0  # kg/m³
 
@@ -112,16 +114,18 @@ def example_burn_progression():
     print("EXAMPLE 3: MOI Evolution During Burn")
     print("=" * 60)
 
-    grain = grain_models.Grain(spacing=0.005)
-
-    for _ in range(2):
-        segment = bates_geometry.BatesSegment(
-            outer_diameter=0.117,
-            core_diameter=0.045,
-            length=0.200,
-            density_ratio=1.0,
-        )
-        grain.add_segment(segment)
+    grain = grain_models.Grain(
+        segments=[
+            bates_geometry.BatesSegment(
+                outer_diameter=0.117,
+                core_diameter=0.045,
+                length=0.200,
+                density_ratio=1.0,
+            )
+            for _ in range(2)
+        ],
+        spacing=0.005,
+    )
 
     ideal_density = 1800.0
     web_thickness = grain.segments[0].get_web_thickness()
@@ -151,8 +155,6 @@ def example_asymmetric_grain():
     print("EXAMPLE 4: Asymmetric Grain (Different Density Ratios)")
     print("=" * 60)
 
-    grain = grain_models.Grain(spacing=0.0)
-
     # First segment: full density
     segment1 = bates_geometry.BatesSegment(
         outer_diameter=0.117,
@@ -169,8 +171,7 @@ def example_asymmetric_grain():
         density_ratio=0.8,
     )
 
-    grain.add_segment(segment1)
-    grain.add_segment(segment2)
+    grain = grain_models.Grain(segments=[segment1, segment2], spacing=0.0)
 
     ideal_density = 1800.0
     inertia_tensor = grain.get_moment_of_inertia(

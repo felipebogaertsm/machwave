@@ -53,9 +53,8 @@ class TestFMM2DGrainMultiSegmentCoG:
 
     def test_single_segment_cog_position(self, segment_factory, geometry_name):
         """Test CoG with a single 2D segment of length 1.0m."""
-        grain = grain_models.Grain(spacing=0.1)
         segment = segment_factory(length=1.0, outer_diameter=0.1)
-        grain.add_segment(segment)
+        grain = grain_models.Grain(segments=[segment], spacing=0.1)
 
         cog = grain.get_center_of_gravity(web_distance=0.0)
 
@@ -67,13 +66,10 @@ class TestFMM2DGrainMultiSegmentCoG:
         self, segment_factory, geometry_name
     ):
         """Test CoG with 2 2D segments of length 1.0m each with 0.1m spacing."""
-        grain = grain_models.Grain(spacing=0.1)
-
         segment1 = segment_factory(length=1.0, outer_diameter=0.1)
         segment2 = segment_factory(length=1.0, outer_diameter=0.1)
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
+        grain = grain_models.Grain(segments=[segment1, segment2], spacing=0.1)
 
         cog = grain.get_center_of_gravity(web_distance=0.0)
 
@@ -84,13 +80,10 @@ class TestFMM2DGrainMultiSegmentCoG:
 
     def test_two_segments_zero_spacing(self, segment_factory, geometry_name):
         """Test CoG with 2 2D segments with zero spacing (touching)."""
-        grain = grain_models.Grain(spacing=0.0)
-
         segment1 = segment_factory(length=1.0, outer_diameter=0.1)
         segment2 = segment_factory(length=1.0, outer_diameter=0.1)
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
+        grain = grain_models.Grain(segments=[segment1, segment2], spacing=0.0)
 
         cog = grain.get_center_of_gravity(web_distance=0.0)
 
@@ -105,15 +98,11 @@ class TestFMM2DGrainMultiSegmentCoG:
         Test that CoG remains relatively constant during burn for 3 identical 2D
         segments.
         """
-        grain = grain_models.Grain(spacing=0.1)
-
         segment1 = segment_factory(length=1.0, outer_diameter=0.1)
         segment2 = segment_factory(length=1.0, outer_diameter=0.1)
         segment3 = segment_factory(length=1.0, outer_diameter=0.1)
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
-        grain.add_segment(segment3)
+        grain = grain_models.Grain(segments=[segment1, segment2, segment3], spacing=0.1)
 
         web_thickness = segment1.get_web_thickness()
 
@@ -133,13 +122,10 @@ class TestFMM2DGrainMultiSegmentCoG:
 
     def test_two_segments_different_densities(self, segment_factory, geometry_name):
         """Test CoG with 2 2D segments of same geometry but different densities."""
-        grain = grain_models.Grain(spacing=0.1)
-
         segment1 = segment_factory(length=1.0, outer_diameter=0.1, density_ratio=1.0)
         segment2 = segment_factory(length=1.0, outer_diameter=0.1, density_ratio=0.7)
 
-        grain.add_segment(segment1)
-        grain.add_segment(segment2)
+        grain = grain_models.Grain(segments=[segment1, segment2], spacing=0.1)
 
         cog = grain.get_center_of_gravity(web_distance=0.0)
 

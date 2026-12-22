@@ -46,13 +46,10 @@ BATES_SIMULATION = """
     import machwave.models.thrust_chamber as thrust_chamber_models
     import machwave.simulation as simulation
 
-    grain = grain_models.Grain(spacing=10e-3)
-    for _ in range(4):
-        grain.add_segment(
-            grain_models.geometries.BatesSegment(
-                outer_diameter=41e-3, core_diameter=15e-3, length=67.5e-3
-            )
-        )
+    bates_segment = grain_models.geometries.BatesSegment(
+        outer_diameter=41e-3, core_diameter=15e-3, length=67.5e-3
+    )
+    grain = grain_models.Grain(segments=[bates_segment] * 4, spacing=10e-3)
 
     motor = motors_models.SolidMotor(
         grain=grain,
