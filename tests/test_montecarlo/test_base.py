@@ -105,9 +105,50 @@ def test_generate_scenario_randomizes_the_setpoint_of_a_regulated_tank() -> None
     assert tank.get_state(line.initial_state) == fresh_tank.get_state(
         line.initial_state
     )
-    assert tank.get_pressurant_mass_delivered(
-        1.0
-    ) == fresh_tank.get_pressurant_mass_delivered(1.0)
+
+
+def test_generate_scenario_randomizes_the_bottle_two_tanks_share() -> None:
+    initial_pressure = montecarlo.MonteCarloParameter(3.0e7, spread=1.0e6)
+    bottle = factories.PressurantBottleFactory.build(initial_pressure=initial_pressure)
+    regulator = factories.IdealPressureRegulatorFactory.build(supply=bottle)
+    lines = [
+        factories.PropellantLineFactory.build(
+            name=name, tank=factories.RegulatedTankFactory.build(regulator=regulator)
+        )
+        for name in ("oxidizer", "fuel")
+    ]
+
+    sampled_bottles = [line.tank.regulator.supply for line in _generate(lines)]
+
+    assert sampled_bottles[0] is sampled_bottles[1]
+    sampled_pressure = sampled_bottles[0].initial_pressure
+    _assert_sampled(sampled_pressure, initial_pressure)
+    fresh_bottle = factories.PressurantBottleFactory.build(
+        initial_pressure=sampled_pressure
+    )
+    assert sampled_bottles[0].get_state(0.1) == fresh_bottle.get_state(0.1)
+
+
+def test_generate_scenario_randomizes_the_ullage_of_a_regulated_tank() -> None:
+    volume = montecarlo.MonteCarloParameter(0.01, spread=1.0e-4)
+    regulator = factories.IdealPressureRegulatorFactory.build(
+        supply=factories.PressurantBottleFactory.build()
+    )
+    line = factories.PropellantLineFactory.build(
+        tank=factories.RegulatedTankFactory.build(volume=volume, regulator=regulator)
+    )
+
+    tank = _generate(line).tank
+
+    fresh_tank = factories.RegulatedTankFactory.build(
+        volume=tank.volume, regulator=regulator
+    )
+    expansion = tank.get_ullage_expansion(line.initial_state, mass_drained=1.0)
+    fresh_expansion = fresh_tank.get_ullage_expansion(
+        line.initial_state, mass_drained=1.0
+    )
+    assert expansion.initial_volume == fresh_expansion.initial_volume
+    assert expansion.gas_mass == fresh_expansion.gas_mass
 
 
 def test_generate_scenario_randomizes_the_loss_coefficient_of_a_line() -> None:

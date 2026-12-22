@@ -34,8 +34,10 @@ def build_regulated_engine():
                     initial_fluid_mass=line.tank.initial_fluid_mass,
                     regulator=factories.IdealPressureRegulatorFactory.build(
                         setpoint_pressure=SETPOINT_PRESSURES[name],
-                        pressurant_name=PRESSURANT_NAMES[name],
-                        delivery_temperature=DELIVERY_TEMPERATURE,
+                        supply=factories.UnlimitedPressurantSupplyFactory.build(
+                            pressurant_name=PRESSURANT_NAMES[name],
+                            delivery_temperature=DELIVERY_TEMPERATURE,
+                        ),
                     ),
                 ),
                 resistance=line.resistance,
@@ -92,6 +94,13 @@ def test_the_pressurant_fills_the_liquid_volume_drained(motor_and_result, name):
         rtol=1e-9,
         atol=1e-12,
     )
+
+
+def test_an_unlimited_supply_never_stops_holding_the_setpoint(motor_and_result):
+    _, result = motor_and_result
+
+    assert np.all(np.isnan(list(result.regulation_end_time_per_line.values())))
+    assert result.bottle_pressure_per_line == {}
 
 
 def test_the_report_gives_the_pressurant_used(motor_and_result):

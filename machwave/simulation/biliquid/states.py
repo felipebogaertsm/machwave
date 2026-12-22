@@ -14,6 +14,7 @@ import machwave.core.mass_balance as mass_balance
 import machwave.core.solvers.rk4 as rk4
 import machwave.models.feed_systems.base as feed_system_base
 import machwave.models.feed_systems.lines as line_models
+import machwave.models.feed_systems.pressurant as pressurant_models
 import machwave.models.feed_systems.tank as tank_models
 import machwave.models.motors as motors
 import machwave.models.propellants.components as propellant_components
@@ -141,6 +142,10 @@ class BiliquidEngineState(simulation_states.MotorState):
         self.pressurant_mass_per_line: dict[
             str, simulation_states.SimulationStateArray
         ] = {name: [0.0] for name in self.lines}
+        # None while a tank has not drained and for one that pressurizes itself [Pa]
+        self.ullage_pressure_per_line: dict[str, float | None] = {
+            name: state.ullage_pressure for name, state in initial_states.items()
+        }
 
         # Second state variable of a tank running an energy balance, which the
         # integrator carries beside the mass. An isothermal tank has none.
@@ -157,6 +162,20 @@ class BiliquidEngineState(simulation_states.MotorState):
         self.tank_temperature_per_line: dict[
             str, simulation_states.SimulationStateArray
         ] = {name: [] for name in self.lines}
+        bottle_line_names = [
+            name
+            for name, tank in feed_system.regulated_tanks.items()
+            if isinstance(tank.regulator.supply, pressurant_models.PressurantBottle)
+        ]
+        self.bottle_pressure_per_line: dict[
+            str, simulation_states.SimulationStateArray
+        ] = {name: [] for name in bottle_line_names}
+        self.bottle_temperature_per_line: dict[
+            str, simulation_states.SimulationStateArray
+        ] = {name: [] for name in bottle_line_names}
+        self.regulation_end_time_per_line: dict[str, float] = {
+            name: math.nan for name in feed_system.regulated_tanks
+        }
         self.oxidizer_to_fuel_ratio: simulation_states.SimulationStateArray = []
 
         self.propellant_cog: list[npt.NDArray[np.float64]] = []
@@ -214,6 +233,8 @@ class BiliquidEngineState(simulation_states.MotorState):
             name: line_models.LineState(
                 fluid_mass=fluid_masses[name],
                 internal_energy=self.internal_energy_per_line[name],
+                pressurant_mass=self.pressurant_mass_per_line[name][-1],
+                ullage_pressure=self.ullage_pressure_per_line[name],
             )
             for name in self.lines
         }
@@ -238,6 +259,7 @@ class BiliquidEngineState(simulation_states.MotorState):
         for name in self.lines:
             self.tank_pressure_per_line[name].append(head_pressures[name])
             self.tank_temperature_per_line[name].append(tank_temperatures[name])
+        self._record_pressurization(time, line_states, tank_states)
 
         is_feeding = (
             not self.end_burn
@@ -372,16 +394,17 @@ class BiliquidEngineState(simulation_states.MotorState):
         self.chamber_pressure.append(new_chamber_pressure)
         self.chamber_pressure_substep_count.append(substep_count)
 
-        new_fluid_masses = {
-            name: fluid_masses[name] - mass_consumed[name] for name in self.lines
-        }
-        new_volumes = feed_system.get_tank_volumes(new_fluid_masses)
+        new_line_states = feed_system.get_drained_line_states(
+            line_states, mass_consumed
+        )
+        new_volumes = feed_system.get_tank_volumes(
+            {name: state.fluid_mass for name, state in new_line_states.items()}
+        )
         for name, line in self.lines.items():
-            self.fluid_mass_per_line[name].append(new_fluid_masses[name])
-            self.pressurant_mass_per_line[name].append(
-                self.pressurant_mass_per_line[name][-1]
-                + line.tank.get_pressurant_mass_delivered(mass_consumed[name])
-            )
+            new_line_state = new_line_states[name]
+            self.fluid_mass_per_line[name].append(new_line_state.fluid_mass)
+            self.pressurant_mass_per_line[name].append(new_line_state.pressurant_mass)
+            self.ullage_pressure_per_line[name] = new_line_state.ullage_pressure
             self.internal_energy_per_line[name] = self._drain_internal_energy(
                 tank=line.tank,
                 tank_state=tank_states[name],
@@ -389,6 +412,27 @@ class BiliquidEngineState(simulation_states.MotorState):
                 mass_drained=mass_consumed[name],
                 swept_volume=new_volumes[name] - tank_states[name].volume,
             )
+
+    def _record_pressurization(
+        self,
+        time: float,
+        line_states: Mapping[str, line_models.LineState],
+        tank_states: Mapping[str, tank_models.TankFluidState],
+    ) -> None:
+        """Record every pressurant bottle and the time each regulator stops holding."""
+        feed_system = self.motor.feed_system
+        supply_states = feed_system.get_pressurant_supply_states(line_states)
+        for name in self.bottle_pressure_per_line:
+            self.bottle_pressure_per_line[name].append(supply_states[name].pressure)
+            self.bottle_temperature_per_line[name].append(
+                supply_states[name].temperature
+            )
+        for name, tank in feed_system.regulated_tanks.items():
+            if (
+                math.isnan(self.regulation_end_time_per_line[name])
+                and tank_states[name].pressure < tank.regulator.setpoint_pressure
+            ):
+                self.regulation_end_time_per_line[name] = time
 
     def _get_vapor_head_states(
         self,

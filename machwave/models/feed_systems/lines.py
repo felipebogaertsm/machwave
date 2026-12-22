@@ -21,10 +21,16 @@ class LineState:
         fluid_mass: Mass of fluid left in the tank [kg].
         internal_energy: Internal energy of that fluid [J]. None for an
             isothermal tank, which runs no energy balance.
+        pressurant_mass: Pressurant mass delivered to the tank so far [kg].
+        ullage_pressure: Pressure of the pressurant in a regulated tank [Pa]. None
+            before the first step, where the tank is at its setpoint, and for a tank
+            that pressurizes itself.
     """
 
     fluid_mass: float
     internal_energy: float | None = None
+    pressurant_mass: float = 0.0
+    ullage_pressure: float | None = None
 
     def __post_init__(self) -> None:
         if self.fluid_mass < 0.0:

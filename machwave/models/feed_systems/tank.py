@@ -147,7 +147,7 @@ class PropellantTank(abc.ABC):
         Resolve the fluid in the tank at a line state.
 
         Args:
-            line_state: Fluid mass and internal energy of the line.
+            line_state: State of the line the tank feeds.
             volume: Volume the fluid fills [m^3]. None for the tank volume.
 
         Returns:
@@ -168,18 +168,6 @@ class PropellantTank(abc.ABC):
 
         Returns:
             Specific enthalpy of the leaving fluid [J/kg].
-        """
-
-    @abc.abstractmethod
-    def get_pressurant_mass_delivered(self, mass_drained: float) -> float:
-        """
-        Return the pressurant that enters the tank as propellant drains [kg].
-
-        Args:
-            mass_drained: Propellant mass drained from the tank [kg].
-
-        Returns:
-            Pressurant mass [kg]. Zero for a self-pressurized tank.
         """
 
 
@@ -581,10 +569,6 @@ class Tank(PropellantTank):
         vapor_enthalpy = self._coolprop.get_saturated_vapor_enthalpy(temperature)
         liquid_fraction = tank_state.liquid_mass / mass_drained
         return vapor_enthalpy + liquid_fraction * (liquid_enthalpy - vapor_enthalpy)
-
-    def get_pressurant_mass_delivered(self, mass_drained: float) -> float:
-        """Return zero, since the tank pressurizes itself [kg]."""
-        return 0.0
 
     def _get_deprecated_query_state(
         self,

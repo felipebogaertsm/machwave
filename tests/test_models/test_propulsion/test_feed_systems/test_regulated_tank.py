@@ -13,6 +13,7 @@ from tests.factories import (
     StackedTankPressureFedFeedSystemFactory,
     TankFactory,
     TankPlacementFactory,
+    UnlimitedPressurantSupplyFactory,
 )
 
 TEMPERATURE = 298.15
@@ -58,28 +59,42 @@ def test_an_empty_tank_delivers_no_fluid():
 def test_the_pressurant_density_is_near_the_ideal_gas(
     pressurant_name, gas_constant, compressibility_factor
 ):
-    regulator = IdealPressureRegulatorFactory.build(pressurant_name=pressurant_name)
+    supply = UnlimitedPressurantSupplyFactory.build(pressurant_name=pressurant_name)
+    regulator = IdealPressureRegulatorFactory.build(supply=supply)
 
-    assert regulator.get_pressurant_density() == pytest.approx(
+    assert regulator.get_delivery_density(supply.get_state(0.0)) == pytest.approx(
         SETPOINT_PRESSURE / (compressibility_factor * gas_constant * 293.15), rel=0.01
     )
 
 
 def test_the_pressurant_fills_the_volume_the_liquid_leaves():
-    tank = RegulatedTankFactory.build()
+    line = PropellantLineFactory.build(tank=RegulatedTankFactory.build())
+    feed_system = feed_systems_models.PressureFedFeedSystem([line])
     volume_drained = 1.0e-3
     liquid_density = CP.PropsSI("D", "T", TEMPERATURE, "P", SETPOINT_PRESSURE, "N2O")
     pressurant_density = CP.PropsSI(
         "D", "T", 293.15, "P", SETPOINT_PRESSURE, "Nitrogen"
     )
 
-    assert tank.get_pressurant_mass_delivered(
-        liquid_density * volume_drained
-    ) == pytest.approx(pressurant_density * volume_drained, rel=1e-12)
+    line_states = feed_system.get_drained_line_states(
+        {line.name: line.initial_state}, {line.name: liquid_density * volume_drained}
+    )
+
+    assert line_states[line.name].pressurant_mass == pytest.approx(
+        pressurant_density * volume_drained, rel=1e-12
+    )
 
 
 def test_a_self_pressurized_tank_takes_no_pressurant():
-    assert TankFactory.build().get_pressurant_mass_delivered(1.0) == 0.0
+    line = PropellantLineFactory.build(tank=TankFactory.build())
+    feed_system = feed_systems_models.PressureFedFeedSystem([line])
+
+    line_states = feed_system.get_drained_line_states(
+        {line.name: line.initial_state}, {line.name: 1.0}
+    )
+
+    assert line_states[line.name].fluid_mass == 4.0
+    assert line_states[line.name].pressurant_mass == 0.0
 
 
 def test_the_energy_of_the_liquid_matches_its_outflow_enthalpy():
@@ -144,15 +159,32 @@ def test_the_tank_rejects_a_setpoint_at_the_saturation_pressure():
     ("overrides", "match"),
     [
         ({"setpoint_pressure": 0.0}, "setpoint_pressure must be strictly positive"),
-        ({"delivery_temperature": 0.0}, "delivery_temperature must be strictly"),
-        ({"pressurant_name": "unobtainium"}, "recognized by CoolProp"),
-        # liquid at 70 bar and 293.15 K
-        ({"pressurant_name": "CarbonDioxide"}, "is a gas only below its saturation"),
+        # carbon dioxide is a liquid at 70 bar and 293.15 K
+        (
+            {
+                "supply": UnlimitedPressurantSupplyFactory.build(
+                    pressurant_name="CarbonDioxide"
+                )
+            },
+            "is not a gas",
+        ),
     ],
 )
 def test_the_regulator_rejects_invalid_inputs(overrides, match):
     with pytest.raises(ValueError, match=match):
         IdealPressureRegulatorFactory.build(**overrides)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "match"),
+    [
+        ({"delivery_temperature": 0.0}, "delivery_temperature must be strictly"),
+        ({"pressurant_name": "unobtainium"}, "recognized by CoolProp"),
+    ],
+)
+def test_the_unlimited_supply_rejects_invalid_inputs(overrides, match):
+    with pytest.raises(ValueError, match=match):
+        UnlimitedPressurantSupplyFactory.build(**overrides)
 
 
 @pytest.mark.parametrize("tank_name", ["oxidizer_tank", "fuel_tank"])
