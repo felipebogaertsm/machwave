@@ -47,23 +47,21 @@ class PressurantTankFactory:
         return pressurant_models.PressurantTank(**kwargs)
 
 
-class IdealPressureRegulatorFactory:
+class PressureRegulatorFactory:
     @classmethod
-    def build(cls, **overrides: Any) -> regulated_tank_models.IdealPressureRegulator:
+    def build(cls, **overrides: Any) -> regulated_tank_models.PressureRegulator:
         supply = (
             overrides.pop("supply", None) or UnlimitedPressurantSupplyFactory.build()
         )
         kwargs: dict[str, Any] = dict(setpoint_pressure=7.0e6, supply=supply)
         kwargs.update(overrides)
-        return regulated_tank_models.IdealPressureRegulator(**kwargs)
+        return regulated_tank_models.PressureRegulator(**kwargs)
 
 
 class RegulatedTankFactory:
     @classmethod
     def build(cls, **overrides: Any) -> regulated_tank_models.RegulatedTank:
-        regulator = (
-            overrides.pop("regulator", None) or IdealPressureRegulatorFactory.build()
-        )
+        regulator = overrides.pop("regulator", None) or PressureRegulatorFactory.build()
         kwargs: dict[str, Any] = dict(
             fluid_name="N2O",
             volume=0.01,

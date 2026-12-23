@@ -18,6 +18,9 @@ INTERNAL_ENERGY_TOLERANCE = 1.0  # [J/kg]
 # the saturation curve is undefined at the critical point itself
 CRITICAL_TEMPERATURE_BRACKET_MARGIN = 1e-8  # [-]
 DOME_TEMPERATURE_TOLERANCE = 1e-10  # [K]
+# the flashes are unreliable close to the critical point
+GAS_TEMPERATURE_BRACKET_MARGIN = 0.01  # [-]
+GAS_TEMPERATURE_TOLERANCE = 1e-10  # [K]
 
 
 @functools.cache
@@ -479,6 +482,71 @@ class CoolPropService:
         state = self._get_abstract_state()
         state.update(CP.DmassSmass_INPUTS, density, entropy)
         return state.T(), state.p()
+
+    def get_temperature_and_density_at_pressure_enthalpy(
+        self, pressure: float, enthalpy: float
+    ) -> tuple[float, float]:
+        """
+        Get the temperature and density at a pressure and specific enthalpy.
+
+        CoolProp can fail to resolve a gas just below its critical pressure. The
+        temperature is then solved from the enthalpy at the pressure.
+
+        Args:
+            pressure: Pressure [Pa].
+            enthalpy: Specific enthalpy [J/kg].
+
+        Returns:
+            Tuple of temperature [K] and density [kg/m^3].
+
+        Raises:
+            ValueError: If CoolProp cannot resolve the state.
+        """
+        state = self._get_abstract_state()
+        try:
+            state.update(CP.HmassP_INPUTS, enthalpy, pressure)
+        except ValueError as error:
+            temperature = self._solve_gas_temperature(pressure, enthalpy)
+            if temperature is None:
+                raise error
+            state.update(CP.PT_INPUTS, pressure, temperature)
+        return state.T(), state.rhomass()
+
+    def _solve_gas_temperature(self, pressure: float, enthalpy: float) -> float | None:
+        """
+        Solve for the temperature of a gas at a pressure and specific enthalpy.
+
+        Args:
+            pressure: Pressure [Pa].
+            enthalpy: Specific enthalpy [J/kg].
+
+        Returns:
+            Temperature [K]. None if it is not above the critical temperature.
+        """
+        state = self._get_abstract_state()
+
+        def get_residual(temperature: float) -> float:
+            state.update(CP.PT_INPUTS, pressure, temperature)
+            return state.hmass() - enthalpy
+
+        lower_temperature = self.get_critical_temperature() * (
+            1.0 + GAS_TEMPERATURE_BRACKET_MARGIN
+        )
+        upper_temperature = state.Tmax()
+        if (
+            get_residual(lower_temperature) > 0.0
+            or get_residual(upper_temperature) < 0.0
+        ):
+            return None
+        return typing.cast(
+            float,
+            scipy.optimize.brentq(
+                get_residual,
+                lower_temperature,
+                upper_temperature,
+                xtol=GAS_TEMPERATURE_TOLERANCE,
+            ),
+        )
 
     def get_speed_of_sound_at_density_pressure(
         self, density: float, pressure: float

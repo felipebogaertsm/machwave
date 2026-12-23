@@ -2,6 +2,7 @@
 
 import dataclasses
 import functools
+import math
 import typing
 from collections.abc import Mapping
 
@@ -19,20 +20,33 @@ _DEMAND_RELATIVE_TOLERANCE = 1e-9
 _DEMAND_BRACKET_GROWTH = 1.1
 # far above a converged residual and far below the demand that cannot be met
 _DEMAND_RESIDUAL_LIMIT = 1e-6
+# far below the demand tolerance, which the ullage pressure feeds into
+_ULLAGE_PRESSURE_RELATIVE_TOLERANCE = 1e-13
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
-class IdealPressureRegulator:
+class PressureRegulator:
     """
-    Regulator that holds its setpoint at any flow while its supply is above it.
+    Regulator that holds a tank near its setpoint while its supply is above it.
 
-    Once the supply is below the setpoint, the regulator is fully open and passes the
+    The outlet pressure is linear in the flow and in the supply pressure, so the
+    coefficients hold only over the range they were fitted to. With both at zero, the
+    regulator holds the setpoint at any flow and supply pressure. Once the supply can no
+    longer give the regulated pressure, the regulator is fully open and passes the
     supply pressure.
 
+    Every tank has a regulator of its own, so tanks given the same regulator object do
+    not add up their flows.
+
     Attributes:
-        setpoint_pressure: Pressure the regulator holds in the ullage [Pa].
+        setpoint_pressure: Outlet pressure at zero flow and the initial supply pressure
+            [Pa].
         supply: Supply the regulator takes its gas from. Regulators given the same
             supply object draw from it together.
+        droop_coefficient: Fall of the outlet pressure per unit of pressurant mass flow
+            [Pa s/kg].
+        supply_pressure_coefficient: Rise of the outlet pressure per unit of fall of the
+            supply pressure [-]. No effect on an unlimited supply.
 
     References:
         NASA SP-8112 (1975). Pressurization Systems for Liquid Rockets.
@@ -40,6 +54,8 @@ class IdealPressureRegulator:
 
     setpoint_pressure: float
     supply: pressurant_models.PressurantSupply
+    droop_coefficient: float = 0.0
+    supply_pressure_coefficient: float = 0.0
 
     def __post_init__(self) -> None:
         if self.setpoint_pressure <= 0.0:
@@ -47,6 +63,11 @@ class IdealPressureRegulator:
                 "setpoint_pressure must be strictly positive, got "
                 f"{self.setpoint_pressure}"
             )
+        for name in ("droop_coefficient", "supply_pressure_coefficient"):
+            if getattr(self, name) < 0.0:
+                raise ValueError(
+                    f"{name} must be non-negative, got {getattr(self, name)}"
+                )
         self.validate_supply()
 
     def validate_supply(self) -> None:
@@ -55,7 +76,8 @@ class IdealPressureRegulator:
 
         Raises:
             ValueError: If the setpoint is not below the initial pressure of the
-                supply, or if the pressurant is not a gas at the setpoint.
+                supply, or if the pressurant is not a gas at the setpoint, before or
+                after it expands across the regulator.
         """
         supply_state = self.supply.initial_state
         if self.setpoint_pressure >= supply_state.pressure:
@@ -71,33 +93,35 @@ class IdealPressureRegulator:
                 f"{supply_state.temperature} K and a setpoint_pressure of "
                 f"{self.setpoint_pressure} Pa"
             )
+        self.supply.get_outlet_state(
+            supply_state, outlet_pressure=float(self.setpoint_pressure)
+        )
 
     def get_outlet_pressure(
-        self, supply_state: pressurant_models.PressurantSupplyState
-    ) -> float:
-        """Return the pressure the regulator delivers at a supply state [Pa]."""
-        return min(float(self.setpoint_pressure), supply_state.pressure)
-
-    def get_delivery_density(
-        self, supply_state: pressurant_models.PressurantSupplyState
+        self,
+        supply_state: pressurant_models.PressurantSupplyState,
+        *,
+        mass_flow: float = 0.0,
     ) -> float:
         """
-        Return the pressurant density as it reaches the ullage [kg/m^3].
-
-        The gas arrives at the supply temperature and the outlet pressure.
+        Return the pressure the regulator delivers [Pa].
 
         Args:
             supply_state: State of the supply the regulator draws from.
+            mass_flow: Pressurant mass flow through the regulator [kg/s].
 
         Returns:
-            Density at the outlet [kg/m^3].
+            Outlet pressure [Pa], no more than the supply pressure.
         """
-        outlet_pressure = self.get_outlet_pressure(supply_state)
-        if outlet_pressure == supply_state.pressure:
-            return supply_state.density
-        return self.supply.get_density(
-            temperature=supply_state.temperature, pressure=outlet_pressure
+        regulated_pressure = (
+            float(self.setpoint_pressure) - float(self.droop_coefficient) * mass_flow
         )
+        # an unlimited supply is always at an infinite pressure
+        if math.isfinite(supply_state.pressure):
+            regulated_pressure += float(self.supply_pressure_coefficient) * (
+                self.supply.initial_state.pressure - supply_state.pressure
+            )
+        return min(regulated_pressure, supply_state.pressure)
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
@@ -120,7 +144,8 @@ class RegulatedTank(tank_models.PropellantTank):
 
     Pressurant fills the volume the liquid leaves. The liquid stays at its loading
     temperature and its density at the setpoint, and does not evaporate into the
-    ullage. The gas in the ullage before the liquid drains is not counted as delivered.
+    ullage. The gas in the ullage before the liquid drains is at the initial supply
+    temperature and is not counted as delivered.
 
     References:
         NASA SP-8112 (1975). Pressurization Systems for Liquid Rockets.
@@ -134,7 +159,7 @@ class RegulatedTank(tank_models.PropellantTank):
         volume: float,
         temperature: float,
         initial_fluid_mass: float,
-        regulator: IdealPressureRegulator,
+        regulator: PressureRegulator,
     ) -> None:
         """
         Initialize a regulated tank.
@@ -223,7 +248,10 @@ class RegulatedTank(tank_models.PropellantTank):
             liquid_density=liquid_density,
             initial_ullage_volume=initial_ullage_volume,
             initial_ullage_mass=initial_ullage_volume
-            * self.regulator.get_delivery_density(initial_supply_state),
+            * self.regulator.supply.get_density(
+                temperature=initial_supply_state.temperature,
+                pressure=setpoint_pressure,
+            ),
         )
         return self._fluids
 
@@ -265,8 +293,8 @@ class RegulatedTank(tank_models.PropellantTank):
             raise ValueError(
                 f"the tank pressure fell to {pressure} Pa, at or below the "
                 f"saturation pressure of {self.fluid_name} at {fluids.temperature} K, "
-                f"{fluids.saturation_state.pressure} Pa; use a larger pressurant "
-                "pressurant tank or a higher initial pressure"
+                f"{fluids.saturation_state.pressure} Pa; use a smaller droop, a "
+                "larger pressurant tank or a higher initial pressure"
             )
         return tank_models.TankFluidState(
             fluid_mass=line_state.fluid_mass,
@@ -306,7 +334,11 @@ class RegulatedTank(tank_models.PropellantTank):
         return line_state.ullage_pressure
 
     def get_ullage_expansion(
-        self, line_state: "line_models.LineState", *, mass_drained: float
+        self,
+        line_state: "line_models.LineState",
+        *,
+        mass_drained: float,
+        time_step: float,
     ) -> "UllageExpansion":
         """
         Return the expansion of the ullage as liquid drains.
@@ -314,6 +346,7 @@ class RegulatedTank(tank_models.PropellantTank):
         Args:
             line_state: State of the line at the start of the step.
             mass_drained: Liquid mass that leaves the tank over the step [kg].
+            time_step: Time increment [s].
 
         Returns:
             The ullage at the start of the step and the volume the liquid leaves.
@@ -328,7 +361,22 @@ class RegulatedTank(tank_models.PropellantTank):
             initial_volume=max(0.0, fluids.initial_ullage_volume + volume_drained),
             gas_mass=fluids.initial_ullage_mass + line_state.pressurant_mass,
             swept_volume=mass_drained / fluids.liquid_density,
+            time_step=time_step,
         )
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
+class PressurantDelivery:
+    """
+    What one tank takes from its regulator over a step.
+
+    Attributes:
+        mass: Pressurant mass delivered to the ullage [kg].
+        ullage_pressure: Ullage pressure at the end of the step [Pa].
+    """
+
+    mass: float
+    ullage_pressure: float
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -336,8 +384,9 @@ class UllageExpansion:
     """
     The ullage of a regulated tank over one step, as the liquid level falls.
 
-    The gas already in the ullage expands at constant entropy, linearized about the
-    start of the step, so the error falls with the step. Gas from the supply fills the
+    The gas already in the ullage expands or is compressed at constant entropy,
+    linearized about the start of the step, and the density of the delivered gas scales
+    with the pressure, so the error falls with the step. Gas from the supply fills the
     rest, and none flows back.
 
     Attributes:
@@ -346,17 +395,19 @@ class UllageExpansion:
         initial_volume: Ullage volume at the start of the step [m^3].
         gas_mass: Pressurant mass in the ullage at the start of the step [kg].
         swept_volume: Volume the liquid leaves over the step [m^3].
+        time_step: Time increment [s].
 
     References:
         Cengel, Y. A., & Boles, M. A. (2015). Thermodynamics: An Engineering
         Approach, 8th ed., Ch. 17, for the speed of sound.
     """
 
-    regulator: IdealPressureRegulator
+    regulator: PressureRegulator
     initial_pressure: float
     initial_volume: float
     gas_mass: float
     swept_volume: float
+    time_step: float
 
     @functools.cached_property
     def _speed_of_sound(self) -> float:
@@ -364,46 +415,56 @@ class UllageExpansion:
             density=self.gas_mass / self.initial_volume, pressure=self.initial_pressure
         )
 
-    def _get_unfilled_volume(self, pressure: float) -> float:
-        """
-        Return the ullage volume its own gas leaves empty at a pressure [m^3].
+    @functools.cached_property
+    def _undelivered_pressure(self) -> float:
+        """Pressure at the end of the step if the ullage takes no gas [Pa]."""
+        if self.swept_volume <= 0.0:
+            return self.initial_pressure
+        if self.initial_volume <= 0.0:
+            return 0.0
+        final_density = self.gas_mass / (self.initial_volume + self.swept_volume)
+        density_change = final_density - self.gas_mass / self.initial_volume
+        return max(
+            0.0, self.initial_pressure + density_change * self._speed_of_sound**2
+        )
 
-        Negative where that gas would need more than the ullage volume.
-        """
-        if pressure >= self.initial_pressure or self.initial_volume <= 0.0:
+    def _get_unfilled_volume(self, pressure: float) -> float:
+        """Return the ullage volume its own gas leaves empty at a pressure [m^3]."""
+        if pressure == self.initial_pressure or self.initial_volume <= 0.0:
             return self.swept_volume
 
-        initial_density = self.gas_mass / self.initial_volume
         density = (
-            initial_density
+            self.gas_mass / self.initial_volume
             + (pressure - self.initial_pressure) / self._speed_of_sound**2
         )
         return self.initial_volume + self.swept_volume - self.gas_mass / density
 
-    def get_pressurant_demand(
+    def _get_outlet_state(
         self, supply_state: pressurant_models.PressurantSupplyState
-    ) -> float:
-        """
-        Return the pressurant the ullage takes over the step [kg].
-
-        Args:
-            supply_state: State of the supply at the end of the step.
-
-        Returns:
-            Pressurant mass [kg]. Zero where the ullage gas fills the volume itself.
-        """
-        unfilled_volume = self._get_unfilled_volume(
-            self.regulator.get_outlet_pressure(supply_state)
+    ) -> pressurant_models.PressurantSupplyState:
+        """Return the gas at the lower of the ullage and no-flow outlet pressures."""
+        return self.regulator.supply.get_outlet_state(
+            supply_state,
+            outlet_pressure=min(
+                self.initial_pressure, self.regulator.get_outlet_pressure(supply_state)
+            ),
         )
-        if unfilled_volume <= 0.0:
-            return 0.0
-        return unfilled_volume * self.regulator.get_delivery_density(supply_state)
 
-    def get_final_pressure(
-        self, supply_state: pressurant_models.PressurantSupplyState
+    def _get_demand_at_pressure(
+        self, pressure: float, outlet_state: pressurant_models.PressurantSupplyState
     ) -> float:
+        """Return the pressurant that brings the ullage to a pressure [kg]."""
+        if pressure <= self._undelivered_pressure:
+            return 0.0
+        # one flash per supply state, since the pressure changes little over a step
+        density = outlet_state.density * (pressure / outlet_state.pressure)
+        return max(0.0, self._get_unfilled_volume(pressure)) * density
+
+    def get_delivery(
+        self, supply_state: pressurant_models.PressurantSupplyState
+    ) -> PressurantDelivery:
         """
-        Return the ullage pressure at the end of the step [Pa].
+        Return the pressurant the ullage takes and the pressure it ends the step at.
 
         An ullage that takes no gas expands on its own and stays above the regulator
         outlet pressure.
@@ -412,17 +473,42 @@ class UllageExpansion:
             supply_state: State of the supply at the end of the step.
 
         Returns:
-            Ullage pressure [Pa].
+            Pressurant mass and final ullage pressure.
         """
-        if self.swept_volume <= 0.0:
-            return self.initial_pressure
-        outlet_pressure = self.regulator.get_outlet_pressure(supply_state)
-        if self._get_unfilled_volume(outlet_pressure) >= 0.0:
-            return outlet_pressure
+        no_flow_pressure = self.regulator.get_outlet_pressure(supply_state)
+        if self._undelivered_pressure >= no_flow_pressure:
+            return PressurantDelivery(
+                mass=0.0, ullage_pressure=self._undelivered_pressure
+            )
 
-        final_density = self.gas_mass / (self.initial_volume + self.swept_volume)
-        density_change = final_density - self.gas_mass / self.initial_volume
-        return self.initial_pressure + density_change * self._speed_of_sound**2
+        outlet_state = self._get_outlet_state(supply_state)
+
+        def get_residual(pressure: float) -> float:
+            demand = self._get_demand_at_pressure(pressure, outlet_state)
+            return pressure - self.regulator.get_outlet_pressure(
+                supply_state, mass_flow=demand / self.time_step
+            )
+
+        # no droop, or a regulator that stays fully open at this flow
+        if get_residual(no_flow_pressure) <= 0.0:
+            return PressurantDelivery(
+                mass=self._get_demand_at_pressure(no_flow_pressure, outlet_state),
+                ullage_pressure=no_flow_pressure,
+            )
+
+        pressure = typing.cast(
+            float,
+            scipy.optimize.brentq(
+                get_residual,
+                self._undelivered_pressure,
+                no_flow_pressure,
+                xtol=_ULLAGE_PRESSURE_RELATIVE_TOLERANCE * no_flow_pressure,
+            ),
+        )
+        return PressurantDelivery(
+            mass=self._get_demand_at_pressure(pressure, outlet_state),
+            ullage_pressure=pressure,
+        )
 
 
 def solve_pressurant_delivery(
@@ -430,7 +516,7 @@ def solve_pressurant_delivery(
     *,
     mass_delivered: float,
     expansions: Mapping[str, UllageExpansion],
-) -> tuple[dict[str, float], pressurant_models.PressurantSupplyState]:
+) -> dict[str, PressurantDelivery]:
     """
     Solve the pressurant every tank on one supply takes over a step.
 
@@ -443,8 +529,8 @@ def solve_pressurant_delivery(
         expansions: Ullage expansion of every tank on the supply, keyed by line name.
 
     Returns:
-        Pressurant mass each tank takes [kg], keyed by line name, and the state of
-        the supply at the end of the step.
+        Pressurant mass each tank takes and its final ullage pressure, keyed by line
+        name.
 
     Raises:
         ValueError: If the supply cannot deliver the pressurant.
@@ -452,29 +538,27 @@ def solve_pressurant_delivery(
 
     # the bracket and the root find ask for the same draws
     @functools.cache
-    def get_demands(
-        drawn_mass: float,
-    ) -> tuple[dict[str, float], pressurant_models.PressurantSupplyState]:
+    def get_deliveries(drawn_mass: float) -> dict[str, PressurantDelivery]:
         supply_state = supply.get_state(mass_delivered + drawn_mass)
-        demands = {
-            name: expansion.get_pressurant_demand(supply_state)
+        return {
+            name: expansion.get_delivery(supply_state)
             for name, expansion in expansions.items()
         }
-        return demands, supply_state
+
+    def get_demand(drawn_mass: float) -> float:
+        return sum(delivery.mass for delivery in get_deliveries(drawn_mass).values())
 
     def get_residual(drawn_mass: float) -> float:
         try:
-            demands, _ = get_demands(drawn_mass)
+            return drawn_mass - get_demand(drawn_mass)
         except ValueError:
             # more than the supply can give, so the draw is above the root
             return drawn_mass
-        return drawn_mass - sum(demands.values())
 
-    initial_demands, _ = get_demands(0.0)
-    upper_mass = sum(initial_demands.values())
+    upper_mass = get_demand(0.0)
     # an unlimited supply gives the same demand at any draw
     if get_residual(upper_mass) == 0.0:
-        return get_demands(upper_mass)
+        return get_deliveries(upper_mass)
 
     # the gas gets denser as the pressurant tank cools, so the demand can rise a little
     while get_residual(upper_mass) < 0.0:
@@ -490,5 +574,5 @@ def solve_pressurant_delivery(
     )
     if abs(get_residual(drawn_mass)) > _DEMAND_RESIDUAL_LIMIT * upper_mass:
         # the root find stopped at the last draw the supply can give
-        supply.get_state(mass_delivered + upper_mass)
-    return get_demands(drawn_mass)
+        get_deliveries(upper_mass)
+    return get_deliveries(drawn_mass)

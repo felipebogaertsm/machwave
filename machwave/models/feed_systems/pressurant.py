@@ -32,7 +32,7 @@ def _get_coolprop(pressurant_name: str) -> "coolprop_service.CoolPropService":
 @dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
 class PressurantSupplyState:
     """
-    The gas in a pressurant supply.
+    The gas in a pressurant supply, or as it leaves a regulator on it.
 
     Attributes:
         pressure: Gas pressure [Pa]. Infinite for an unlimited supply.
@@ -68,6 +68,22 @@ class PressurantSupply(abc.ABC):
 
         Args:
             mass_delivered: Pressurant mass drawn from the supply so far [kg].
+
+        Returns:
+            Pressure, temperature and density of the gas.
+        """
+
+    @abc.abstractmethod
+    def get_outlet_state(
+        self, supply_state: PressurantSupplyState, *, outlet_pressure: float
+    ) -> PressurantSupplyState:
+        """
+        Return the state of the gas after a regulator drops its pressure.
+
+        Args:
+            supply_state: State of the supply.
+            outlet_pressure: Pressure at the regulator outlet [Pa], no more than the
+                supply pressure.
 
         Returns:
             Pressure, temperature and density of the gas.
@@ -141,6 +157,27 @@ class UnlimitedPressurantSupply(PressurantSupply):
         """
         return self.initial_state
 
+    def get_outlet_state(
+        self, supply_state: PressurantSupplyState, *, outlet_pressure: float
+    ) -> PressurantSupplyState:
+        """
+        Return the gas at the outlet pressure and the delivery temperature.
+
+        Args:
+            supply_state: State of the supply.
+            outlet_pressure: Pressure at the regulator outlet [Pa].
+
+        Returns:
+            Pressure, temperature and density of the gas.
+        """
+        return PressurantSupplyState(
+            pressure=outlet_pressure,
+            temperature=supply_state.temperature,
+            density=self.get_density(
+                temperature=supply_state.temperature, pressure=outlet_pressure
+            ),
+        )
+
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
 class PressurantTank(PressurantSupply):
@@ -148,7 +185,8 @@ class PressurantTank(PressurantSupply):
     High-pressure tank of inert gas that supplies the regulators.
 
     It stores only pressurant and never propellant, which sits in a `RegulatedTank`.
-    Its gas expands at constant entropy as it empties. Also called a pressurant bottle.
+    Its gas expands at constant entropy as it empties, and at constant enthalpy across
+    a regulator. Also called a pressurant bottle.
 
     No heat crosses its wall, and the gas must not condense.
 
@@ -162,7 +200,7 @@ class PressurantTank(PressurantSupply):
 
     References:
         Cengel, Y. A., & Boles, M. A. (2015). Thermodynamics: An Engineering
-        Approach, 8th ed., Ch. 7.
+        Approach, 8th ed., Ch. 7, and Ch. 5 and 12 for the throttling.
     """
 
     pressurant_name: str
@@ -238,4 +276,46 @@ class PressurantTank(PressurantSupply):
         self._check_is_gas(temperature=temperature, pressure=pressure)
         return PressurantSupplyState(
             pressure=pressure, temperature=temperature, density=density
+        )
+
+    def get_outlet_state(
+        self, supply_state: PressurantSupplyState, *, outlet_pressure: float
+    ) -> PressurantSupplyState:
+        """
+        Return the gas expanded to the outlet pressure at constant enthalpy.
+
+        Args:
+            supply_state: State of the gas in the pressurant tank.
+            outlet_pressure: Pressure at the regulator outlet [Pa], no more than the
+                supply pressure.
+
+        Returns:
+            Pressure, temperature and density of the gas.
+
+        Raises:
+            ValueError: If the gas condenses as it expands.
+        """
+        if outlet_pressure >= supply_state.pressure:
+            return supply_state
+
+        temperature, density = (
+            self._coolprop.get_temperature_and_density_at_pressure_enthalpy(
+                outlet_pressure,
+                self._coolprop.get_enthalpy_at_temperature_pressure(
+                    supply_state.temperature, supply_state.pressure
+                ),
+            )
+        )
+        # a flash on the dome returns the saturation pressure, so compare densities
+        if (
+            temperature < self._coolprop.get_critical_temperature()
+            and density > self._coolprop.get_saturated_vapor_density(temperature)
+        ):
+            raise ValueError(
+                f"{self.pressurant_name} condenses in the regulator as it expands from "
+                f"{supply_state.temperature} K and {supply_state.pressure} Pa to "
+                f"{outlet_pressure} Pa; the model holds only for a gas"
+            )
+        return PressurantSupplyState(
+            pressure=outlet_pressure, temperature=temperature, density=density
         )

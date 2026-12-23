@@ -78,3 +78,60 @@ def test_a_copied_pressurant_tank_gives_the_same_state():
 def test_the_pressurant_tank_rejects_invalid_inputs(overrides, match):
     with pytest.raises(ValueError, match=match):
         PressurantTankFactory.build(**overrides)
+
+
+@pytest.mark.parametrize(
+    ("pressurant_name", "cools"),
+    # helium at these temperatures is above its inversion temperature, so it warms
+    [("Nitrogen", True), ("Helium", False)],
+)
+# the CoolProp enthalpy flash fails for nitrogen at 33.8 bar and helium at 2.2 bar
+@pytest.mark.parametrize("outlet_pressure", [3.0e6, 3.38e6, 2.2e5])
+def test_the_gas_expands_across_a_regulator_at_constant_enthalpy(
+    pressurant_name, cools, outlet_pressure
+):
+    pressurant_tank = PressurantTankFactory.build(
+        pressurant_name=pressurant_name, initial_temperature=293.0
+    )
+
+    outlet_state = pressurant_tank.get_outlet_state(
+        pressurant_tank.initial_state, outlet_pressure=outlet_pressure
+    )
+
+    outlet = ("T", outlet_state.temperature, "P", outlet_pressure, pressurant_name)
+    # convergence of the flash
+    assert CP.PropsSI("H", *outlet) == pytest.approx(
+        CP.PropsSI("H", "T", 293.0, "P", 3.0e7, pressurant_name), rel=1e-8
+    )
+    assert outlet_state.density == pytest.approx(CP.PropsSI("D", *outlet), rel=1e-8)
+    assert outlet_state.pressure == outlet_pressure
+    assert (outlet_state.temperature < 293.0) == cools
+
+
+def test_the_gas_does_not_change_across_a_fully_open_regulator():
+    pressurant_tank = PressurantTankFactory.build()
+    supply_state = pressurant_tank.get_state(0.1)
+
+    outlet_state = pressurant_tank.get_outlet_state(
+        supply_state, outlet_pressure=supply_state.pressure
+    )
+
+    assert outlet_state == supply_state
+
+
+def test_a_gas_that_condenses_in_the_regulator_is_rejected():
+    # nitrogen from 300 bar and 150 K expands into its two-phase region
+    pressurant_tank = PressurantTankFactory.build(initial_temperature=150.0)
+
+    with pytest.raises(ValueError, match="condenses in the regulator"):
+        pressurant_tank.get_outlet_state(
+            pressurant_tank.initial_state, outlet_pressure=1.0e6
+        )
+
+
+def test_the_unlimited_supply_delivers_at_its_delivery_temperature():
+    supply = UnlimitedPressurantSupplyFactory.build(delivery_temperature=280.0)
+
+    outlet_state = supply.get_outlet_state(supply.initial_state, outlet_pressure=3.0e6)
+
+    assert outlet_state.temperature == 280.0

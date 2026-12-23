@@ -86,7 +86,7 @@ def test_generate_scenario_randomizes_a_tank_behind_a_propellant_line() -> None:
 
 def test_generate_scenario_randomizes_the_setpoint_of_a_regulated_tank() -> None:
     setpoint_pressure = montecarlo.MonteCarloParameter(7.0e6, spread=1.0e5)
-    regulator = factories.IdealPressureRegulatorFactory.build(
+    regulator = factories.PressureRegulatorFactory.build(
         setpoint_pressure=setpoint_pressure
     )
     line = factories.PropellantLineFactory.build(
@@ -98,7 +98,7 @@ def test_generate_scenario_randomizes_the_setpoint_of_a_regulated_tank() -> None
     sampled_pressure = tank.regulator.setpoint_pressure
     _assert_sampled(sampled_pressure, regulator.setpoint_pressure)
     fresh_tank = factories.RegulatedTankFactory.build(
-        regulator=factories.IdealPressureRegulatorFactory.build(
+        regulator=factories.PressureRegulatorFactory.build(
             setpoint_pressure=sampled_pressure
         )
     )
@@ -112,7 +112,7 @@ def test_generate_scenario_randomizes_the_pressurant_tank_two_tanks_share() -> N
     pressurant_tank = factories.PressurantTankFactory.build(
         initial_pressure=initial_pressure
     )
-    regulator = factories.IdealPressureRegulatorFactory.build(supply=pressurant_tank)
+    regulator = factories.PressureRegulatorFactory.build(supply=pressurant_tank)
     lines = [
         factories.PropellantLineFactory.build(
             name=name, tank=factories.RegulatedTankFactory.build(regulator=regulator)
@@ -135,7 +135,7 @@ def test_generate_scenario_randomizes_the_pressurant_tank_two_tanks_share() -> N
 
 def test_generate_scenario_randomizes_the_ullage_of_a_regulated_tank() -> None:
     volume = montecarlo.MonteCarloParameter(0.01, spread=1.0e-4)
-    regulator = factories.IdealPressureRegulatorFactory.build(
+    regulator = factories.PressureRegulatorFactory.build(
         supply=factories.PressurantTankFactory.build()
     )
     line = factories.PropellantLineFactory.build(
@@ -147,9 +147,11 @@ def test_generate_scenario_randomizes_the_ullage_of_a_regulated_tank() -> None:
     fresh_tank = factories.RegulatedTankFactory.build(
         volume=tank.volume, regulator=regulator
     )
-    expansion = tank.get_ullage_expansion(line.initial_state, mass_drained=1.0)
+    expansion = tank.get_ullage_expansion(
+        line.initial_state, mass_drained=1.0, time_step=0.01
+    )
     fresh_expansion = fresh_tank.get_ullage_expansion(
-        line.initial_state, mass_drained=1.0
+        line.initial_state, mass_drained=1.0, time_step=0.01
     )
     assert expansion.initial_volume == fresh_expansion.initial_volume
     assert expansion.gas_mass == fresh_expansion.gas_mass

@@ -1,5 +1,7 @@
 """Regulated tanks drained from a pressurant tank, without an engine."""
 
+import dataclasses
+import itertools
 import math
 
 import CoolProp.CoolProp as CP
@@ -8,15 +10,17 @@ import pytest
 import machwave.models.feed_systems as feed_systems_models
 import machwave.models.propellants as propellants_models
 from tests.factories import (
-    IdealPressureRegulatorFactory,
     PressurantTankFactory,
+    PressureRegulatorFactory,
     PropellantLineFactory,
     RegulatedTankFactory,
+    UnlimitedPressurantSupplyFactory,
 )
 
 TEMPERATURE = 293.15
 # ten times the tolerance of the pressurant root find
 PRESSURE_TOLERANCE = 1e-8
+TIME_STEP = 0.01
 ROLES = {
     "oxidizer": propellants_models.ComponentRole.OXIDIZER,
     "fuel": propellants_models.ComponentRole.FUEL,
@@ -27,7 +31,9 @@ def get_ethanol_density(pressure):
     return CP.PropsSI("D", "T", TEMPERATURE, "P", pressure, "Ethanol")
 
 
-def build_feed_system(supplies, setpoint_pressures, *, volume=4.0e-3, ullage=4.0e-4):
+def build_feed_system(
+    supplies, setpoint_pressures, *, volume=4.0e-3, ullage=4.0e-4, **coefficients
+):
     """Feed system of ethanol tanks, each with the same initial ullage volume."""
     return feed_systems_models.PressureFedFeedSystem(
         [
@@ -40,8 +46,10 @@ def build_feed_system(supplies, setpoint_pressures, *, volume=4.0e-3, ullage=4.0
                     temperature=TEMPERATURE,
                     initial_fluid_mass=(volume - ullage)
                     * get_ethanol_density(setpoint_pressure),
-                    regulator=IdealPressureRegulatorFactory.build(
-                        setpoint_pressure=setpoint_pressure, supply=supplies[name]
+                    regulator=PressureRegulatorFactory.build(
+                        setpoint_pressure=setpoint_pressure,
+                        supply=supplies[name],
+                        **coefficients,
                     ),
                 ),
             )
@@ -50,7 +58,7 @@ def build_feed_system(supplies, setpoint_pressures, *, volume=4.0e-3, ullage=4.0
     )
 
 
-def drain(feed_system, *, drained_fractions, step_count):
+def drain(feed_system, *, drained_fractions, step_count, time_step=TIME_STEP):
     """Line states after every step of a drain at a constant rate."""
     line_states = {name: line.initial_state for name, line in feed_system.lines.items()}
     mass_drained = {
@@ -59,7 +67,9 @@ def drain(feed_system, *, drained_fractions, step_count):
     }
     history = [line_states]
     for _ in range(step_count):
-        line_states = feed_system.get_drained_line_states(line_states, mass_drained)
+        line_states = feed_system.get_drained_line_states(
+            line_states, mass_drained, time_step=time_step
+        )
         history.append(line_states)
     return history
 
@@ -207,7 +217,7 @@ def test_separate_pressurant_tanks_do_not_affect_each_other():
     [
         ("Helium", 1.0e-4, 0.9, 5),
         ("Nitrogen", 3.0e-4, 0.9, 5),
-        ("Argon", 1.0e-3, 0.648, 36),
+        ("Argon", 1.0e-3, 0.589, 36),
     ],
 )
 def test_a_step_that_nearly_empties_the_pressurant_tank_is_solved(
@@ -267,7 +277,7 @@ def test_a_tank_that_falls_to_its_saturation_pressure_stops_the_drain():
             volume=4.0e-3,
             temperature=TEMPERATURE,
             initial_fluid_mass=2.5,
-            regulator=IdealPressureRegulatorFactory.build(
+            regulator=PressureRegulatorFactory.build(
                 supply=PressurantTankFactory.build(volume=5.0e-4)
             ),
         )
@@ -281,6 +291,136 @@ def test_a_tank_that_falls_to_its_saturation_pressure_stops_the_drain():
 
 def test_the_regulator_rejects_a_pressurant_tank_at_its_setpoint():
     with pytest.raises(ValueError, match="must be below the initial pressure"):
-        IdealPressureRegulatorFactory.build(
+        PressureRegulatorFactory.build(
             supply=PressurantTankFactory.build(initial_pressure=7.0e6)
         )
+
+
+def test_the_tank_pressure_follows_the_droop_and_the_supply_pressure():
+    setpoint_pressures = {"oxidizer": 7.0e6, "fuel": 5.0e6}
+    droop_coefficient = 3.0e6
+    supply_pressure_coefficient = 0.02
+    pressurant_tank = PressurantTankFactory.build(volume=2.0e-3)
+    feed_system = build_feed_system(
+        dict.fromkeys(ROLES, pressurant_tank),
+        setpoint_pressures,
+        droop_coefficient=droop_coefficient,
+        supply_pressure_coefficient=supply_pressure_coefficient,
+    )
+
+    history = drain(
+        feed_system, drained_fractions={"oxidizer": 0.9, "fuel": 0.6}, step_count=50
+    )
+
+    supply_pressures = [
+        pressurant_tank.get_state(
+            sum(state.pressurant_mass for state in line_states.values())
+        ).pressure
+        for line_states in history
+    ]
+    for name, setpoint_pressure in setpoint_pressures.items():
+        delivered = [line_states[name].pressurant_mass for line_states in history]
+        flows = [
+            (end - start) / TIME_STEP
+            for start, end in zip(delivered[:-1], delivered[1:], strict=True)
+        ]
+        # the first step falls from the setpoint on the ullage gas alone
+        assert flows[0] < flows[1]
+        regulated_pressures = [
+            setpoint_pressure
+            - droop_coefficient * flow
+            + supply_pressure_coefficient * (supply_pressures[0] - supply_pressure)
+            for flow, supply_pressure in zip(flows, supply_pressures[1:], strict=True)
+        ]
+        is_flowing = [flow > 0.0 for flow in flows]
+        pressures = get_pressures(feed_system, history, name)[1:]
+        assert sum(is_flowing) > 30
+        assert list(itertools.compress(pressures, is_flowing)) == pytest.approx(
+            list(
+                itertools.compress(
+                    map(min, regulated_pressures, supply_pressures[1:]), is_flowing
+                )
+            ),
+            rel=PRESSURE_TOLERANCE,
+        )
+
+
+def test_the_tank_pressure_rises_as_the_supply_pressure_falls():
+    pressurant_tank = PressurantTankFactory.build(volume=1.0e-2)
+    feed_system = build_feed_system(
+        {"fuel": pressurant_tank}, {"fuel": 7.0e6}, supply_pressure_coefficient=0.02
+    )
+
+    history = drain(feed_system, drained_fractions={"fuel": 0.9}, step_count=20)
+
+    pressures = get_pressures(feed_system, history, "fuel")
+    supply_pressure = pressurant_tank.get_state(
+        history[-1]["fuel"].pressurant_mass
+    ).pressure
+    assert pressures == sorted(pressures)
+    assert pressures[-1] == pytest.approx(
+        7.0e6 + 0.02 * (pressurant_tank.initial_pressure - supply_pressure),
+        rel=PRESSURE_TOLERANCE,
+    )
+
+
+def test_the_tank_recovers_its_setpoint_at_first_order_once_the_flow_stops():
+    # the ullage fills through the droop, so the gap to the setpoint decays with
+    # the time constant droop * volume / speed of sound^2
+    droop_coefficient = 5.0e6
+    ullage = 4.0e-4
+    setpoint_pressure = 7.0e6
+    # small enough for constant gas properties
+    initial_gap = 100.0
+    supply = UnlimitedPressurantSupplyFactory.build()
+    feed_system = build_feed_system(
+        {"fuel": supply},
+        {"fuel": setpoint_pressure},
+        ullage=ullage,
+        droop_coefficient=droop_coefficient,
+    )
+    speed_of_sound = CP.PropsSI(
+        "A", "T", supply.delivery_temperature, "P", setpoint_pressure, "Nitrogen"
+    )
+    time_constant = droop_coefficient * ullage / speed_of_sound**2
+
+    errors = []
+    for step_count in (20, 40, 80, 160):
+        line_states = {
+            "fuel": dataclasses.replace(
+                feed_system.lines["fuel"].initial_state,
+                ullage_pressure=setpoint_pressure - initial_gap,
+            )
+        }
+        for _ in range(step_count):
+            line_states = feed_system.get_drained_line_states(
+                line_states, {"fuel": 0.0}, time_step=time_constant / step_count
+            )
+        gap = setpoint_pressure - line_states["fuel"].ullage_pressure
+        errors.append(abs(gap / initial_gap - math.exp(-1.0)))
+
+    orders = [
+        math.log2(coarse / fine)
+        for coarse, fine in zip(errors[:-1], errors[1:], strict=True)
+    ]
+    # the second-order term is under a tenth of the first at these steps
+    assert orders == pytest.approx([1.0] * 3, abs=0.1)
+
+
+def test_a_droop_through_the_critical_pressure_of_the_gas_is_solved():
+    # nitrogen is critical at 33.96 bar, and the enthalpy flash fails just below it
+    feed_system = build_feed_system(
+        {"fuel": PressurantTankFactory.build()},
+        {"fuel": 3.5e6},
+        droop_coefficient=1.0e6,
+    )
+
+    history = drain(
+        feed_system,
+        drained_fractions={"fuel": 0.99},
+        step_count=400,
+        time_step=1.0 / 400,
+    )
+
+    pressures = get_pressures(feed_system, history, "fuel")
+    assert min(pressures) < 3.3958e6 < max(pressures)

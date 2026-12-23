@@ -22,7 +22,7 @@ LOAD_FRACTION = 0.1
 PRESSURE_TOLERANCE = 1e-8
 
 
-def build_pressurant_tank_fed_engine(pressurant_tank):
+def build_pressurant_tank_fed_engine(pressurant_tank, **coefficients):
     motor, params = motor_builders.build_1kn_biliquid_engine()
     motor.feed_system = feed_systems_models.PressureFedFeedSystem(
         [
@@ -34,9 +34,10 @@ def build_pressurant_tank_fed_engine(pressurant_tank):
                     volume=4.0e-3 * LOAD_FRACTION,
                     temperature=TANK_TEMPERATURE,
                     initial_fluid_mass=line.tank.initial_fluid_mass * LOAD_FRACTION,
-                    regulator=factories.IdealPressureRegulatorFactory.build(
+                    regulator=factories.PressureRegulatorFactory.build(
                         setpoint_pressure=SETPOINT_PRESSURES[name],
                         supply=pressurant_tank,
+                        **coefficients,
                     ),
                 ),
                 resistance=line.resistance,
@@ -47,10 +48,10 @@ def build_pressurant_tank_fed_engine(pressurant_tank):
     return motor, params
 
 
-def run_with_pressurant_tank(volume):
+def run_with_pressurant_tank(volume, **coefficients):
     pressurant_tank = factories.PressurantTankFactory.build(volume=volume)
     return pressurant_tank, run_simulation(
-        *build_pressurant_tank_fed_engine(pressurant_tank)
+        *build_pressurant_tank_fed_engine(pressurant_tank, **coefficients)
     )
 
 
@@ -144,6 +145,38 @@ def test_a_large_pressurant_tank_holds_the_setpoint_for_the_whole_burn(
             large_pressurant_tank_result.tank_pressure_per_line[name]
             == setpoint_pressure
         )
+
+
+def test_the_droop_and_the_supply_pressure_set_the_tank_pressure():
+    droop_coefficient = 5.0e6
+    supply_pressure_coefficient = 0.01
+    _, result = run_with_pressurant_tank(
+        2.0e-3 * LOAD_FRACTION,
+        droop_coefficient=droop_coefficient,
+        supply_pressure_coefficient=supply_pressure_coefficient,
+    )
+
+    for name, setpoint_pressure in SETPOINT_PRESSURES.items():
+        supply_pressure = result.pressurant_tank_pressure_per_line[name]
+        flow = np.diff(result.pressurant_mass_per_line[name]) / np.diff(result.time)
+        regulated_pressure = (
+            setpoint_pressure
+            - droop_coefficient * flow
+            + supply_pressure_coefficient * (supply_pressure[0] - supply_pressure[1:])
+        )
+        tank_pressure = result.tank_pressure_per_line[name][1:]
+        is_regulating = result.time[1:] < result.regulation_end_time_per_line[name]
+        is_flowing = is_regulating & (flow > 0.0)
+
+        # the droop alone is not the end of regulation
+        assert np.any(tank_pressure[is_regulating] < 0.98 * setpoint_pressure)
+        assert np.count_nonzero(is_flowing) > 0.9 * np.count_nonzero(is_regulating)
+        np.testing.assert_allclose(
+            tank_pressure[is_flowing],
+            regulated_pressure[is_flowing],
+            rtol=PRESSURE_TOLERANCE,
+        )
+        assert np.isfinite(result.regulation_end_time_per_line[name])
 
 
 def test_the_report_gives_when_regulation_ends(

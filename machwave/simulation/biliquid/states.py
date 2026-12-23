@@ -23,6 +23,9 @@ import machwave.models.thrust_chamber.injector as injector_models
 import machwave.simulation.biliquid.results as biliquid_results
 import machwave.simulation.states as simulation_states
 
+# far above the tolerance of the pressurant root find
+_FULLY_OPEN_RELATIVE_TOLERANCE = 1e-7
+
 
 def get_injector_mass_flows(
     chamber_pressure: float,
@@ -395,7 +398,7 @@ class BiliquidEngineState(simulation_states.MotorState):
         self.chamber_pressure_substep_count.append(substep_count)
 
         new_line_states = feed_system.get_drained_line_states(
-            line_states, mass_consumed
+            line_states, mass_consumed, time_step=d_t
         )
         new_volumes = feed_system.get_tank_volumes(
             {name: state.fluid_mass for name, state in new_line_states.items()}
@@ -419,7 +422,7 @@ class BiliquidEngineState(simulation_states.MotorState):
         line_states: Mapping[str, line_models.LineState],
         tank_states: Mapping[str, tank_models.TankFluidState],
     ) -> None:
-        """Record every pressurant tank and the time each regulator stops holding."""
+        """Record every pressurant tank and the time each regulator is fully open."""
         feed_system = self.motor.feed_system
         supply_states = feed_system.get_pressurant_supply_states(line_states)
         for name in self.pressurant_tank_pressure_per_line:
@@ -429,10 +432,13 @@ class BiliquidEngineState(simulation_states.MotorState):
             self.pressurant_tank_temperature_per_line[name].append(
                 supply_states[name].temperature
             )
-        for name, tank in feed_system.regulated_tanks.items():
+        for name, supply_state in supply_states.items():
+            fully_open_pressure = supply_state.pressure * (
+                1.0 - _FULLY_OPEN_RELATIVE_TOLERANCE
+            )
             if (
                 math.isnan(self.regulation_end_time_per_line[name])
-                and tank_states[name].pressure < tank.regulator.setpoint_pressure
+                and tank_states[name].pressure >= fully_open_pressure
             ):
                 self.regulation_end_time_per_line[name] = time
 

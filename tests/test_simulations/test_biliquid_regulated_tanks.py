@@ -32,7 +32,7 @@ def build_regulated_engine():
                     volume=4.0e-3,
                     temperature=line.tank.temperature,
                     initial_fluid_mass=line.tank.initial_fluid_mass,
-                    regulator=factories.IdealPressureRegulatorFactory.build(
+                    regulator=factories.PressureRegulatorFactory.build(
                         setpoint_pressure=SETPOINT_PRESSURES[name],
                         supply=factories.UnlimitedPressurantSupplyFactory.build(
                             pressurant_name=PRESSURANT_NAMES[name],
