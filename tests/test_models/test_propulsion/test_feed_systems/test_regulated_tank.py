@@ -7,7 +7,7 @@ import machwave.models.feed_systems as feed_systems_models
 import machwave.models.feed_systems.lines as line_models
 import machwave.models.propellants as propellants_models
 from tests.factories import (
-    IdealPressureRegulatorFactory,
+    PressureRegulatorFactory,
     PropellantLineFactory,
     RegulatedTankFactory,
     StackedTankPressureFedFeedSystemFactory,
@@ -60,9 +60,11 @@ def test_the_pressurant_density_is_near_the_ideal_gas(
     pressurant_name, gas_constant, compressibility_factor
 ):
     supply = UnlimitedPressurantSupplyFactory.build(pressurant_name=pressurant_name)
-    regulator = IdealPressureRegulatorFactory.build(supply=supply)
 
-    assert regulator.get_delivery_density(supply.get_state(0.0)) == pytest.approx(
+    outlet_state = supply.get_outlet_state(
+        supply.initial_state, outlet_pressure=SETPOINT_PRESSURE
+    )
+    assert outlet_state.density == pytest.approx(
         SETPOINT_PRESSURE / (compressibility_factor * gas_constant * 293.15), rel=0.01
     )
 
@@ -77,7 +79,9 @@ def test_the_pressurant_fills_the_volume_the_liquid_leaves():
     )
 
     line_states = feed_system.get_drained_line_states(
-        {line.name: line.initial_state}, {line.name: liquid_density * volume_drained}
+        {line.name: line.initial_state},
+        {line.name: liquid_density * volume_drained},
+        time_step=0.01,
     )
 
     assert line_states[line.name].pressurant_mass == pytest.approx(
@@ -90,7 +94,7 @@ def test_a_self_pressurized_tank_takes_no_pressurant():
     feed_system = feed_systems_models.PressureFedFeedSystem([line])
 
     line_states = feed_system.get_drained_line_states(
-        {line.name: line.initial_state}, {line.name: 1.0}
+        {line.name: line.initial_state}, {line.name: 1.0}, time_step=0.01
     )
 
     assert line_states[line.name].fluid_mass == 4.0
@@ -149,7 +153,7 @@ def test_the_tank_rejects_a_setpoint_at_the_saturation_pressure():
 
     with pytest.raises(ValueError, match="must be above the saturation pressure"):
         RegulatedTankFactory.build(
-            regulator=IdealPressureRegulatorFactory.build(
+            regulator=PressureRegulatorFactory.build(
                 setpoint_pressure=saturation_pressure
             )
         )
@@ -159,6 +163,11 @@ def test_the_tank_rejects_a_setpoint_at_the_saturation_pressure():
     ("overrides", "match"),
     [
         ({"setpoint_pressure": 0.0}, "setpoint_pressure must be strictly positive"),
+        ({"droop_coefficient": -1.0}, "droop_coefficient must be non-negative"),
+        (
+            {"supply_pressure_coefficient": -0.1},
+            "supply_pressure_coefficient must be non-negative",
+        ),
         # carbon dioxide is a liquid at 70 bar and 293.15 K
         (
             {
@@ -172,7 +181,7 @@ def test_the_tank_rejects_a_setpoint_at_the_saturation_pressure():
 )
 def test_the_regulator_rejects_invalid_inputs(overrides, match):
     with pytest.raises(ValueError, match=match):
-        IdealPressureRegulatorFactory.build(**overrides)
+        PressureRegulatorFactory.build(**overrides)
 
 
 @pytest.mark.parametrize(

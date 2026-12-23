@@ -187,3 +187,20 @@ def test_get_density_and_enthalpy_at_pressure_entropy(service, pressure_ratio):
         CP.PropsSI("D", "P", pressure, "S", entropy, FLUID_NAME),
         CP.PropsSI("H", "P", pressure, "S", entropy, FLUID_NAME),
     )
+
+
+@pytest.mark.parametrize("pressure", [3.0e6, 3.38e6, 5.0e6])
+def test_get_temperature_and_density_at_pressure_enthalpy(pressure):
+    # the CoolProp flash fails at 33.8 bar, just below the critical pressure
+    nitrogen = coolprop_service.CoolPropService("Nitrogen")
+    enthalpy = CP.PropsSI("H", "T", 262.0, "P", pressure, "Nitrogen")
+
+    temperature, density = nitrogen.get_temperature_and_density_at_pressure_enthalpy(
+        pressure, enthalpy
+    )
+
+    # convergence of the flash
+    assert temperature == pytest.approx(262.0, rel=1e-8)
+    assert density == pytest.approx(
+        CP.PropsSI("D", "T", 262.0, "P", pressure, "Nitrogen"), rel=1e-8
+    )

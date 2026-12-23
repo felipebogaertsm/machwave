@@ -100,20 +100,58 @@ where:
 
 - $\dot m_g$ is the pressurant mass flow into the ullage [kg/s]
 - $\dot m_l$ is the liquid mass flow out of the tank [kg/s]
-- $\rho_g$ is the pressurant density at the setpoint pressure and supply temperature [kg/m$^3$]
+- $\rho_g$ is the pressurant density as it leaves the regulator [kg/m$^3$]
 - $\rho_l$ is the liquid density at the setpoint pressure and loading temperature [kg/m$^3$]
 
-The regulator is ideal:
+This holds at a constant ullage pressure.
+The model assumes that:
 
-- The tank pressure stays at the setpoint at any flow while the supply pressure is above it.
 - The lines between the supply and the ullage lose no pressure.
-- The pressurant reaches the ullage at the supply temperature.
 - The propellant stays at its loading temperature and its density at the setpoint, and does not evaporate into the ullage.
 
-The supply is either unlimited, at a fixed temperature, or a pressurant tank.
+The supply is either unlimited, which delivers gas at a fixed temperature, or a pressurant tank.
 
 The simulation records the pressurant delivered to each tank.
 The gas in the ullage before the burn is not counted, and the pressurant does not enter the propellant mass, center of gravity or inertia.
+
+### Regulator
+
+An ideal regulator holds its setpoint at any flow and any supply pressure.
+The outlet pressure of a real one falls as the flow rises, which is the droop, and rises as the supply pressure falls.
+The model takes both effects as linear, so the coefficients hold only over the range they were fitted to:
+
+$$
+p_\text{reg} = p_\text{set} - k_q \dot m_g + k_s \left( p_{\text{supply},0} - p_\text{supply} \right)
+$$
+
+where:
+
+- $p_\text{reg}$ is the regulated outlet pressure [Pa]
+- $p_\text{set}$ is the setpoint pressure, at zero flow and the initial supply pressure [Pa]
+- $k_q$ is the droop coefficient [Pa s/kg]
+- $\dot m_g$ is the pressurant mass flow through the regulator [kg/s]
+- $k_s$ is the supply pressure coefficient [-]
+- $p_\text{supply}$ is the supply pressure, and $p_{\text{supply},0}$ its value as loaded [Pa]
+
+With both coefficients at zero the regulator is ideal.
+An unlimited supply never loses pressure, so only the droop acts on it.
+
+The gas from a pressurant tank expands across the regulator at constant enthalpy, because it exchanges no heat or work there (Cengel & Boles, Chapter 5):
+
+$$
+h(T_\text{supply}, p_\text{supply}) = h(T_g, P_\text{tank})
+$$
+
+where:
+
+- $h$ is the specific enthalpy [J/kg]
+- $T_\text{supply}$ and $p_\text{supply}$ are the temperature [K] and pressure [Pa] in the pressurant tank
+- $T_g$ is the temperature of the gas as it reaches the ullage [K]
+- $P_\text{tank}$ is the propellant tank pressure [Pa]
+
+A real gas changes temperature in this expansion, which is the Joule-Thomson effect.
+Nitrogen from 300 bar and 293 K reaches 30 bar at 262 K, so the ullage takes 13% more gas than at the supply temperature.
+Helium warms to 310 K instead.
 
 ### Pressurant Tank
 
@@ -136,19 +174,19 @@ where:
 - $p_\text{supply}$ is the pressurant tank pressure [Pa]
 - $s$ is the specific entropy, and $s_{\text{supply},0}$ its value as loaded [J/(kg K)]
 
-Regulation ends once the pressurant tank pressure reaches the setpoint.
+Regulation ends once the pressurant tank pressure falls to the regulated pressure.
 The regulator is then fully open, and the propellant tank pressure falls with the pressurant tank:
 
 $$
-P_\text{tank} = \min(p_\text{set}, p_\text{supply})
+P_\text{tank} = \min(p_\text{reg}, p_\text{supply})
 $$
 
 where:
 
 - $P_\text{tank}$ is the propellant tank pressure [Pa]
-- $p_\text{set}$ is the setpoint pressure [Pa]
+- $p_\text{reg}$ is the regulated outlet pressure [Pa]
 
-As the propellant tank pressure falls, the gas already in the ullage expands at constant entropy.
+As the propellant tank pressure changes, the gas already in the ullage expands or is compressed at constant entropy.
 The pressurant tank fills only the volume that gas leaves empty:
 
 $$
@@ -164,17 +202,19 @@ where:
 - $\Delta P_\text{tank}$ is the change of the propellant tank pressure over the step [Pa]
 - $a_u$ is the speed of sound in the ullage gas, which gives the density change at constant entropy (Cengel & Boles, Chapter 17) [m/s]
 
-While the regulator holds, the propellant tank pressure does not change, and the equation reduces to the one of the regulated tank above.
+While the propellant tank pressure does not change, the equation reduces to the one of the regulated tank above.
+The droop makes the propellant tank pressure depend on the gas flow $\Delta m_g / \Delta t$ over the step, and the gas flow depends on that pressure, so each step solves both together.
 The gas delivered over a step sets the state of the pressurant tank, and that state sets how much gas the propellant tanks take, so the two are solved together.
 Propellant tanks that share a pressurant tank are solved in the same step, each at its own setpoint.
 
 No gas flows back into the pressurant tank.
 A propellant tank that drains slowly while another empties the pressurant tank therefore stays above its pressure, and its ullage expands on its own.
 
-The model stops with an error in two cases:
+The model stops with an error in three cases:
 
 - The propellant tank pressure falls to the saturation pressure of the propellant, which would start to boil.
 - The gas in the pressurant tank starts to condense.
+- The gas condenses as it expands across the regulator.
 
 ## Line Loss
 
@@ -363,7 +403,7 @@ Every cycle derives from [`FeedSystem`][machwave.models.feed_systems.base.FeedSy
 A concrete cycle implements only [`get_head_pressures`][machwave.models.feed_systems.base.FeedSystem.get_head_pressures], and the base class builds the fluid states from the tank states [`get_tank_states`][machwave.models.feed_systems.base.FeedSystem.get_tank_states] resolves.
 The cycles are [`StackedTankPressureFedFeedSystem`][machwave.models.feed_systems.cycles.StackedTankPressureFedFeedSystem], [`PressureFedFeedSystem`][machwave.models.feed_systems.cycles.PressureFedFeedSystem] and its one-line case [`SingleLinePressureFedFeedSystem`][machwave.models.feed_systems.cycles.SingleLinePressureFedFeedSystem].
 Self-pressurization, blowdown and the energy balance are handled by [`Tank.get_state`][machwave.models.feed_systems.tank.Tank.get_state].
-A regulated tank is a [`RegulatedTank`][machwave.models.feed_systems.regulated_tank.RegulatedTank], held by an [`IdealPressureRegulator`][machwave.models.feed_systems.regulated_tank.IdealPressureRegulator].
+A regulated tank is a [`RegulatedTank`][machwave.models.feed_systems.regulated_tank.RegulatedTank], held by a [`PressureRegulator`][machwave.models.feed_systems.regulated_tank.PressureRegulator].
 Its supply is an [`UnlimitedPressurantSupply`][machwave.models.feed_systems.pressurant.UnlimitedPressurantSupply] or a [`PressurantTank`][machwave.models.feed_systems.pressurant.PressurantTank].
 [`FeedSystem.get_drained_line_states`][machwave.models.feed_systems.base.FeedSystem.get_drained_line_states] solves the gas delivered over a step.
 
@@ -384,4 +424,4 @@ A placement is a [`TankPlacement`][machwave.models.feed_systems.lines.TankPlacem
 4. Idelchik, I. E. (1996). *Handbook of Hydraulic Resistance* (3rd ed.). Begell House. Chapter 1.
 5. NASA SP-8112 (1975). *Pressurization Systems for Liquid Rockets*.
 6. Meriam, J. L., & Kraige, L. G. (2012). *Engineering Mechanics: Dynamics* (7th ed.). Wiley. Appendix B and Appendix D, Table D/4.
-7. Cengel, Y. A., & Boles, M. A. (2015). *Thermodynamics: An Engineering Approach* (8th ed.). McGraw-Hill. Chapters 7 and 17.
+7. Cengel, Y. A., & Boles, M. A. (2015). *Thermodynamics: An Engineering Approach* (8th ed.). McGraw-Hill. Chapters 5, 7 and 17.

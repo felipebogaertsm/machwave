@@ -224,6 +224,8 @@ class FeedSystem(ABC):
         self,
         line_states: Mapping[str, line_models.LineState],
         mass_drained: Mapping[str, float],
+        *,
+        time_step: float,
     ) -> dict[str, line_models.LineState]:
         """
         Return every line state after propellant drains and pressurant replaces it.
@@ -235,6 +237,7 @@ class FeedSystem(ABC):
                 name.
             mass_drained: Propellant mass that leaves each tank over the step [kg],
                 keyed by line name.
+            time_step: Time increment [s].
 
         Returns:
             State of every line at the end of the step, keyed by line name.
@@ -252,11 +255,13 @@ class FeedSystem(ABC):
         for supply, names in self._get_line_names_per_supply():
             expansions = {
                 name: tanks[name].get_ullage_expansion(
-                    line_states[name], mass_drained=mass_drained[name]
+                    line_states[name],
+                    mass_drained=mass_drained[name],
+                    time_step=time_step,
                 )
                 for name in names
             }
-            demands, supply_state = regulated_tank_models.solve_pressurant_delivery(
+            deliveries = regulated_tank_models.solve_pressurant_delivery(
                 supply,
                 mass_delivered=sum(line_states[name].pressurant_mass for name in names),
                 expansions=expansions,
@@ -264,8 +269,10 @@ class FeedSystem(ABC):
             for name in names:
                 drained_states[name] = dataclasses.replace(
                     drained_states[name],
-                    pressurant_mass=line_states[name].pressurant_mass + demands[name],
-                    ullage_pressure=expansions[name].get_final_pressure(supply_state),
+                    pressurant_mass=(
+                        line_states[name].pressurant_mass + deliveries[name].mass
+                    ),
+                    ullage_pressure=deliveries[name].ullage_pressure,
                 )
         return drained_states
 

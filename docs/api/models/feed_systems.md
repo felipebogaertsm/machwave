@@ -34,7 +34,7 @@ A line stops feeding once its injector inlet pressure at zero flow is no more th
 
 `get_tank_states(line_states)` resolves every tank once from the [`LineState`][machwave.models.feed_systems.lines.LineState] of every line, what the integrator carries for it, keyed by line name.
 `get_head_pressures`, `get_head_states` and `get_propellant_mass_properties` take those tank states.
-`get_drained_line_states(line_states, mass_drained)` steps the propellant and pressurant masses once the line flows are known.
+`get_drained_line_states(line_states, mass_drained, *, time_step)` steps the propellant and pressurant masses once the line flows are known.
 
 The default head state is the tank fluid at the tank temperature and density, at the pressure the cycle delivers to the line, before the line loss.
 A cycle that heats or pressurizes a propellant on the way, such as a regenerative jacket or a pump, overrides `get_head_states` to say so.

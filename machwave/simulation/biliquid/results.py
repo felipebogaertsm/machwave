@@ -28,7 +28,8 @@ class BiliquidSimulationResult(
     pressurant_tank_temperature_per_line: dict[
         str, simulation_results.SimulationResultArray
     ]
-    # first time each regulated tank is below its setpoint [s], NaN if it never is
+    # first time each regulator is fully open, with its tank at the supply pressure [s],
+    # NaN if it never is
     regulation_end_time_per_line: dict[str, float]
     # injector flow of each line [kg/s], zero once the feed has stopped
     mass_flow_rate_per_line: dict[str, simulation_results.SimulationResultArray]
