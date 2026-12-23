@@ -34,9 +34,9 @@ class UnlimitedPressurantSupplyFactory:
         return pressurant_models.UnlimitedPressurantSupply(**kwargs)
 
 
-class PressurantBottleFactory:
+class PressurantTankFactory:
     @classmethod
-    def build(cls, **overrides: Any) -> pressurant_models.PressurantBottle:
+    def build(cls, **overrides: Any) -> pressurant_models.PressurantTank:
         kwargs: dict[str, Any] = dict(
             pressurant_name="Nitrogen",
             volume=2.0e-3,
@@ -44,7 +44,7 @@ class PressurantBottleFactory:
             initial_temperature=293.15,
         )
         kwargs.update(overrides)
-        return pressurant_models.PressurantBottle(**kwargs)
+        return pressurant_models.PressurantTank(**kwargs)
 
 
 class IdealPressureRegulatorFactory:

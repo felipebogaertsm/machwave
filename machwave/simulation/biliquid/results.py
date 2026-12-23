@@ -20,15 +20,21 @@ class BiliquidSimulationResult(
     fluid_mass_per_line: dict[str, simulation_results.SimulationResultArray]
     # cumulative pressurant delivered to each tank [kg], zero if self-pressurized
     pressurant_mass_per_line: dict[str, simulation_results.SimulationResultArray]
-    # only lines fed from a pressurant bottle, repeated for lines that share one
-    bottle_pressure_per_line: dict[str, simulation_results.SimulationResultArray]
-    bottle_temperature_per_line: dict[str, simulation_results.SimulationResultArray]
+    # gas left in the pressurant tank behind each line, which holds no propellant.
+    # lines that share one repeat it, and lines without one are left out
+    pressurant_tank_pressure_per_line: dict[
+        str, simulation_results.SimulationResultArray
+    ]
+    pressurant_tank_temperature_per_line: dict[
+        str, simulation_results.SimulationResultArray
+    ]
     # first time each regulated tank is below its setpoint [s], NaN if it never is
     regulation_end_time_per_line: dict[str, float]
     # injector flow of each line [kg/s], zero once the feed has stopped
     mass_flow_rate_per_line: dict[str, simulation_results.SimulationResultArray]
     # NaN where either side has stopped flowing
     oxidizer_to_fuel_ratio: simulation_results.SimulationResultArray
+    # propellant tanks
     tank_pressure_per_line: dict[str, simulation_results.SimulationResultArray]
     # Flat for an isothermal tank, decaying for one running an energy balance.
     tank_temperature_per_line: dict[str, simulation_results.SimulationResultArray]
@@ -51,13 +57,13 @@ class BiliquidSimulationResult(
                 name: np.asarray(series)
                 for name, series in state.pressurant_mass_per_line.items()
             },
-            "bottle_pressure_per_line": {
+            "pressurant_tank_pressure_per_line": {
                 name: np.asarray(series)
-                for name, series in state.bottle_pressure_per_line.items()
+                for name, series in state.pressurant_tank_pressure_per_line.items()
             },
-            "bottle_temperature_per_line": {
+            "pressurant_tank_temperature_per_line": {
                 name: np.asarray(series)
-                for name, series in state.bottle_temperature_per_line.items()
+                for name, series in state.pressurant_tank_temperature_per_line.items()
             },
             "regulation_end_time_per_line": dict(state.regulation_end_time_per_line),
             "mass_flow_rate_per_line": {
@@ -130,9 +136,9 @@ class BiliquidSimulationResult(
                 f"  {name.capitalize() + ':':<{label_width + 1}} {mass:.4f}", file=file
             )
 
-        if self.bottle_pressure_per_line:
+        if self.pressurant_tank_pressure_per_line:
             print("\nEND OF REGULATION (s)", file=file)
-        for name in self.bottle_pressure_per_line:
+        for name in self.pressurant_tank_pressure_per_line:
             end_time = self.regulation_end_time_per_line[name]
             description = (
                 "held for the whole run" if np.isnan(end_time) else f"{end_time:.4f}"

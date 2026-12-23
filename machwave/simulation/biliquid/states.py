@@ -162,17 +162,17 @@ class BiliquidEngineState(simulation_states.MotorState):
         self.tank_temperature_per_line: dict[
             str, simulation_states.SimulationStateArray
         ] = {name: [] for name in self.lines}
-        bottle_line_names = [
+        pressurant_tank_line_names = [
             name
             for name, tank in feed_system.regulated_tanks.items()
-            if isinstance(tank.regulator.supply, pressurant_models.PressurantBottle)
+            if isinstance(tank.regulator.supply, pressurant_models.PressurantTank)
         ]
-        self.bottle_pressure_per_line: dict[
+        self.pressurant_tank_pressure_per_line: dict[
             str, simulation_states.SimulationStateArray
-        ] = {name: [] for name in bottle_line_names}
-        self.bottle_temperature_per_line: dict[
+        ] = {name: [] for name in pressurant_tank_line_names}
+        self.pressurant_tank_temperature_per_line: dict[
             str, simulation_states.SimulationStateArray
-        ] = {name: [] for name in bottle_line_names}
+        ] = {name: [] for name in pressurant_tank_line_names}
         self.regulation_end_time_per_line: dict[str, float] = {
             name: math.nan for name in feed_system.regulated_tanks
         }
@@ -419,12 +419,14 @@ class BiliquidEngineState(simulation_states.MotorState):
         line_states: Mapping[str, line_models.LineState],
         tank_states: Mapping[str, tank_models.TankFluidState],
     ) -> None:
-        """Record every pressurant bottle and the time each regulator stops holding."""
+        """Record every pressurant tank and the time each regulator stops holding."""
         feed_system = self.motor.feed_system
         supply_states = feed_system.get_pressurant_supply_states(line_states)
-        for name in self.bottle_pressure_per_line:
-            self.bottle_pressure_per_line[name].append(supply_states[name].pressure)
-            self.bottle_temperature_per_line[name].append(
+        for name in self.pressurant_tank_pressure_per_line:
+            self.pressurant_tank_pressure_per_line[name].append(
+                supply_states[name].pressure
+            )
+            self.pressurant_tank_temperature_per_line[name].append(
                 supply_states[name].temperature
             )
         for name, tank in feed_system.regulated_tanks.items():

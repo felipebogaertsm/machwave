@@ -1,4 +1,4 @@
-"""A short burn of the 1 kN engine with both tanks fed from one pressurant bottle."""
+"""A short burn of the 1 kN engine with one pressurant tank for both propellants."""
 
 import io
 
@@ -22,7 +22,7 @@ LOAD_FRACTION = 0.1
 PRESSURE_TOLERANCE = 1e-8
 
 
-def build_bottle_fed_engine(bottle):
+def build_pressurant_tank_fed_engine(pressurant_tank):
     motor, params = motor_builders.build_1kn_biliquid_engine()
     motor.feed_system = feed_systems_models.PressureFedFeedSystem(
         [
@@ -35,7 +35,8 @@ def build_bottle_fed_engine(bottle):
                     temperature=TANK_TEMPERATURE,
                     initial_fluid_mass=line.tank.initial_fluid_mass * LOAD_FRACTION,
                     regulator=factories.IdealPressureRegulatorFactory.build(
-                        setpoint_pressure=SETPOINT_PRESSURES[name], supply=bottle
+                        setpoint_pressure=SETPOINT_PRESSURES[name],
+                        supply=pressurant_tank,
                     ),
                 ),
                 resistance=line.resistance,
@@ -46,23 +47,25 @@ def build_bottle_fed_engine(bottle):
     return motor, params
 
 
-def run_with_bottle(volume):
-    bottle = factories.PressurantBottleFactory.build(volume=volume)
-    return bottle, run_simulation(*build_bottle_fed_engine(bottle))
+def run_with_pressurant_tank(volume):
+    pressurant_tank = factories.PressurantTankFactory.build(volume=volume)
+    return pressurant_tank, run_simulation(
+        *build_pressurant_tank_fed_engine(pressurant_tank)
+    )
 
 
 @pytest.fixture(scope="module")
-def small_bottle_and_result():
-    return run_with_bottle(2.0e-3 * LOAD_FRACTION)
+def small_pressurant_tank_and_result():
+    return run_with_pressurant_tank(2.0e-3 * LOAD_FRACTION)
 
 
 @pytest.fixture(scope="module")
-def large_bottle_result():
-    return run_with_bottle(1.0e-2 * LOAD_FRACTION)[1]
+def large_pressurant_tank_result():
+    return run_with_pressurant_tank(1.0e-2 * LOAD_FRACTION)[1]
 
 
-def test_the_burn_ends_when_a_tank_runs_out(small_bottle_and_result):
-    _, result = small_bottle_and_result
+def test_the_burn_ends_when_a_tank_runs_out(small_pressurant_tank_and_result):
+    _, result = small_pressurant_tank_and_result
 
     assert result.end_burn
     assert min(result.final_fluid_mass_per_line.values()) == pytest.approx(
@@ -72,10 +75,10 @@ def test_the_burn_ends_when_a_tank_runs_out(small_bottle_and_result):
 
 
 @pytest.mark.parametrize("name", ["oxidizer", "fuel"])
-def test_the_tank_holds_its_setpoint_until_the_bottle_reaches_it(
-    small_bottle_and_result, name
+def test_the_tank_holds_its_setpoint_until_the_pressurant_tank_reaches_it(
+    small_pressurant_tank_and_result, name
 ):
-    _, result = small_bottle_and_result
+    _, result = small_pressurant_tank_and_result
     setpoint_pressure = SETPOINT_PRESSURES[name]
     tank_pressure = result.tank_pressure_per_line[name]
     end_time = result.regulation_end_time_per_line[name]
@@ -86,12 +89,14 @@ def test_the_tank_holds_its_setpoint_until_the_bottle_reaches_it(
     assert np.all(tank_pressure[has_ended] < setpoint_pressure)
 
 
-def test_each_tank_falls_with_the_bottle_and_loses_no_gas_to_it(
-    small_bottle_and_result,
+def test_each_tank_falls_with_the_pressurant_tank_and_loses_no_gas_to_it(
+    small_pressurant_tank_and_result,
 ):
-    _, result = small_bottle_and_result
+    _, result = small_pressurant_tank_and_result
     outlet_pressures = {
-        name: np.minimum(setpoint_pressure, result.bottle_pressure_per_line[name])
+        name: np.minimum(
+            setpoint_pressure, result.pressurant_tank_pressure_per_line[name]
+        )
         for name, setpoint_pressure in SETPOINT_PRESSURES.items()
     }
 
@@ -100,7 +105,7 @@ def test_each_tank_falls_with_the_bottle_and_loses_no_gas_to_it(
         outlet_pressures["oxidizer"],
         rtol=PRESSURE_TOLERANCE,
     )
-    # the fuel volume drains slower, so its gas cannot expand as fast as the bottle
+    # the fuel volume drains slower, so its gas expands slower than the pressurant tank
     assert np.all(
         result.tank_pressure_per_line["fuel"]
         >= outlet_pressures["fuel"] * (1 - PRESSURE_TOLERANCE)
@@ -109,43 +114,48 @@ def test_each_tank_falls_with_the_bottle_and_loses_no_gas_to_it(
         assert np.all(np.diff(pressurant_mass) >= 0.0)
 
 
-def test_both_lines_report_the_bottle_they_share(small_bottle_and_result):
-    bottle, result = small_bottle_and_result
+def test_both_lines_report_the_pressurant_tank_they_share(
+    small_pressurant_tank_and_result,
+):
+    pressurant_tank, result = small_pressurant_tank_and_result
     delivered = sum(result.pressurant_mass_per_line.values())
-    states = [bottle.get_state(mass) for mass in delivered]
+    states = [pressurant_tank.get_state(mass) for mass in delivered]
 
     # round-off in the sum over both lines
     for name in SETPOINT_PRESSURES:
         np.testing.assert_allclose(
-            result.bottle_pressure_per_line[name],
+            result.pressurant_tank_pressure_per_line[name],
             [state.pressure for state in states],
             rtol=1e-12,
         )
         np.testing.assert_allclose(
-            result.bottle_temperature_per_line[name],
+            result.pressurant_tank_temperature_per_line[name],
             [state.temperature for state in states],
             rtol=1e-12,
         )
 
 
-def test_a_large_bottle_holds_the_setpoint_for_the_whole_burn(large_bottle_result):
+def test_a_large_pressurant_tank_holds_the_setpoint_for_the_whole_burn(
+    large_pressurant_tank_result,
+):
     for name, setpoint_pressure in SETPOINT_PRESSURES.items():
-        assert np.isnan(large_bottle_result.regulation_end_time_per_line[name])
+        assert np.isnan(large_pressurant_tank_result.regulation_end_time_per_line[name])
         assert np.all(
-            large_bottle_result.tank_pressure_per_line[name] == setpoint_pressure
+            large_pressurant_tank_result.tank_pressure_per_line[name]
+            == setpoint_pressure
         )
 
 
 def test_the_report_gives_when_regulation_ends(
-    small_bottle_and_result, large_bottle_result
+    small_pressurant_tank_and_result, large_pressurant_tank_result
 ):
     def get_section(result):
         report = io.StringIO()
         result.report(file=report)
         return report.getvalue().split("END OF REGULATION (s)")[1]
 
-    _, result = small_bottle_and_result
+    _, result = small_pressurant_tank_and_result
     section = get_section(result)
     for name in SETPOINT_PRESSURES:
         assert f"{result.regulation_end_time_per_line[name]:.4f}" in section
-    assert "held for the whole run" in get_section(large_bottle_result)
+    assert "held for the whole run" in get_section(large_pressurant_tank_result)

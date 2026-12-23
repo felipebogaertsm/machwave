@@ -211,7 +211,7 @@ class FeedSystem(ABC):
         self,
     ) -> list[tuple[pressurant_models.PressurantSupply, list[str]]]:
         """Every pressurant supply with the names of the lines that draw from it."""
-        # by identity, since two equal bottles are still two bottles
+        # by identity, since two equal pressurant tanks are still two pressurant tanks
         lines_per_supply: dict[
             int, tuple[pressurant_models.PressurantSupply, list[str]]
         ] = {}
@@ -240,7 +240,7 @@ class FeedSystem(ABC):
             State of every line at the end of the step, keyed by line name.
 
         Raises:
-            ValueError: If a pressurant bottle cannot deliver the gas.
+            ValueError: If a pressurant tank cannot deliver the gas.
         """
         drained_states = {
             name: dataclasses.replace(

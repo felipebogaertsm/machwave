@@ -6,6 +6,6 @@
 A tank of subcooled liquid held at a set pressure by inert gas.
 `RegulatedTank` shares the `PropellantTank` interface with the self-pressurized [`Tank`][machwave.models.feed_systems.tank.Tank], so a [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine] takes either.
 Its `IdealPressureRegulator` gives the setpoint and the [supply](pressurant.md) the gas comes from.
-The simulation result reports the gas delivered to each tank in `pressurant_mass_per_line`, the first time each tank is below its setpoint in `regulation_end_time_per_line`, and the bottle in `bottle_pressure_per_line` and `bottle_temperature_per_line`.
+The simulation result reports the gas delivered to each propellant tank in `pressurant_mass_per_line`, the first time each propellant tank is below its setpoint in `regulation_end_time_per_line`, and the gas left in the pressurant tank in `pressurant_tank_pressure_per_line` and `pressurant_tank_temperature_per_line`.
 
 ::: machwave.models.feed_systems.regulated_tank

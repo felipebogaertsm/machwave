@@ -143,19 +143,22 @@ class UnlimitedPressurantSupply(PressurantSupply):
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
-class PressurantBottle(PressurantSupply):
+class PressurantTank(PressurantSupply):
     """
-    Bottle of pressurant that expands at constant entropy as it empties.
+    High-pressure tank of inert gas that supplies the regulators.
 
-    No heat crosses the bottle wall. The gas must not condense.
+    It stores only pressurant and never propellant, which sits in a `RegulatedTank`.
+    Its gas expands at constant entropy as it empties. Also called a pressurant bottle.
+
+    No heat crosses its wall, and the gas must not condense.
 
     Attributes:
         pressurant_name: Name of the pressurant in the CoolProp database.
-        volume: Internal volume of the bottle [m^3].
-        initial_pressure: Pressure the bottle is loaded to [Pa].
-        initial_temperature: Temperature of the gas in the loaded bottle [K].
-        initial_state: State of the gas in the loaded bottle.
-        loaded_mass: Pressurant mass in the loaded bottle [kg].
+        volume: Internal volume [m^3].
+        initial_pressure: Pressure of the gas as loaded [Pa].
+        initial_temperature: Temperature of the gas as loaded [K].
+        initial_state: State of the gas as loaded.
+        loaded_mass: Pressurant mass as loaded [kg].
 
     References:
         Cengel, Y. A., & Boles, M. A. (2015). Thermodynamics: An Engineering
@@ -203,27 +206,27 @@ class PressurantBottle(PressurantSupply):
     def _check_is_gas(self, *, temperature: float, pressure: float) -> None:
         if not self.is_gas(temperature=temperature, pressure=pressure):
             raise ValueError(
-                f"{self.pressurant_name} condenses in the bottle at {temperature} K "
-                f"and {pressure} Pa; the bottle model holds only for a gas"
+                f"{self.pressurant_name} condenses in the pressurant tank at "
+                f"{temperature} K and {pressure} Pa; the model holds only for a gas"
             )
 
     def get_state(self, mass_delivered: float) -> PressurantSupplyState:
         """
-        Return the state of the gas left in the bottle.
+        Return the state of the gas left in the pressurant tank.
 
         Args:
-            mass_delivered: Pressurant mass drawn from the bottle so far [kg].
+            mass_delivered: Pressurant mass drawn from the pressurant tank so far [kg].
 
         Returns:
             Pressure, temperature and density of the gas.
 
         Raises:
-            ValueError: If the bottle holds less than the mass delivered, or if the
-                gas left in it condenses.
+            ValueError: If the pressurant tank holds less than the mass delivered, or
+                if the gas left in it condenses.
         """
         if mass_delivered >= self.loaded_mass:
             raise ValueError(
-                f"the bottle holds only {self.loaded_mass} kg of "
+                f"the pressurant tank holds only {self.loaded_mass} kg of "
                 f"{self.pressurant_name}, got a mass_delivered of {mass_delivered} kg"
             )
         density = (self.loaded_mass - mass_delivered) / float(self.volume)

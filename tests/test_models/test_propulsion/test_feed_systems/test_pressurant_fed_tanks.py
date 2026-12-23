@@ -1,4 +1,4 @@
-"""Regulated tanks drained from a bottle, without an engine."""
+"""Regulated tanks drained from a pressurant tank, without an engine."""
 
 import math
 
@@ -9,7 +9,7 @@ import machwave.models.feed_systems as feed_systems_models
 import machwave.models.propellants as propellants_models
 from tests.factories import (
     IdealPressureRegulatorFactory,
-    PressurantBottleFactory,
+    PressurantTankFactory,
     PropellantLineFactory,
     RegulatedTankFactory,
 )
@@ -72,50 +72,61 @@ def get_pressures(feed_system, history, name):
 
 
 @pytest.mark.parametrize("pressurant_name", ["Nitrogen", "Helium"])
-def test_the_tank_holds_its_setpoint_then_falls_with_the_bottle(pressurant_name):
+def test_the_tank_holds_its_setpoint_then_falls_with_the_pressurant_tank(
+    pressurant_name,
+):
     setpoint_pressure = 7.0e6
-    bottle = PressurantBottleFactory.build(
+    pressurant_tank = PressurantTankFactory.build(
         pressurant_name=pressurant_name, volume=1.0e-3
     )
-    feed_system = build_feed_system({"fuel": bottle}, {"fuel": setpoint_pressure})
+    feed_system = build_feed_system(
+        {"fuel": pressurant_tank}, {"fuel": setpoint_pressure}
+    )
 
     history = drain(feed_system, drained_fractions={"fuel": 0.9}, step_count=50)
 
     tank_pressures = get_pressures(feed_system, history, "fuel")
-    bottle_pressures = [
-        bottle.get_state(line_states["fuel"].pressurant_mass).pressure
+    pressurant_tank_pressures = [
+        pressurant_tank.get_state(line_states["fuel"].pressurant_mass).pressure
         for line_states in history
     ]
     assert tank_pressures == pytest.approx(
-        [min(setpoint_pressure, pressure) for pressure in bottle_pressures],
+        [min(setpoint_pressure, pressure) for pressure in pressurant_tank_pressures],
         rel=PRESSURE_TOLERANCE,
     )
-    assert bottle_pressures[0] > setpoint_pressure > bottle_pressures[-1]
-    assert sorted(bottle_pressures, reverse=True) == bottle_pressures
+    assert (
+        pressurant_tank_pressures[0] > setpoint_pressure > pressurant_tank_pressures[-1]
+    )
+    assert sorted(pressurant_tank_pressures, reverse=True) == pressurant_tank_pressures
 
 
 @pytest.mark.parametrize("pressurant_name", ["Nitrogen", "Helium"])
 def test_an_expansion_below_the_setpoint_converges_to_one_constant_entropy_expansion(
     pressurant_name,
 ):
-    # with the setpoint just under the bottle pressure and no ullage at the start, all
-    # the gas goes from the bottle volume to the bottle and tank volume at one entropy
-    bottle = PressurantBottleFactory.build(
+    # with the setpoint just under the pressurant tank pressure and no ullage at the
+    # start, all the gas expands from the first volume into both at one entropy
+    pressurant_tank = PressurantTankFactory.build(
         pressurant_name=pressurant_name, initial_pressure=2.0e7, volume=4.0e-3
     )
-    setpoint_pressure = bottle.initial_pressure * (1.0 - 1.0e-9)
+    setpoint_pressure = pressurant_tank.initial_pressure * (1.0 - 1.0e-9)
     volume_drained = 2.0e-3
     feed_system = build_feed_system(
-        {"fuel": bottle},
+        {"fuel": pressurant_tank},
         {"fuel": setpoint_pressure},
         volume=volume_drained,
         ullage=1.0e-12,
     )
-    loaded = ("T", bottle.initial_temperature, "P", bottle.initial_pressure)
+    loaded = (
+        "T",
+        pressurant_tank.initial_temperature,
+        "P",
+        pressurant_tank.initial_pressure,
+    )
     expected_pressure = CP.PropsSI(
         "P",
         "D",
-        bottle.loaded_mass / (bottle.volume + volume_drained),
+        pressurant_tank.loaded_mass / (pressurant_tank.volume + volume_drained),
         "S",
         CP.PropsSI("S", *loaded, pressurant_name),
         pressurant_name,
@@ -140,11 +151,11 @@ def test_an_expansion_below_the_setpoint_converges_to_one_constant_entropy_expan
     assert errors[-1] < 1e-3 * expected_pressure
 
 
-def test_one_bottle_feeds_two_tanks_at_their_own_setpoints():
+def test_one_pressurant_tank_feeds_two_propellant_tanks_at_their_own_setpoints():
     setpoint_pressures = {"oxidizer": 7.0e6, "fuel": 5.0e6}
-    bottle = PressurantBottleFactory.build(volume=2.0e-3)
+    pressurant_tank = PressurantTankFactory.build(volume=2.0e-3)
     feed_system = build_feed_system(
-        {"oxidizer": bottle, "fuel": bottle}, setpoint_pressures
+        {"oxidizer": pressurant_tank, "fuel": pressurant_tank}, setpoint_pressures
     )
 
     history = drain(
@@ -167,17 +178,17 @@ def test_one_bottle_feeds_two_tanks_at_their_own_setpoints():
         pressures["fuel"][-1], rel=PRESSURE_TOLERANCE
     )
 
-    # the gas both tanks took is the gas the bottle lost
+    # the gas both tanks took is the gas the pressurant tank lost
     delivered = sum(state.pressurant_mass for state in history[-1].values())
-    assert bottle.get_state(delivered).pressure == pytest.approx(
+    assert pressurant_tank.get_state(delivered).pressure == pytest.approx(
         pressures["fuel"][-1], rel=PRESSURE_TOLERANCE
     )
 
 
-def test_a_bottle_per_tank_leaves_the_other_tank_alone():
+def test_separate_pressurant_tanks_do_not_affect_each_other():
     setpoint_pressures = {"oxidizer": 7.0e6, "fuel": 7.0e6}
-    # equal bottles, but two of them
-    supplies = {name: PressurantBottleFactory.build(volume=1.0e-3) for name in ROLES}
+    # equal pressurant tanks, but two of them
+    supplies = {name: PressurantTankFactory.build(volume=1.0e-3) for name in ROLES}
     feed_system = build_feed_system(supplies, setpoint_pressures)
 
     history = drain(
@@ -190,22 +201,22 @@ def test_a_bottle_per_tank_leaves_the_other_tank_alone():
 
 
 @pytest.mark.parametrize(
-    ("pressurant_name", "bottle_volume", "drained_fraction", "step_count"),
-    # the gas a step would take at the starting bottle pressure is more than the
-    # bottle holds, or condenses what is left
+    ("pressurant_name", "pressurant_tank_volume", "drained_fraction", "step_count"),
+    # the gas a step would take at the starting pressure is more than the pressurant
+    # tank holds, or condenses what is left
     [
         ("Helium", 1.0e-4, 0.9, 5),
         ("Nitrogen", 3.0e-4, 0.9, 5),
         ("Argon", 1.0e-3, 0.648, 36),
     ],
 )
-def test_a_step_that_nearly_empties_the_bottle_is_solved(
-    pressurant_name, bottle_volume, drained_fraction, step_count
+def test_a_step_that_nearly_empties_the_pressurant_tank_is_solved(
+    pressurant_name, pressurant_tank_volume, drained_fraction, step_count
 ):
-    bottle = PressurantBottleFactory.build(
-        pressurant_name=pressurant_name, volume=bottle_volume
+    pressurant_tank = PressurantTankFactory.build(
+        pressurant_name=pressurant_name, volume=pressurant_tank_volume
     )
-    feed_system = build_feed_system({"fuel": bottle}, {"fuel": 7.0e6})
+    feed_system = build_feed_system({"fuel": pressurant_tank}, {"fuel": 7.0e6})
 
     history = drain(
         feed_system, drained_fractions={"fuel": drained_fraction}, step_count=step_count
@@ -214,17 +225,17 @@ def test_a_step_that_nearly_empties_the_bottle_is_solved(
     final_state = history[-1]["fuel"]
     # what is left is a small part of the draw, which scales up the solver tolerance
     assert final_state.ullage_pressure == pytest.approx(
-        bottle.get_state(final_state.pressurant_mass).pressure,
+        pressurant_tank.get_state(final_state.pressurant_mass).pressure,
         rel=100 * PRESSURE_TOLERANCE,
     )
 
 
-def test_a_bottle_whose_gas_condenses_stops_the_drain():
+def test_a_pressurant_tank_whose_gas_condenses_stops_the_drain():
     # argon from 300 bar and 250 K is close to its dew line at the setpoint
-    bottle = PressurantBottleFactory.build(
+    pressurant_tank = PressurantTankFactory.build(
         pressurant_name="Argon", volume=2.0e-4, initial_temperature=250.0
     )
-    feed_system = build_feed_system({"fuel": bottle}, {"fuel": 7.0e6})
+    feed_system = build_feed_system({"fuel": pressurant_tank}, {"fuel": 7.0e6})
 
     with pytest.raises(ValueError, match="condenses"):
         drain(feed_system, drained_fractions={"fuel": 0.9}, step_count=50)
@@ -233,9 +244,9 @@ def test_a_bottle_whose_gas_condenses_stops_the_drain():
 # a tank full to the brim has no ullage gas to hold the pressure
 @pytest.mark.parametrize("ullage", [4.0e-4, 0.0])
 def test_no_gas_flows_back_from_a_tank_that_stops_draining(ullage):
-    bottle = PressurantBottleFactory.build(volume=1.0e-3)
+    pressurant_tank = PressurantTankFactory.build(volume=1.0e-3)
     feed_system = build_feed_system(
-        {"oxidizer": bottle, "fuel": bottle},
+        {"oxidizer": pressurant_tank, "fuel": pressurant_tank},
         {"oxidizer": 7.0e6, "fuel": 7.0e6},
         ullage=ullage,
     )
@@ -244,7 +255,7 @@ def test_no_gas_flows_back_from_a_tank_that_stops_draining(ullage):
         feed_system, drained_fractions={"oxidizer": 0.9, "fuel": 0.0}, step_count=20
     )
 
-    # the bottle falls past the tank that keeps its liquid
+    # the pressurant tank falls past the tank that keeps its liquid
     assert get_pressures(feed_system, history, "oxidizer")[-1] < 6.0e6
     assert get_pressures(feed_system, history, "fuel") == [7.0e6] * 21
 
@@ -257,7 +268,7 @@ def test_a_tank_that_falls_to_its_saturation_pressure_stops_the_drain():
             temperature=TEMPERATURE,
             initial_fluid_mass=2.5,
             regulator=IdealPressureRegulatorFactory.build(
-                supply=PressurantBottleFactory.build(volume=5.0e-4)
+                supply=PressurantTankFactory.build(volume=5.0e-4)
             ),
         )
     )
@@ -268,8 +279,8 @@ def test_a_tank_that_falls_to_its_saturation_pressure_stops_the_drain():
         get_pressures(feed_system, history, "oxidizer")
 
 
-def test_the_regulator_rejects_a_bottle_at_its_setpoint():
+def test_the_regulator_rejects_a_pressurant_tank_at_its_setpoint():
     with pytest.raises(ValueError, match="must be below the initial pressure"):
         IdealPressureRegulatorFactory.build(
-            supply=PressurantBottleFactory.build(initial_pressure=7.0e6)
+            supply=PressurantTankFactory.build(initial_pressure=7.0e6)
         )

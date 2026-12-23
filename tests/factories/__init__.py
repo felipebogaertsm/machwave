@@ -17,7 +17,7 @@ __all__ = [
     "FluidStateFactory",
     "FuelComponentFactory",
     "IdealPressureRegulatorFactory",
-    "PressurantBottleFactory",
+    "PressurantTankFactory",
     "UnlimitedPressurantSupplyFactory",
     "InjectorElementFactory",
     "InjectorFactory",
@@ -43,7 +43,7 @@ __all__ = [
 from tests.factories.common import FluidStateFactory
 from tests.factories.feed_systems import (
     IdealPressureRegulatorFactory,
-    PressurantBottleFactory,
+    PressurantTankFactory,
     PropellantLineFactory,
     QuadraticLossFactory,
     RegulatedTankFactory,

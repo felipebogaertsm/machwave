@@ -266,7 +266,7 @@ class RegulatedTank(tank_models.PropellantTank):
                 f"the tank pressure fell to {pressure} Pa, at or below the "
                 f"saturation pressure of {self.fluid_name} at {fluids.temperature} K, "
                 f"{fluids.saturation_state.pressure} Pa; use a larger pressurant "
-                "bottle or a higher initial pressure"
+                "pressurant tank or a higher initial pressure"
             )
         return tank_models.TankFluidState(
             fluid_mass=line_state.fluid_mass,
@@ -476,7 +476,7 @@ def solve_pressurant_delivery(
     if get_residual(upper_mass) == 0.0:
         return get_demands(upper_mass)
 
-    # the gas gets denser as the bottle cools, so the demand can rise a little
+    # the gas gets denser as the pressurant tank cools, so the demand can rise a little
     while get_residual(upper_mass) < 0.0:
         upper_mass *= _DEMAND_BRACKET_GROWTH
     drawn_mass = typing.cast(

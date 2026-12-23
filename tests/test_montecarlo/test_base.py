@@ -107,10 +107,12 @@ def test_generate_scenario_randomizes_the_setpoint_of_a_regulated_tank() -> None
     )
 
 
-def test_generate_scenario_randomizes_the_bottle_two_tanks_share() -> None:
+def test_generate_scenario_randomizes_the_pressurant_tank_two_tanks_share() -> None:
     initial_pressure = montecarlo.MonteCarloParameter(3.0e7, spread=1.0e6)
-    bottle = factories.PressurantBottleFactory.build(initial_pressure=initial_pressure)
-    regulator = factories.IdealPressureRegulatorFactory.build(supply=bottle)
+    pressurant_tank = factories.PressurantTankFactory.build(
+        initial_pressure=initial_pressure
+    )
+    regulator = factories.IdealPressureRegulatorFactory.build(supply=pressurant_tank)
     lines = [
         factories.PropellantLineFactory.build(
             name=name, tank=factories.RegulatedTankFactory.build(regulator=regulator)
@@ -118,21 +120,23 @@ def test_generate_scenario_randomizes_the_bottle_two_tanks_share() -> None:
         for name in ("oxidizer", "fuel")
     ]
 
-    sampled_bottles = [line.tank.regulator.supply for line in _generate(lines)]
+    sampled_pressurant_tanks = [line.tank.regulator.supply for line in _generate(lines)]
 
-    assert sampled_bottles[0] is sampled_bottles[1]
-    sampled_pressure = sampled_bottles[0].initial_pressure
+    assert sampled_pressurant_tanks[0] is sampled_pressurant_tanks[1]
+    sampled_pressure = sampled_pressurant_tanks[0].initial_pressure
     _assert_sampled(sampled_pressure, initial_pressure)
-    fresh_bottle = factories.PressurantBottleFactory.build(
+    fresh_pressurant_tank = factories.PressurantTankFactory.build(
         initial_pressure=sampled_pressure
     )
-    assert sampled_bottles[0].get_state(0.1) == fresh_bottle.get_state(0.1)
+    assert sampled_pressurant_tanks[0].get_state(
+        0.1
+    ) == fresh_pressurant_tank.get_state(0.1)
 
 
 def test_generate_scenario_randomizes_the_ullage_of_a_regulated_tank() -> None:
     volume = montecarlo.MonteCarloParameter(0.01, spread=1.0e-4)
     regulator = factories.IdealPressureRegulatorFactory.build(
-        supply=factories.PressurantBottleFactory.build()
+        supply=factories.PressurantTankFactory.build()
     )
     line = factories.PropellantLineFactory.build(
         tank=factories.RegulatedTankFactory.build(volume=volume, regulator=regulator)

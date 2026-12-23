@@ -3,18 +3,25 @@ import copy
 import CoolProp.CoolProp as CP
 import pytest
 
-from tests.factories import PressurantBottleFactory, UnlimitedPressurantSupplyFactory
+from tests.factories import PressurantTankFactory, UnlimitedPressurantSupplyFactory
 
 
 @pytest.mark.parametrize("pressurant_name", ["Nitrogen", "Helium"])
 @pytest.mark.parametrize("remaining_fraction", [1.0, 0.7, 0.4])
-def test_the_bottle_expands_at_constant_entropy(pressurant_name, remaining_fraction):
-    bottle = PressurantBottleFactory.build(pressurant_name=pressurant_name)
-    loaded = ("T", bottle.initial_temperature, "P", bottle.initial_pressure)
+def test_the_pressurant_tank_expands_at_constant_entropy(
+    pressurant_name, remaining_fraction
+):
+    pressurant_tank = PressurantTankFactory.build(pressurant_name=pressurant_name)
+    loaded = (
+        "T",
+        pressurant_tank.initial_temperature,
+        "P",
+        pressurant_tank.initial_pressure,
+    )
     loaded_density = CP.PropsSI("D", *loaded, pressurant_name)
 
-    state = bottle.get_state(
-        (1.0 - remaining_fraction) * loaded_density * bottle.volume
+    state = pressurant_tank.get_state(
+        (1.0 - remaining_fraction) * loaded_density * pressurant_tank.volume
     )
 
     assert state.density == pytest.approx(remaining_fraction * loaded_density)
@@ -34,25 +41,27 @@ def test_the_unlimited_supply_never_changes():
     assert supply.get_state(0.0) == supply.get_state(1.0e6)
 
 
-def test_the_bottle_stops_where_its_gas_condenses():
-    bottle = PressurantBottleFactory.build()
+def test_the_pressurant_tank_stops_where_its_gas_condenses():
+    pressurant_tank = PressurantTankFactory.build()
 
     # nitrogen from 300 bar and 293.15 K crosses its dew line near 7.5 bar
     with pytest.raises(ValueError, match="condenses"):
-        bottle.get_state(0.9 * bottle.loaded_mass)
+        pressurant_tank.get_state(0.9 * pressurant_tank.loaded_mass)
 
 
-def test_the_bottle_rejects_more_gas_than_it_holds():
-    bottle = PressurantBottleFactory.build()
+def test_the_pressurant_tank_rejects_more_gas_than_it_holds():
+    pressurant_tank = PressurantTankFactory.build()
 
     with pytest.raises(ValueError, match="holds only"):
-        bottle.get_state(bottle.loaded_mass)
+        pressurant_tank.get_state(pressurant_tank.loaded_mass)
 
 
-def test_a_copied_bottle_gives_the_same_state():
-    bottle = PressurantBottleFactory.build()
+def test_a_copied_pressurant_tank_gives_the_same_state():
+    pressurant_tank = PressurantTankFactory.build()
 
-    assert copy.deepcopy(bottle).get_state(0.1) == bottle.get_state(0.1)
+    assert copy.deepcopy(pressurant_tank).get_state(0.1) == pressurant_tank.get_state(
+        0.1
+    )
 
 
 @pytest.mark.parametrize(
@@ -66,6 +75,6 @@ def test_a_copied_bottle_gives_the_same_state():
         ({"pressurant_name": "CarbonDioxide"}, "condenses"),
     ],
 )
-def test_the_bottle_rejects_invalid_inputs(overrides, match):
+def test_the_pressurant_tank_rejects_invalid_inputs(overrides, match):
     with pytest.raises(ValueError, match=match):
-        PressurantBottleFactory.build(**overrides)
+        PressurantTankFactory.build(**overrides)

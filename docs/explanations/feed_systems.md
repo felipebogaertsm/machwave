@@ -110,44 +110,46 @@ The regulator is ideal:
 - The pressurant reaches the ullage at the supply temperature.
 - The propellant stays at its loading temperature and its density at the setpoint, and does not evaporate into the ullage.
 
-The supply is either unlimited, at a fixed temperature, or a bottle.
+The supply is either unlimited, at a fixed temperature, or a pressurant tank.
 
 The simulation records the pressurant delivered to each tank.
 The gas in the ullage before the burn is not counted, and the pressurant does not enter the propellant mass, center of gravity or inertia.
 
-### Pressurant Bottle
+### Pressurant Tank
 
-A bottle loses pressure and temperature as it empties.
+A pressurant tank, also called a pressurant bottle, stores the inert gas at high pressure.
+It holds no propellant, and is separate from the propellant tanks it pressurizes.
+It loses pressure and temperature as it empties.
 The gas left in it expands at constant entropy (Cengel & Boles, Chapter 7), because the burn is too short for much heat to cross the wall:
 
 $$
-\rho_b = \frac{m_{b,0} - m_g}{V_b}, \qquad
-s(\rho_b, p_b) = s_{b,0}
+\rho_\text{supply} = \frac{m_{\text{supply},0} - m_g}{V_\text{supply}}, \qquad
+s(\rho_\text{supply}, p_\text{supply}) = s_{\text{supply},0}
 $$
 
 where:
 
-- $\rho_b$ is the density of the gas in the bottle [kg/m$^3$]
-- $m_{b,0}$ is the gas mass loaded in the bottle [kg]
-- $m_g$ is the gas mass delivered to every tank on the bottle [kg]
-- $V_b$ is the bottle volume [m$^3$]
-- $p_b$ is the bottle pressure [Pa]
-- $s$ is the specific entropy, and $s_{b,0}$ its value in the loaded bottle [J/(kg K)]
+- $\rho_\text{supply}$ is the density of the gas in the pressurant tank [kg/m$^3$]
+- $m_{\text{supply},0}$ is the gas mass loaded in the pressurant tank [kg]
+- $m_g$ is the gas mass delivered to every propellant tank it feeds [kg]
+- $V_\text{supply}$ is the pressurant tank volume [m$^3$]
+- $p_\text{supply}$ is the pressurant tank pressure [Pa]
+- $s$ is the specific entropy, and $s_{\text{supply},0}$ its value as loaded [J/(kg K)]
 
-Regulation ends once the bottle pressure reaches the setpoint.
-The regulator is then fully open, and the tank pressure falls with the bottle:
+Regulation ends once the pressurant tank pressure reaches the setpoint.
+The regulator is then fully open, and the propellant tank pressure falls with the pressurant tank:
 
 $$
-P_\text{tank} = \min(p_\text{set}, p_b)
+P_\text{tank} = \min(p_\text{set}, p_\text{supply})
 $$
 
 where:
 
-- $P_\text{tank}$ is the tank pressure [Pa]
+- $P_\text{tank}$ is the propellant tank pressure [Pa]
 - $p_\text{set}$ is the setpoint pressure [Pa]
 
-As the tank pressure falls, the gas already in the ullage expands at constant entropy.
-The bottle fills only the volume that gas leaves empty:
+As the propellant tank pressure falls, the gas already in the ullage expands at constant entropy.
+The pressurant tank fills only the volume that gas leaves empty:
 
 $$
 \Delta m_g = \rho_g \left( V_u + \Delta V_l - \frac{m_u}{\rho_u + \Delta P_\text{tank} / a_u^2} \right)
@@ -155,24 +157,24 @@ $$
 
 where:
 
-- $\Delta m_g$ is the gas mass delivered to the tank over the step [kg]
+- $\Delta m_g$ is the gas mass delivered to the propellant tank over the step [kg]
 - $V_u$ is the ullage volume at the start of the step [m$^3$]
 - $\Delta V_l$ is the volume the liquid leaves over the step [m$^3$]
 - $m_u$ and $\rho_u$ are the mass [kg] and density [kg/m$^3$] of the ullage gas at the start of the step
-- $\Delta P_\text{tank}$ is the change of the tank pressure over the step [Pa]
+- $\Delta P_\text{tank}$ is the change of the propellant tank pressure over the step [Pa]
 - $a_u$ is the speed of sound in the ullage gas, which gives the density change at constant entropy (Cengel & Boles, Chapter 17) [m/s]
 
-While the regulator holds, the tank pressure does not change, and the equation reduces to the one of the regulated tank above.
-The gas delivered over a step sets the bottle state, and the bottle state sets how much gas the tanks take, so the two are solved together.
-Tanks that share a bottle are solved in the same step, each at its own setpoint.
+While the regulator holds, the propellant tank pressure does not change, and the equation reduces to the one of the regulated tank above.
+The gas delivered over a step sets the state of the pressurant tank, and that state sets how much gas the propellant tanks take, so the two are solved together.
+Propellant tanks that share a pressurant tank are solved in the same step, each at its own setpoint.
 
-No gas flows back into the bottle.
-A tank that drains slowly while another empties the bottle therefore stays above the bottle pressure, and its ullage expands on its own.
+No gas flows back into the pressurant tank.
+A propellant tank that drains slowly while another empties the pressurant tank therefore stays above its pressure, and its ullage expands on its own.
 
 The model stops with an error in two cases:
 
-- The tank pressure falls to the saturation pressure of the propellant, which would start to boil.
-- The gas in the bottle starts to condense.
+- The propellant tank pressure falls to the saturation pressure of the propellant, which would start to boil.
+- The gas in the pressurant tank starts to condense.
 
 ## Line Loss
 
@@ -362,7 +364,7 @@ A concrete cycle implements only [`get_head_pressures`][machwave.models.feed_sys
 The cycles are [`StackedTankPressureFedFeedSystem`][machwave.models.feed_systems.cycles.StackedTankPressureFedFeedSystem], [`PressureFedFeedSystem`][machwave.models.feed_systems.cycles.PressureFedFeedSystem] and its one-line case [`SingleLinePressureFedFeedSystem`][machwave.models.feed_systems.cycles.SingleLinePressureFedFeedSystem].
 Self-pressurization, blowdown and the energy balance are handled by [`Tank.get_state`][machwave.models.feed_systems.tank.Tank.get_state].
 A regulated tank is a [`RegulatedTank`][machwave.models.feed_systems.regulated_tank.RegulatedTank], held by an [`IdealPressureRegulator`][machwave.models.feed_systems.regulated_tank.IdealPressureRegulator].
-Its supply is an [`UnlimitedPressurantSupply`][machwave.models.feed_systems.pressurant.UnlimitedPressurantSupply] or a [`PressurantBottle`][machwave.models.feed_systems.pressurant.PressurantBottle].
+Its supply is an [`UnlimitedPressurantSupply`][machwave.models.feed_systems.pressurant.UnlimitedPressurantSupply] or a [`PressurantTank`][machwave.models.feed_systems.pressurant.PressurantTank].
 [`FeedSystem.get_drained_line_states`][machwave.models.feed_systems.base.FeedSystem.get_drained_line_states] solves the gas delivered over a step.
 
 The orifice is an [`InjectorElement`][machwave.models.thrust_chamber.injector.InjectorElement], and an [`Injector`][machwave.models.thrust_chamber.injector.Injector] holds one element per line name.
