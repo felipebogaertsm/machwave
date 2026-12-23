@@ -10,6 +10,8 @@ import scipy.optimize
 import machwave.common.fluid_state as fluid_state_models
 import machwave.core.mechanics as mechanics
 import machwave.models.feed_systems.lines as line_models
+import machwave.models.feed_systems.pressurant as pressurant_models
+import machwave.models.feed_systems.regulated_tank as regulated_tank_models
 import machwave.models.feed_systems.tank as tank_models
 import machwave.models.propellants.components as propellant_components
 import machwave.models.thrust_chamber.injector as injector_models
@@ -156,8 +158,7 @@ class FeedSystem(ABC):
         query of the system reads these states, so each tank is resolved once.
 
         Args:
-            line_states: Fluid mass and internal energy of every line, keyed by
-                line name.
+            line_states: State of every line, keyed by line name.
 
         Returns:
             Tank fluid state of every line, keyed by line name.
@@ -176,6 +177,97 @@ class FeedSystem(ABC):
             name: line.tank.get_state(line_states[name], volume=volumes[name])
             for name, line in self.lines.items()
         }
+
+    @property
+    def regulated_tanks(self) -> dict[str, regulated_tank_models.RegulatedTank]:
+        """Tank of every line a pressure regulator holds, keyed by line name."""
+        return {
+            name: line.tank
+            for name, line in self.lines.items()
+            if isinstance(line.tank, regulated_tank_models.RegulatedTank)
+        }
+
+    def get_pressurant_supply_states(
+        self, line_states: Mapping[str, line_models.LineState]
+    ) -> dict[str, pressurant_models.PressurantSupplyState]:
+        """
+        Return the state of the supply behind every regulated tank.
+
+        Args:
+            line_states: State of every line, keyed by line name.
+
+        Returns:
+            Supply state, keyed by line name. Lines on one supply share its state.
+        """
+        supply_states = {}
+        for supply, names in self._get_line_names_per_supply():
+            supply_state = supply.get_state(
+                sum(line_states[name].pressurant_mass for name in names)
+            )
+            supply_states.update(dict.fromkeys(names, supply_state))
+        return supply_states
+
+    def _get_line_names_per_supply(
+        self,
+    ) -> list[tuple[pressurant_models.PressurantSupply, list[str]]]:
+        """Every pressurant supply with the names of the lines that draw from it."""
+        # by identity, since two equal pressurant tanks are still two pressurant tanks
+        lines_per_supply: dict[
+            int, tuple[pressurant_models.PressurantSupply, list[str]]
+        ] = {}
+        for name, tank in self.regulated_tanks.items():
+            supply = tank.regulator.supply
+            lines_per_supply.setdefault(id(supply), (supply, []))[1].append(name)
+        return list(lines_per_supply.values())
+
+    def get_drained_line_states(
+        self,
+        line_states: Mapping[str, line_models.LineState],
+        mass_drained: Mapping[str, float],
+    ) -> dict[str, line_models.LineState]:
+        """
+        Return every line state after propellant drains and pressurant replaces it.
+
+        The internal energy is left as it was.
+
+        Args:
+            line_states: State of every line at the start of the step, keyed by line
+                name.
+            mass_drained: Propellant mass that leaves each tank over the step [kg],
+                keyed by line name.
+
+        Returns:
+            State of every line at the end of the step, keyed by line name.
+
+        Raises:
+            ValueError: If a pressurant tank cannot deliver the gas.
+        """
+        drained_states = {
+            name: dataclasses.replace(
+                state, fluid_mass=state.fluid_mass - mass_drained[name]
+            )
+            for name, state in line_states.items()
+        }
+        tanks = self.regulated_tanks
+        for supply, names in self._get_line_names_per_supply():
+            expansions = {
+                name: tanks[name].get_ullage_expansion(
+                    line_states[name], mass_drained=mass_drained[name]
+                )
+                for name in names
+            }
+            demands, supply_state = regulated_tank_models.solve_pressurant_delivery(
+                supply,
+                mass_delivered=sum(line_states[name].pressurant_mass for name in names),
+                expansions=expansions,
+            )
+            for name in names:
+                drained_states[name] = dataclasses.replace(
+                    drained_states[name],
+                    pressurant_mass=line_states[name].pressurant_mass + demands[name],
+                    ullage_pressure=expansions[name].get_final_pressure(supply_state),
+                )
+        return drained_states
 
     def get_propellant_mass_properties(
         self, tank_states: Mapping[str, tank_models.TankFluidState]

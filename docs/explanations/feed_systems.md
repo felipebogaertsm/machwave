@@ -100,18 +100,81 @@ where:
 
 - $\dot m_g$ is the pressurant mass flow into the ullage [kg/s]
 - $\dot m_l$ is the liquid mass flow out of the tank [kg/s]
-- $\rho_g$ is the pressurant density at the setpoint pressure and delivery temperature [kg/m$^3$]
+- $\rho_g$ is the pressurant density at the setpoint pressure and supply temperature [kg/m$^3$]
 - $\rho_l$ is the liquid density at the setpoint pressure and loading temperature [kg/m$^3$]
 
 The regulator is ideal:
 
-- The tank pressure stays at the setpoint at any flow.
-- The supply never runs out.
-- The pressurant stays at its delivery temperature.
-- The propellant stays at its loading temperature and does not evaporate into the ullage.
+- The tank pressure stays at the setpoint at any flow while the supply pressure is above it.
+- The lines between the supply and the ullage lose no pressure.
+- The pressurant reaches the ullage at the supply temperature.
+- The propellant stays at its loading temperature and its density at the setpoint, and does not evaporate into the ullage.
+
+The supply is either unlimited, at a fixed temperature, or a pressurant tank.
 
 The simulation records the pressurant delivered to each tank.
 The gas in the ullage before the burn is not counted, and the pressurant does not enter the propellant mass, center of gravity or inertia.
+
+### Pressurant Tank
+
+A pressurant tank, also called a pressurant bottle, stores the inert gas at high pressure.
+It holds no propellant, and is separate from the propellant tanks it pressurizes.
+It loses pressure and temperature as it empties.
+The gas left in it expands at constant entropy (Cengel & Boles, Chapter 7), because the burn is too short for much heat to cross the wall:
+
+$$
+\rho_\text{supply} = \frac{m_{\text{supply},0} - m_g}{V_\text{supply}}, \qquad
+s(\rho_\text{supply}, p_\text{supply}) = s_{\text{supply},0}
+$$
+
+where:
+
+- $\rho_\text{supply}$ is the density of the gas in the pressurant tank [kg/m$^3$]
+- $m_{\text{supply},0}$ is the gas mass loaded in the pressurant tank [kg]
+- $m_g$ is the gas mass delivered to every propellant tank it feeds [kg]
+- $V_\text{supply}$ is the pressurant tank volume [m$^3$]
+- $p_\text{supply}$ is the pressurant tank pressure [Pa]
+- $s$ is the specific entropy, and $s_{\text{supply},0}$ its value as loaded [J/(kg K)]
+
+Regulation ends once the pressurant tank pressure reaches the setpoint.
+The regulator is then fully open, and the propellant tank pressure falls with the pressurant tank:
+
+$$
+P_\text{tank} = \min(p_\text{set}, p_\text{supply})
+$$
+
+where:
+
+- $P_\text{tank}$ is the propellant tank pressure [Pa]
+- $p_\text{set}$ is the setpoint pressure [Pa]
+
+As the propellant tank pressure falls, the gas already in the ullage expands at constant entropy.
+The pressurant tank fills only the volume that gas leaves empty:
+
+$$
+\Delta m_g = \rho_g \left( V_u + \Delta V_l - \frac{m_u}{\rho_u + \Delta P_\text{tank} / a_u^2} \right)
+$$
+
+where:
+
+- $\Delta m_g$ is the gas mass delivered to the propellant tank over the step [kg]
+- $V_u$ is the ullage volume at the start of the step [m$^3$]
+- $\Delta V_l$ is the volume the liquid leaves over the step [m$^3$]
+- $m_u$ and $\rho_u$ are the mass [kg] and density [kg/m$^3$] of the ullage gas at the start of the step
+- $\Delta P_\text{tank}$ is the change of the propellant tank pressure over the step [Pa]
+- $a_u$ is the speed of sound in the ullage gas, which gives the density change at constant entropy (Cengel & Boles, Chapter 17) [m/s]
+
+While the regulator holds, the propellant tank pressure does not change, and the equation reduces to the one of the regulated tank above.
+The gas delivered over a step sets the state of the pressurant tank, and that state sets how much gas the propellant tanks take, so the two are solved together.
+Propellant tanks that share a pressurant tank are solved in the same step, each at its own setpoint.
+
+No gas flows back into the pressurant tank.
+A propellant tank that drains slowly while another empties the pressurant tank therefore stays above its pressure, and its ullage expands on its own.
+
+The model stops with an error in two cases:
+
+- The propellant tank pressure falls to the saturation pressure of the propellant, which would start to boil.
+- The gas in the pressurant tank starts to condense.
 
 ## Line Loss
 
@@ -301,6 +364,8 @@ A concrete cycle implements only [`get_head_pressures`][machwave.models.feed_sys
 The cycles are [`StackedTankPressureFedFeedSystem`][machwave.models.feed_systems.cycles.StackedTankPressureFedFeedSystem], [`PressureFedFeedSystem`][machwave.models.feed_systems.cycles.PressureFedFeedSystem] and its one-line case [`SingleLinePressureFedFeedSystem`][machwave.models.feed_systems.cycles.SingleLinePressureFedFeedSystem].
 Self-pressurization, blowdown and the energy balance are handled by [`Tank.get_state`][machwave.models.feed_systems.tank.Tank.get_state].
 A regulated tank is a [`RegulatedTank`][machwave.models.feed_systems.regulated_tank.RegulatedTank], held by an [`IdealPressureRegulator`][machwave.models.feed_systems.regulated_tank.IdealPressureRegulator].
+Its supply is an [`UnlimitedPressurantSupply`][machwave.models.feed_systems.pressurant.UnlimitedPressurantSupply] or a [`PressurantTank`][machwave.models.feed_systems.pressurant.PressurantTank].
+[`FeedSystem.get_drained_line_states`][machwave.models.feed_systems.base.FeedSystem.get_drained_line_states] solves the gas delivered over a step.
 
 The orifice is an [`InjectorElement`][machwave.models.thrust_chamber.injector.InjectorElement], and an [`Injector`][machwave.models.thrust_chamber.injector.Injector] holds one element per line name.
 [`get_mass_flows`][machwave.models.thrust_chamber.injector.Injector.get_mass_flows] returns the flow of every line at a given chamber pressure.
@@ -318,4 +383,5 @@ A placement is a [`TankPlacement`][machwave.models.feed_systems.lines.TankPlacem
 3. Dyer, J., Doran, E., Dunn, Z., Lohner, K., Zilliac, G., & Cantwell, B. (2007). Modeling Feed System Flow Physics for Self-Pressurizing Propellants. *AIAA 2007-5702*.
 4. Idelchik, I. E. (1996). *Handbook of Hydraulic Resistance* (3rd ed.). Begell House. Chapter 1.
 5. NASA SP-8112 (1975). *Pressurization Systems for Liquid Rockets*.
-5. Meriam, J. L., & Kraige, L. G. (2012). *Engineering Mechanics: Dynamics* (7th ed.). Wiley. Appendix B and Appendix D, Table D/4.
+6. Meriam, J. L., & Kraige, L. G. (2012). *Engineering Mechanics: Dynamics* (7th ed.). Wiley. Appendix B and Appendix D, Table D/4.
+7. Cengel, Y. A., & Boles, M. A. (2015). *Thermodynamics: An Engineering Approach* (8th ed.). McGraw-Hill. Chapters 7 and 17.

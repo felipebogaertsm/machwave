@@ -72,6 +72,7 @@ nav:
               - Overview: api/models/feed_systems.md
               - components: api/models/feed_systems/components.md
               - cycles: api/models/feed_systems/cycles.md
+              - pressurant: api/models/feed_systems/pressurant.md
               - tank: api/models/feed_systems/tank.md
               - regulated_tank: api/models/feed_systems/regulated_tank.md
           - grain:

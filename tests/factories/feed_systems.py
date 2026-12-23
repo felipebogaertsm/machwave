@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 import machwave.models.feed_systems as feed_systems_models
+import machwave.models.feed_systems.pressurant as pressurant_models
 import machwave.models.feed_systems.regulated_tank as regulated_tank_models
 import machwave.models.feed_systems.tank as tank_models
 import machwave.models.propellants as propellants_models
@@ -22,14 +23,37 @@ class TankFactory:
         return tank_models.Tank(**kwargs)
 
 
-class IdealPressureRegulatorFactory:
+class UnlimitedPressurantSupplyFactory:
     @classmethod
-    def build(cls, **overrides: Any) -> regulated_tank_models.IdealPressureRegulator:
+    def build(cls, **overrides: Any) -> pressurant_models.UnlimitedPressurantSupply:
         kwargs: dict[str, Any] = dict(
-            setpoint_pressure=7.0e6,
             pressurant_name="Nitrogen",
             delivery_temperature=293.15,
         )
+        kwargs.update(overrides)
+        return pressurant_models.UnlimitedPressurantSupply(**kwargs)
+
+
+class PressurantTankFactory:
+    @classmethod
+    def build(cls, **overrides: Any) -> pressurant_models.PressurantTank:
+        kwargs: dict[str, Any] = dict(
+            pressurant_name="Nitrogen",
+            volume=2.0e-3,
+            initial_pressure=3.0e7,
+            initial_temperature=293.15,
+        )
+        kwargs.update(overrides)
+        return pressurant_models.PressurantTank(**kwargs)
+
+
+class IdealPressureRegulatorFactory:
+    @classmethod
+    def build(cls, **overrides: Any) -> regulated_tank_models.IdealPressureRegulator:
+        supply = (
+            overrides.pop("supply", None) or UnlimitedPressurantSupplyFactory.build()
+        )
+        kwargs: dict[str, Any] = dict(setpoint_pressure=7.0e6, supply=supply)
         kwargs.update(overrides)
         return regulated_tank_models.IdealPressureRegulator(**kwargs)
 

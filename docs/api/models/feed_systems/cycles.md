@@ -94,6 +94,7 @@ Each tank is a self-pressurized [`Tank`][machwave.models.feed_systems.tank.Tank]
 
 ```python
 from machwave.models.feed_systems import PressureFedFeedSystem, PropellantLine
+from machwave.models.feed_systems.pressurant import PressurantTank
 from machwave.models.feed_systems.regulated_tank import (
     IdealPressureRegulator,
     RegulatedTank,
@@ -118,8 +119,12 @@ feed_system = PressureFedFeedSystem(
                 initial_fluid_mass=3.0,
                 regulator=IdealPressureRegulator(
                     setpoint_pressure=5.0e6,  # Pa
-                    pressurant_name="Nitrogen",
-                    delivery_temperature=293.15,  # K
+                    supply=PressurantTank(
+                        pressurant_name="Nitrogen",
+                        volume=0.004,  # m^3
+                        initial_pressure=30.0e6,  # Pa
+                        initial_temperature=293.15,  # K
+                    ),
                 ),
             ),
         ),

@@ -460,6 +460,46 @@ class CoolPropService:
         """
         return CP.PropsSI("D", "P", pressure, "S", entropy, self.fluid_name)
 
+    def get_temperature_and_pressure_at_density_entropy(
+        self, density: float, entropy: float
+    ) -> tuple[float, float]:
+        """
+        Get the temperature and pressure at a density and specific entropy.
+
+        Args:
+            density: Density [kg/m^3].
+            entropy: Specific entropy [J/(kg K)].
+
+        Returns:
+            Tuple of temperature [K] and pressure [Pa].
+
+        Raises:
+            ValueError: If CoolProp cannot resolve the state.
+        """
+        state = self._get_abstract_state()
+        state.update(CP.DmassSmass_INPUTS, density, entropy)
+        return state.T(), state.p()
+
+    def get_speed_of_sound_at_density_pressure(
+        self, density: float, pressure: float
+    ) -> float:
+        """
+        Get the speed of sound at a given density and pressure.
+
+        Args:
+            density: Density [kg/m^3].
+            pressure: Pressure [Pa].
+
+        Returns:
+            Speed of sound [m/s].
+
+        Raises:
+            ValueError: If CoolProp cannot resolve the state.
+        """
+        state = self._get_abstract_state()
+        state.update(CP.DmassP_INPUTS, density, pressure)
+        return state.speed_sound()
+
     def get_enthalpy_at_pressure_entropy(
         self, pressure: float, entropy: float
     ) -> float:
