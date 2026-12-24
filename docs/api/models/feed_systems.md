@@ -39,7 +39,7 @@ A line stops feeding once its injector inlet pressure at zero flow is no more th
 The default head state is the tank fluid at the tank temperature and density, at the pressure the cycle delivers to the line, before the line loss.
 A cycle that heats or pressurizes a propellant on the way, such as a regenerative jacket or a pump, overrides `get_head_states` to say so.
 
-[`machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep`][machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep] reads every head state once per integration step, then asks whether every line can still feed and for the line flows at each chamber pressure the solver tries.
+[`FeedSystemState.evaluate`][machwave.simulation.feed_system_state.FeedSystemState.evaluate] reads every head state once per integration step, then asks whether every line can still feed and for the line flows at each chamber pressure the solver tries.
 
 ## Public surface
 

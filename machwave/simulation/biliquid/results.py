@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import IO, TYPE_CHECKING, Any
 
@@ -9,6 +10,13 @@ import machwave.simulation.results as simulation_results
 
 if TYPE_CHECKING:
     import machwave.simulation.biliquid.states as biliquid_states
+    import machwave.simulation.states as simulation_states
+
+
+def _get_series_arrays(
+    series_per_line: Mapping[str, simulation_states.SimulationStateArray],
+) -> dict[str, simulation_results.SimulationResultArray]:
+    return {name: np.asarray(series) for name, series in series_per_line.items()}
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -48,38 +56,32 @@ class BiliquidSimulationResult(
     def _collect_extra_fields(
         cls, state: "biliquid_states.BiliquidEngineState"
     ) -> dict[str, Any]:
-        fluid_mass_per_line = {
-            name: np.asarray(series)
-            for name, series in state.fluid_mass_per_line.items()
-        }
+        feed_system_state = state.feed_system_state
+        fluid_mass_per_line = _get_series_arrays(feed_system_state.fluid_mass_per_line)
         return {
             "fluid_mass_per_line": fluid_mass_per_line,
-            "pressurant_mass_per_line": {
-                name: np.asarray(series)
-                for name, series in state.pressurant_mass_per_line.items()
-            },
-            "pressurant_tank_pressure_per_line": {
-                name: np.asarray(series)
-                for name, series in state.pressurant_tank_pressure_per_line.items()
-            },
-            "pressurant_tank_temperature_per_line": {
-                name: np.asarray(series)
-                for name, series in state.pressurant_tank_temperature_per_line.items()
-            },
-            "regulation_end_time_per_line": dict(state.regulation_end_time_per_line),
-            "mass_flow_rate_per_line": {
-                name: np.asarray(series)
-                for name, series in state.mass_flow_rate_per_line.items()
-            },
+            "pressurant_mass_per_line": _get_series_arrays(
+                feed_system_state.pressurant_mass_per_line
+            ),
+            "pressurant_tank_pressure_per_line": _get_series_arrays(
+                feed_system_state.pressurant_tank_pressure_per_line
+            ),
+            "pressurant_tank_temperature_per_line": _get_series_arrays(
+                feed_system_state.pressurant_tank_temperature_per_line
+            ),
+            "regulation_end_time_per_line": dict(
+                feed_system_state.regulation_end_time_per_line
+            ),
+            "mass_flow_rate_per_line": _get_series_arrays(
+                feed_system_state.mass_flow_rate_per_line
+            ),
             "oxidizer_to_fuel_ratio": np.asarray(state.oxidizer_to_fuel_ratio),
-            "tank_pressure_per_line": {
-                name: np.asarray(series)
-                for name, series in state.tank_pressure_per_line.items()
-            },
-            "tank_temperature_per_line": {
-                name: np.asarray(series)
-                for name, series in state.tank_temperature_per_line.items()
-            },
+            "tank_pressure_per_line": _get_series_arrays(
+                feed_system_state.tank_pressure_per_line
+            ),
+            "tank_temperature_per_line": _get_series_arrays(
+                feed_system_state.tank_temperature_per_line
+            ),
             "propellant_cog": np.stack(
                 [
                     np.asarray(center_of_gravity)

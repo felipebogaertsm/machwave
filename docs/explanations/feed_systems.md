@@ -411,6 +411,7 @@ The orifice is an [`InjectorElement`][machwave.models.thrust_chamber.injector.In
 [`get_mass_flows`][machwave.models.thrust_chamber.injector.Injector.get_mass_flows] returns the flow of every line at a given chamber pressure.
 
 [`get_line_mass_flows`][machwave.models.feed_systems.base.FeedSystem.get_line_mass_flows] solves the flow of each line with its line loss.
+[`FeedSystemState`][machwave.simulation.feed_system_state.FeedSystemState] steps the tanks and the line flows over the run.
 The coupling with the chamber happens in [`BiliquidEngineState.run_timestep`][machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep].
 
 A placement is a [`TankPlacement`][machwave.models.feed_systems.lines.TankPlacement], on each line of a system with separate tanks and as `stack_placement` on a stacked system.

@@ -136,8 +136,12 @@ def test_the_state_carries_the_energy_only_for_an_energy_balance():
         external_pressure=params.external_pressure,
     )
 
-    assert isothermal_state.internal_energy_per_line["oxidizer"] is None
-    assert energy_balance_state.internal_energy_per_line["oxidizer"] == pytest.approx(
+    assert (
+        isothermal_state.feed_system_state.internal_energy_per_line["oxidizer"] is None
+    )
+    assert energy_balance_state.feed_system_state.internal_energy_per_line[
+        "oxidizer"
+    ] == pytest.approx(
         energy_balance_motor.feed_system.lines["oxidizer"].tank.initial_internal_energy
     )
 
@@ -150,22 +154,31 @@ def test_draining_takes_the_outflow_enthalpy_out():
         external_pressure=params.external_pressure,
     )
     tank = motor.feed_system.lines["oxidizer"].tank
-    internal_energy_before = state.internal_energy_per_line["oxidizer"]
+    internal_energy_before = state.feed_system_state.internal_energy_per_line[
+        "oxidizer"
+    ]
     assert internal_energy_before is not None
-    oxidizer_mass_before = state.fluid_mass_per_line["oxidizer"][-1]
-    fuel_mass_before = state.fluid_mass_per_line["fuel"][-1]
+    oxidizer_mass_before = state.feed_system_state.fluid_mass_per_line["oxidizer"][-1]
+    fuel_mass_before = state.feed_system_state.fluid_mass_per_line["fuel"][-1]
 
     state.run_timestep(params.d_t, params.external_pressure)
 
-    mass_drained = oxidizer_mass_before - state.fluid_mass_per_line["oxidizer"][-1]
-    fuel_drained = fuel_mass_before - state.fluid_mass_per_line["fuel"][-1]
+    mass_drained = (
+        oxidizer_mass_before
+        - state.feed_system_state.fluid_mass_per_line["oxidizer"][-1]
+    )
+    fuel_drained = (
+        fuel_mass_before - state.feed_system_state.fluid_mass_per_line["fuel"][-1]
+    )
     assert mass_drained > 0.0
     assert fuel_drained > 0.0
     # boundary work on the piston, at the pressure the step starts at
     swept_volume = fuel_drained / CP.PropsSI(
         "D", "T", FUEL_TANK["temperature"], "Q", 0, FUEL_TANK["fluid_name"]
     )
-    assert state.internal_energy_per_line["oxidizer"] == pytest.approx(
+    assert state.feed_system_state.internal_energy_per_line[
+        "oxidizer"
+    ] == pytest.approx(
         internal_energy_before
         - mass_drained
         * tank.get_outflow_specific_enthalpy(

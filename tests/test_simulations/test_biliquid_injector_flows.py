@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 import machwave.models.feed_systems as feed_systems_models
-import machwave.simulation.biliquid.states as biliquid_states
+import machwave.simulation.feed_system_state as feed_system_states
 from tests.factories import (
     FluidStateFactory,
     InjectorElementFactory,
@@ -25,7 +25,7 @@ def get_fuel_flow(*, fuel_mass, is_feeding):
             loss_coefficient=5.0, flow_area=3.0e-5
         ),
     )
-    return biliquid_states.get_injector_mass_flows(
+    return feed_system_states.get_injector_mass_flows(
         CHAMBER_PRESSURE,
         feed_system=SingleLinePressureFedFeedSystemFactory.build(line=line),
         injector=InjectorFactory.build(

@@ -239,9 +239,9 @@ def test_the_oxidizer_element_flows_less_than_its_incompressible_limit() -> None
             external_pressure=params.external_pressure,
         )
         state.run_timestep(d_t=params.d_t, external_pressure=params.external_pressure)
-        first_oxidizer_flows[non_equilibrium_factor] = state.mass_flow_rate_per_line[
-            "oxidizer"
-        ][-1]
+        first_oxidizer_flows[non_equilibrium_factor] = (
+            state.feed_system_state.mass_flow_rate_per_line["oxidizer"][-1]
+        )
 
     assert 0.0 < first_oxidizer_flows[1.0] < first_oxidizer_flows[math.inf]
 
@@ -309,7 +309,7 @@ def _build_state_for_burnout_test() -> biliquid_simulation.BiliquidEngineState:
 
 def test_run_timestep_sets_end_burn_when_fuel_exhausts() -> None:
     state = _build_state_for_burnout_test()
-    state.fluid_mass_per_line["fuel"][-1] = 1e-9
+    state.feed_system_state.fluid_mass_per_line["fuel"][-1] = 1e-9
 
     state.run_timestep(d_t=1e-4, external_pressure=1e5)
 
@@ -319,7 +319,7 @@ def test_run_timestep_sets_end_burn_when_fuel_exhausts() -> None:
 
 def test_run_timestep_sets_end_burn_when_oxidizer_exhausts() -> None:
     state = _build_state_for_burnout_test()
-    state.fluid_mass_per_line["oxidizer"][-1] = 1e-9
+    state.feed_system_state.fluid_mass_per_line["oxidizer"][-1] = 1e-9
 
     state.run_timestep(d_t=1e-4, external_pressure=1e5)
 
@@ -358,7 +358,7 @@ def test_run_timestep_sets_end_burn_when_a_fixed_line_drop_reaches_the_chamber()
 
     state.run_timestep(d_t=1e-4, external_pressure=1e5)
 
-    assert state.mass_flow_rate_per_line["fuel"][-1] == 0.0
+    assert state.feed_system_state.mass_flow_rate_per_line["fuel"][-1] == 0.0
     assert state.end_burn is True
     assert state.burn_time == pytest.approx(state.time[-1])
 
@@ -379,53 +379,65 @@ def test_a_quadratic_line_loss_feeds_within_its_design_drop_of_the_head() -> Non
     state.run_timestep(d_t=1e-4, external_pressure=1e5)
 
     assert state.end_burn is False
-    assert all(series[-1] > 0.0 for series in state.mass_flow_rate_per_line.values())
+    assert all(
+        series[-1] > 0.0
+        for series in state.feed_system_state.mass_flow_rate_per_line.values()
+    )
 
 
 def test_a_line_capped_at_its_remaining_mass_drains_to_zero() -> None:
     state = _build_state_for_burnout_test()
     mass_that_rounds_up_through_the_time_step = 1.0000000000000006e-10
-    state.fluid_mass_per_line["fuel"][-1] = mass_that_rounds_up_through_the_time_step
+    state.feed_system_state.fluid_mass_per_line["fuel"][-1] = (
+        mass_that_rounds_up_through_the_time_step
+    )
 
     state.run_timestep(d_t=1e-4, external_pressure=1e5)
 
-    assert state.fluid_mass_per_line["fuel"][-1] == 0.0
+    assert state.feed_system_state.fluid_mass_per_line["fuel"][-1] == 0.0
 
 
 def test_flows_stop_after_fuel_exhausts() -> None:
     """The oxidizer is not burned on its own once the fuel is gone."""
     state = _build_state_for_burnout_test()
-    state.fluid_mass_per_line["fuel"][-1] = 1e-9
+    state.feed_system_state.fluid_mass_per_line["fuel"][-1] = 1e-9
 
     state.run_timestep(d_t=1e-4, external_pressure=1e5)
     assert state.end_burn is True
-    oxidizer_mass_at_burnout = state.fluid_mass_per_line["oxidizer"][-1]
+    oxidizer_mass_at_burnout = state.feed_system_state.fluid_mass_per_line["oxidizer"][
+        -1
+    ]
     assert oxidizer_mass_at_burnout > 0.0
 
     state.run_timestep(d_t=1e-4, external_pressure=1e5)
 
-    assert state.mass_flow_rate_per_line["fuel"][-1] == 0.0
-    assert state.mass_flow_rate_per_line["oxidizer"][-1] == 0.0
+    assert state.feed_system_state.mass_flow_rate_per_line["fuel"][-1] == 0.0
+    assert state.feed_system_state.mass_flow_rate_per_line["oxidizer"][-1] == 0.0
     assert np.isnan(state.oxidizer_to_fuel_ratio[-1])
-    assert state.fluid_mass_per_line["oxidizer"][-1] == oxidizer_mass_at_burnout
+    assert (
+        state.feed_system_state.fluid_mass_per_line["oxidizer"][-1]
+        == oxidizer_mass_at_burnout
+    )
 
 
 def test_flows_stop_after_oxidizer_exhausts() -> None:
     """The fuel is not burned on its own once the oxidizer is gone."""
     state = _build_state_for_burnout_test()
-    state.fluid_mass_per_line["oxidizer"][-1] = 1e-9
+    state.feed_system_state.fluid_mass_per_line["oxidizer"][-1] = 1e-9
 
     state.run_timestep(d_t=1e-4, external_pressure=1e5)
     assert state.end_burn is True
-    fuel_mass_at_burnout = state.fluid_mass_per_line["fuel"][-1]
+    fuel_mass_at_burnout = state.feed_system_state.fluid_mass_per_line["fuel"][-1]
     assert fuel_mass_at_burnout > 0.0
 
     state.run_timestep(d_t=1e-4, external_pressure=1e5)
 
-    assert state.mass_flow_rate_per_line["fuel"][-1] == 0.0
-    assert state.mass_flow_rate_per_line["oxidizer"][-1] == 0.0
+    assert state.feed_system_state.mass_flow_rate_per_line["fuel"][-1] == 0.0
+    assert state.feed_system_state.mass_flow_rate_per_line["oxidizer"][-1] == 0.0
     assert np.isnan(state.oxidizer_to_fuel_ratio[-1])
-    assert state.fluid_mass_per_line["fuel"][-1] == fuel_mass_at_burnout
+    assert (
+        state.feed_system_state.fluid_mass_per_line["fuel"][-1] == fuel_mass_at_burnout
+    )
 
 
 def test_surviving_propellant_stops_draining_after_burnout(
@@ -457,7 +469,7 @@ def test_specific_impulse_divides_by_the_expelled_propellant_mass(
 def test_tail_off_terminates_thrust_against_zero_ambient_pressure() -> None:
     """Against zero ambient pressure the nozzle stays choked, so tail-off ends it."""
     state = _build_state_for_burnout_test()
-    state.fluid_mass_per_line["fuel"][-1] = 1e-9
+    state.feed_system_state.fluid_mass_per_line["fuel"][-1] = 1e-9
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
@@ -509,7 +521,7 @@ def test_live_mixture_ratio_drives_cea() -> None:
         warnings.simplefilter("ignore", UserWarning)
         while not state.end_thrust:
             state.run_timestep(params.d_t, params.external_pressure)
-            if state.mass_flow_rate_per_line["fuel"][-1] <= 0.0:
+            if state.feed_system_state.mass_flow_rate_per_line["fuel"][-1] <= 0.0:
                 continue
             live_ratio = state.oxidizer_to_fuel_ratio[-1]
             if abs(live_ratio - design_ratio) > 1e-6:

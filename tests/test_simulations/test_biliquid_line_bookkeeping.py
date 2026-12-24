@@ -79,31 +79,38 @@ class TestStatePerLine:
         state = state_after_one_timestep
         expected = {"oxidizer", "fuel", DILUENT_LINE_NAME}
 
-        assert set(state.fluid_mass_per_line) == expected
-        assert set(state.mass_flow_rate_per_line) == expected
-        assert set(state.tank_pressure_per_line) == expected
-        assert set(state.tank_temperature_per_line) == expected
-        assert set(state.internal_energy_per_line) == expected
+        assert set(state.feed_system_state.fluid_mass_per_line) == expected
+        assert set(state.feed_system_state.mass_flow_rate_per_line) == expected
+        assert set(state.feed_system_state.tank_pressure_per_line) == expected
+        assert set(state.feed_system_state.tank_temperature_per_line) == expected
+        assert set(state.feed_system_state.internal_energy_per_line) == expected
 
     def test_a_line_starts_at_its_tank_loading(self, state_after_one_timestep):
         state = state_after_one_timestep
 
-        assert state.fluid_mass_per_line[DILUENT_LINE_NAME][0] == pytest.approx(0.5)
+        assert state.feed_system_state.fluid_mass_per_line[DILUENT_LINE_NAME][
+            0
+        ] == pytest.approx(0.5)
 
     def test_a_third_line_drains_like_any_other(self, state_after_one_timestep):
         state = state_after_one_timestep
 
-        assert state.mass_flow_rate_per_line[DILUENT_LINE_NAME][-1] > 0.0
         assert (
-            state.fluid_mass_per_line[DILUENT_LINE_NAME][-1]
-            < state.fluid_mass_per_line[DILUENT_LINE_NAME][0]
+            state.feed_system_state.mass_flow_rate_per_line[DILUENT_LINE_NAME][-1] > 0.0
+        )
+        assert (
+            state.feed_system_state.fluid_mass_per_line[DILUENT_LINE_NAME][-1]
+            < state.feed_system_state.fluid_mass_per_line[DILUENT_LINE_NAME][0]
         )
 
     def test_the_propellant_mass_adds_up_every_line(self, state_after_one_timestep):
         state = state_after_one_timestep
 
         assert state.propellant_mass[0] == pytest.approx(
-            sum(series[0] for series in state.fluid_mass_per_line.values())
+            sum(
+                series[0]
+                for series in state.feed_system_state.fluid_mass_per_line.values()
+            )
         )
 
 

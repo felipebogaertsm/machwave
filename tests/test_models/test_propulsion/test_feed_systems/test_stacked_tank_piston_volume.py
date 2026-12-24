@@ -8,7 +8,7 @@ import scipy.integrate
 
 import machwave.models.feed_systems as feed_systems_models
 import machwave.models.feed_systems.tank as tank_models
-import machwave.simulation.biliquid.states as biliquid_states
+import machwave.simulation.feed_system_state as feed_system_states
 
 OXIDIZER = "N2O"
 FUEL = "Ethanol"
@@ -64,7 +64,7 @@ def drain(
         new_masses = {name: masses[name] - drained[name] for name in masses}
         volume = feed_system.get_tank_volumes(masses)["oxidizer"]
         new_volume = feed_system.get_tank_volumes(new_masses)["oxidizer"]
-        internal_energy = biliquid_states.BiliquidEngineState._drain_internal_energy(
+        internal_energy = feed_system_states.FeedSystemState._drain_internal_energy(
             tank=oxidizer_tank,
             tank_state=oxidizer_tank.get_state(
                 feed_systems_models.LineState(
