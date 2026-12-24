@@ -102,6 +102,7 @@ class Grain:
 
         Takes the mass-weighted average of all segment centers of gravity,
         accounting for varying density ratios and spacing between segments.
+        Burnt-out segments are skipped.
 
         Args:
             web_distance: Web distance traveled [m].
@@ -120,39 +121,29 @@ class Grain:
             if volume_per_segment is None
             else volume_per_segment
         )
-        density_ratios = self.get_density_ratio_per_segment()
+        weights = volumes * self.get_density_ratio_per_segment()
+        if np.sum(weights) <= 0.0:
+            weights = self.get_propellant_volume_per_segment(0.0)
 
-        weighted_cogs = []
-        global_cogs = []
+        weighted_center_of_gravity = np.zeros(3, dtype=np.float64)
         # Iterate segments in reverse order (the last one is closest to port)
         axial_position = 0.0
 
         for index in reversed(range(self.segment_count)):
             segment = self.segments[index]
-            # Segment's local CoG, relative to its own port
-            local_cog = segment.get_center_of_gravity(web_distance=web_distance)
 
-            # Global CoG position from grain's port
-            global_cog = local_cog.copy()
-            global_cog[0] = axial_position + local_cog[0]
-            global_cogs.append(global_cog)
-
-            weighted_cogs.append(global_cog * (volumes[index] * density_ratios[index]))
+            # center of gravity is undefined for a burnt-out segment
+            if weights[index] > 0.0:
+                # Relative to the segment's own port, then to the grain's port
+                center_of_gravity = segment.get_center_of_gravity(
+                    web_distance=web_distance
+                ).copy()
+                center_of_gravity[0] += axial_position
+                weighted_center_of_gravity += center_of_gravity * weights[index]
 
             axial_position += segment.length + self.spacing
 
-        total_mass_normalized = float(np.sum(volumes * density_ratios))
-
-        if total_mass_normalized <= 0.0:
-            weights = self.get_propellant_volume_per_segment(0.0)[::-1]
-            return np.average(
-                np.stack(global_cogs, axis=0), axis=0, weights=weights
-            ).astype(np.float64)
-
-        total_weighted_cogs = np.stack(weighted_cogs, axis=0).sum(
-            axis=0, dtype=np.float64
-        )
-        return (total_weighted_cogs / total_mass_normalized).astype(np.float64)
+        return weighted_center_of_gravity / np.sum(weights)
 
     def get_moment_of_inertia(
         self,
@@ -166,7 +157,7 @@ class Grain:
         Combine the inertia tensors of all grain segments.
 
         Uses the parallel axis theorem, accounting for varying density ratios
-        and spacing between segments.
+        and spacing between segments. Burnt-out segments are skipped.
 
         Args:
             ideal_density: Propellant ideal density [kg/m^3].
@@ -202,6 +193,10 @@ class Grain:
         axial_position = 0.0
         for index in reversed(range(self.segment_count)):  # the last one is at the port
             segment = self.segments[index]
+            if volumes[index] <= 0.0:
+                axial_position += segment.length + self.spacing
+                continue
+
             local_cog = segment.get_center_of_gravity(web_distance=web_distance)
 
             global_cog = local_cog.copy()
