@@ -10,7 +10,7 @@ import pytest
 
 import machwave.models.feed_systems.lines as line_models
 import machwave.simulation.biliquid as biliquid_simulation
-import machwave.simulation.biliquid.states as biliquid_states
+import machwave.simulation.feed_system_state as feed_system_states
 from tests.test_simulations import motor_builders
 
 TANK_TEMPERATURE = 300.0  # K, the 1 kN engine loading
@@ -46,23 +46,26 @@ def get_oxidizer_flow_at_density(state, params, density):
         motor.feed_system.get_tank_states(
             {
                 name: line_models.LineState(
-                    fluid_mass=state.fluid_mass_per_line[name][0],
-                    internal_energy=state.internal_energy_per_line[name],
+                    fluid_mass=state.feed_system_state.fluid_mass_per_line[name][0],
+                    internal_energy=state.feed_system_state.internal_energy_per_line[
+                        name
+                    ],
                 )
-                for name in state.lines
+                for name in state.feed_system_state.lines
             }
         )
     )
     head_states["oxidizer"] = dataclasses.replace(
         head_states["oxidizer"], density=density
     )
-    return biliquid_states.get_injector_mass_flows(
+    return feed_system_states.get_injector_mass_flows(
         state.chamber_pressure[0],
         feed_system=motor.feed_system,
         injector=motor.thrust_chamber.injector,
         head_states=head_states,
         line_masses={
-            name: series[0] for name, series in state.fluid_mass_per_line.items()
+            name: series[0]
+            for name, series in state.feed_system_state.fluid_mass_per_line.items()
         },
         is_feeding=True,
         time_step=params.d_t,
@@ -82,7 +85,7 @@ def test_a_line_whose_liquid_runs_out_within_the_step_draws_the_tank_vapor():
 
     run_one_step(state, params)
 
-    oxidizer_flow = state.mass_flow_rate_per_line["oxidizer"][-1]
+    oxidizer_flow = state.feed_system_state.mass_flow_rate_per_line["oxidizer"][-1]
     assert oxidizer_flow == pytest.approx(vapor_flow, rel=1e-12)
     assert oxidizer_flow * params.d_t > LIQUID_LEFT
 
@@ -94,6 +97,6 @@ def test_a_line_with_liquid_for_the_whole_step_draws_liquid():
 
     run_one_step(state, params)
 
-    assert state.mass_flow_rate_per_line["oxidizer"][-1] == pytest.approx(
-        liquid_flow, rel=1e-12
-    )
+    assert state.feed_system_state.mass_flow_rate_per_line["oxidizer"][
+        -1
+    ] == pytest.approx(liquid_flow, rel=1e-12)
