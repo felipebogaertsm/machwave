@@ -27,6 +27,18 @@ def test_get_critical_temperature(service):
     assert service.get_critical_temperature() == CP.PropsSI("Tcrit", FLUID_NAME)
 
 
+def test_get_critical_pressure(service):
+    assert service.get_critical_pressure() == CP.PropsSI("Pcrit", FLUID_NAME)
+
+
+def test_get_saturation_temperature(service):
+    pressure = CP.PropsSI("P", "T", TEMPERATURE, "Q", 0, FLUID_NAME)
+
+    assert service.get_saturation_temperature(pressure) == pytest.approx(
+        TEMPERATURE, rel=1e-9
+    )
+
+
 def test_get_saturation_pressure(service):
     assert service.get_saturation_pressure(TEMPERATURE) == CP.PropsSI(
         "P", "T", TEMPERATURE, "Q", 0, FLUID_NAME

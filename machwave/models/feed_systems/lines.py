@@ -2,14 +2,55 @@
 
 import abc
 import dataclasses
+import functools
 
 import numpy as np
 import numpy.typing as npt
 
+import machwave.common.fluid_state as fluid_state_models
 import machwave.core.geometric as geometric
 import machwave.core.mechanics as mechanics
+import machwave.models.feed_systems.components.regenerative_jacket as jacket_models
 import machwave.models.feed_systems.tank as tank_models
 import machwave.models.propellants.components as propellant_components
+
+# CoolProp rejects a pressure and temperature this close to the saturation curve
+_SATURATION_PRESSURE_MARGIN = 1e-5  # [-]
+
+
+# the outlet temperature holds over a step, so its trial flows share one lookup
+@functools.lru_cache(maxsize=32)
+def _get_saturated_liquid_pressure_and_density(
+    fluid_name: str, temperature: float
+) -> tuple[float, float]:
+    import machwave.services.coolprop as coolprop_service
+
+    coolprop = coolprop_service.CoolPropService(fluid_name)
+    return (
+        coolprop.get_saturation_pressure(temperature),
+        coolprop.get_saturated_liquid_density(temperature),
+    )
+
+
+def _get_jacket_outlet_density(
+    *, fluid_name: str, temperature: float, pressure: float
+) -> float:
+    """
+    Density of the coolant at the jacket outlet [kg/m^3].
+
+    Below the saturation pressure it stays at the saturated liquid density, so the line
+    flow solve sees no jump at a trial flow that would boil the coolant.
+    """
+    import machwave.services.coolprop as coolprop_service
+
+    coolprop = coolprop_service.CoolPropService(fluid_name)
+    if temperature < coolprop.get_critical_temperature():
+        saturation_pressure, saturated_liquid_density = (
+            _get_saturated_liquid_pressure_and_density(fluid_name, temperature)
+        )
+        if pressure <= saturation_pressure * (1.0 + _SATURATION_PRESSURE_MARGIN):
+            return saturated_liquid_density
+    return coolprop.get_density_at_temperature_pressure(temperature, pressure)
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
@@ -242,7 +283,10 @@ class PropellantLine:
             as a triliquid diluent or a coolant.
         tank: Tank the line draws from.
         resistance: Hydraulic resistance of the line from the tank to the
-            injector. Defaults to a zero fixed pressure drop.
+            injector, or to the jacket if there is one. Defaults to a zero fixed
+            pressure drop.
+        jacket: Regenerative cooling jacket between the line loss and the injector.
+            Optional.
         tank_placement: Geometry and position of the tank in the engine. Optional.
             The internal ballistics simulation does not use it.
     """
@@ -251,6 +295,7 @@ class PropellantLine:
     role: propellant_components.ComponentRole
     tank: tank_models.PropellantTank
     resistance: LineResistance = LOSSLESS_LINE
+    jacket: jacket_models.RegenerativeJacketSpec | None = None
     tank_placement: TankPlacement | None = None
 
     def __post_init__(self) -> None:
@@ -267,6 +312,107 @@ class PropellantLine:
             internal_energy=(
                 None if self.tank.isothermal else self.tank.initial_internal_energy
             ),
+        )
+
+    @property
+    def jacket_pressure_drop(self) -> float:
+        """Pressure drop across the jacket [Pa]. Zero without one."""
+        return 0.0 if self.jacket is None else self.jacket.pressure_drop
+
+    def get_injector_inlet_temperature(self, head_temperature: float) -> float:
+        """
+        Return the propellant temperature at the injector inlet [K].
+
+        Args:
+            head_temperature: Temperature at the head of the line [K].
+        """
+        if self.jacket is None:
+            return head_temperature
+        return head_temperature + self.jacket.coolant_temperature_rise
+
+    def get_injector_inlet_state(
+        self, head_state: fluid_state_models.FluidState, *, line_loss: float
+    ) -> fluid_state_models.FluidState:
+        """
+        Return the propellant state at the injector inlet.
+
+        Args:
+            head_state: Propellant state at the head of the line.
+            line_loss: Pressure the line loses ahead of the jacket [Pa].
+
+        Returns:
+            The head state less the line loss. With a jacket, also less its pressure
+            drop, at its outlet temperature and the density there.
+
+        Raises:
+            MissingOptionalDependencyError: If the line has a jacket and the `liquid`
+                extra is not installed.
+        """
+        pressure = head_state.pressure - line_loss - self.jacket_pressure_drop
+        # an inlet with no pressure passes no flow, so its density is not read
+        if self.jacket is None or pressure <= 0.0:
+            return dataclasses.replace(head_state, pressure=pressure)
+
+        temperature = self.get_injector_inlet_temperature(head_state.temperature)
+        return fluid_state_models.FluidState(
+            fluid_name=head_state.fluid_name,
+            pressure=pressure,
+            temperature=temperature,
+            density=_get_jacket_outlet_density(
+                fluid_name=head_state.fluid_name,
+                temperature=temperature,
+                pressure=pressure,
+            ),
+        )
+
+    def get_jacket_heat_pickup(
+        self, head_state: fluid_state_models.FluidState, *, mass_flow: float
+    ) -> float:
+        """
+        Return the heat the coolant absorbs across the jacket [W].
+
+        Args:
+            head_state: Propellant state at the head of the line.
+            mass_flow: Mass flow through the line [kg/s].
+
+        Returns:
+            Mass flow times the enthalpy rise from the jacket inlet to its outlet [W].
+            Zero without a jacket or without flow.
+
+        Raises:
+            ValueError: If the coolant reaches its saturation temperature at a
+                subcritical jacket outlet pressure.
+            MissingOptionalDependencyError: If the line has a jacket and the `liquid`
+                extra is not installed.
+        """
+        if self.jacket is None or mass_flow <= 0.0:
+            return 0.0
+        import machwave.services.coolprop as coolprop_service
+
+        coolprop = coolprop_service.CoolPropService(head_state.fluid_name)
+        inlet_pressure = head_state.pressure - self.resistance.get_pressure_drop(
+            mass_flow, head_state.density
+        )
+        outlet_pressure = inlet_pressure - self.jacket_pressure_drop
+        outlet_temperature = self.get_injector_inlet_temperature(head_state.temperature)
+        if outlet_pressure < coolprop.get_critical_pressure():
+            saturation_temperature = coolprop.get_saturation_temperature(
+                outlet_pressure
+            )
+            if outlet_temperature >= saturation_temperature:
+                raise ValueError(
+                    f"the coolant of line {self.name!r} boils in its jacket: "
+                    f"{head_state.fluid_name} leaves at {outlet_temperature:.2f} K, at "
+                    f"or above its saturation temperature of "
+                    f"{saturation_temperature:.2f} K at {outlet_pressure:.0f} Pa"
+                )
+        return mass_flow * (
+            coolprop.get_enthalpy_at_temperature_pressure(
+                outlet_temperature, outlet_pressure
+            )
+            - coolprop.get_enthalpy_at_temperature_pressure(
+                head_state.temperature, inlet_pressure
+            )
         )
 
     def get_mass_properties(

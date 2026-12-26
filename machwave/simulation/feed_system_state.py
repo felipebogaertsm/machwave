@@ -36,8 +36,8 @@ def get_injector_mass_flows(
     """
     Injector flow on every line at the given chamber pressure [kg/s].
 
-    The feed system solves each line with its own line loss. No line delivers more
-    than the mass it has left over the timestep.
+    The feed system solves each line with its own line loss and jacket. No line
+    delivers more than the mass it has left over the timestep.
 
     Args:
         chamber_pressure: Chamber pressure [Pa].
@@ -49,8 +49,8 @@ def get_injector_mass_flows(
         is_feeding: Whether the feed system is still delivering.
         time_step: Time increment [s].
         vapor_pressures: Result of `InjectorElement.get_vapor_pressure` of every
-            line at its head temperature, keyed by line name. A line left out looks
-            it up when needed.
+            line at its injector inlet temperature, keyed by line name. A line left
+            out looks it up when needed.
 
     Returns:
         Mass flow rate of every line [kg/s], keyed by line name. Zero on every
@@ -89,6 +89,8 @@ class FeedSystemStep:
             chamber pressure [Pa].
         mass_flows: Mass flow rate of each line at the start of the step [kg/s].
         mass_consumed: Fluid mass each line delivers over the step [kg].
+        jacket_heat_pickups: Heat the coolant of each jacket absorbs at the start of
+            the step [W]. Lines without a jacket are left out.
     """
 
     line_states: dict[str, line_models.LineState]
@@ -102,6 +104,7 @@ class FeedSystemStep:
     injector_flows: Callable[[float], dict[str, float]]
     mass_flows: dict[str, float]
     mass_consumed: dict[str, float]
+    jacket_heat_pickups: dict[str, float]
 
     @property
     def propellant_mass(self) -> float:
@@ -175,6 +178,9 @@ class FeedSystemState:
         self.tank_temperature_per_line: dict[
             str, simulation_states.SimulationStateArray
         ] = {name: [] for name in self.lines}
+        self.jacket_heat_pickup_per_line: dict[
+            str, simulation_states.SimulationStateArray
+        ] = {name: [] for name, line in self.lines.items() if line.jacket is not None}
         pressurant_tank_line_names = [
             name
             for name, tank in feed_system.regulated_tanks.items()
@@ -209,6 +215,9 @@ class FeedSystemState:
 
         Returns:
             Feed system over the step.
+
+        Raises:
+            ValueError: If the coolant of a line boils in its jacket.
         """
         feed_system = self.feed_system
         fluid_masses = {
@@ -255,7 +264,9 @@ class FeedSystemState:
         vapor_pressures = {
             name: element.get_vapor_pressure(
                 fluid_name=head_states[name].fluid_name,
-                temperature=head_states[name].temperature,
+                temperature=self.lines[name].get_injector_inlet_temperature(
+                    head_states[name].temperature
+                ),
             )
             for name, element in self.injector.elements.items()
             if name in head_states
@@ -283,6 +294,11 @@ class FeedSystemState:
             mass_flows = injector_flows(chamber_pressure)
         for name, mass_flow in mass_flows.items():
             self.mass_flow_rate_per_line[name].append(mass_flow)
+        jacket_heat_pickups = feed_system.get_jacket_heat_pickups(
+            mass_flows, head_states=head_states
+        )
+        for name, heat_pickup in jacket_heat_pickups.items():
+            self.jacket_heat_pickup_per_line[name].append(heat_pickup)
 
         return FeedSystemStep(
             line_states=line_states,
@@ -299,6 +315,7 @@ class FeedSystemState:
                 name: min(flow * time_step, fluid_masses[name])
                 for name, flow in mass_flows.items()
             },
+            jacket_heat_pickups=jacket_heat_pickups,
         )
 
     def advance(self, step: FeedSystemStep, *, time_step: float) -> None:

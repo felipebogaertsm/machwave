@@ -28,6 +28,11 @@ def _get_critical_temperature(fluid_name: str) -> float:
     return float(CP.PropsSI("Tcrit", fluid_name))
 
 
+@functools.cache
+def _get_critical_pressure(fluid_name: str) -> float:
+    return float(CP.PropsSI("Pcrit", fluid_name))
+
+
 @dataclasses.dataclass(frozen=True, slots=True)
 class EquilibriumState:
     """
@@ -106,6 +111,27 @@ class CoolPropService:
             Critical temperature [K].
         """
         return _get_critical_temperature(self.fluid_name)
+
+    def get_critical_pressure(self) -> float:
+        """
+        Get the critical pressure of the fluid.
+
+        Returns:
+            Critical pressure [Pa].
+        """
+        return _get_critical_pressure(self.fluid_name)
+
+    def get_saturation_temperature(self, pressure: float) -> float:
+        """
+        Get the saturation temperature on the liquid side of the saturation curve.
+
+        Args:
+            pressure: Pressure [Pa].
+
+        Returns:
+            Saturation temperature [K].
+        """
+        return CP.PropsSI("T", "P", pressure, "Q", 0, self.fluid_name)
 
     def get_saturation_pressure(self, temperature: float) -> float:
         """

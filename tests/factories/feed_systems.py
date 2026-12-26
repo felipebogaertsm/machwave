@@ -92,6 +92,20 @@ class QuadraticLossFactory:
         return feed_systems_models.QuadraticLoss(**kwargs)
 
 
+class RegenerativeJacketSpecFactory:
+    @classmethod
+    def build(
+        cls, **overrides: Any
+    ) -> feed_systems_models.components.RegenerativeJacketSpec:
+        kwargs: dict[str, Any] = dict(
+            name="chamber jacket",
+            pressure_drop=6.0e5,
+            coolant_temperature_rise=150.0,
+        )
+        kwargs.update(overrides)
+        return feed_systems_models.components.RegenerativeJacketSpec(**kwargs)
+
+
 class PropellantLineFactory:
     @classmethod
     def build(cls, **overrides: Any) -> feed_systems_models.PropellantLine:

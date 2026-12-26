@@ -1,4 +1,6 @@
+import dataclasses
 import typing
+from collections.abc import Mapping
 
 from .. import components as propellant_components
 from . import base as propellant_base
@@ -19,6 +21,9 @@ class BiliquidPropellant(propellant_base.Propellant):
     """
 
     mixture_type = propellant_base.MixtureType.BILIQUID
+
+    # Molar enthalpy gain is quantized to this width [J/mol] before evaluation.
+    ENTHALPY_GAIN_QUANTIZATION: float = 10.0
 
     def __init__(
         self,
@@ -47,7 +52,56 @@ class BiliquidPropellant(propellant_base.Propellant):
         )
 
         self.oxidizer_to_fuel_ratio = oxidizer_to_fuel_ratio
+        self._heated_propellants: dict[
+            tuple[tuple[propellant_components.ComponentRole, float], ...],
+            BiliquidPropellant,
+        ] = {}
         self._validate_components()
+
+    def get_heated_propellant(
+        self, enthalpy_gains: Mapping[propellant_components.ComponentRole, float]
+    ) -> "BiliquidPropellant":
+        """
+        Return this propellant with components that gained enthalpy before injection.
+
+        Gains are quantized to `ENTHALPY_GAIN_QUANTIZATION`, and the propellant built
+        for each set of gains is kept with its evaluations.
+
+        Args:
+            enthalpy_gains: Molar enthalpy gain [J/mol], keyed by component role. A role
+                left out gains none.
+
+        Returns:
+            The heated propellant, or this one if every gain rounds to zero.
+        """
+        quantized_gains = {
+            component.role: round(
+                enthalpy_gains.get(component.role, 0.0)
+                / self.ENTHALPY_GAIN_QUANTIZATION
+            )
+            * self.ENTHALPY_GAIN_QUANTIZATION
+            for component in self.components
+        }
+        if not any(quantized_gains.values()):
+            return self
+
+        key = tuple(sorted(quantized_gains.items()))
+        if key not in self._heated_propellants:
+            heated_propellant = BiliquidPropellant(
+                name=self.name,
+                components=[
+                    dataclasses.replace(
+                        component,
+                        enthalpy=component.enthalpy + quantized_gains[component.role],
+                    )
+                    for component in self.components
+                ],
+                oxidizer_to_fuel_ratio=self.oxidizer_to_fuel_ratio,
+            )
+            # each fallback warns once per propellant, heated or not
+            heated_propellant._warned_fallbacks = self._warned_fallbacks
+            self._heated_propellants[key] = heated_propellant
+        return self._heated_propellants[key]
 
     def _validate_components(self):
         """
