@@ -1,5 +1,6 @@
 __all__ = [
     "BiliquidEngineThrustChamber",
+    "HybridMotorThrustChamber",
     "SolidMotorThrustChamber",
     "ThrustChamber",
     "Injector",
@@ -10,6 +11,7 @@ __all__ = [
 
 from machwave.models.thrust_chamber.base import (
     BiliquidEngineThrustChamber,
+    HybridMotorThrustChamber,
     SolidMotorThrustChamber,
     ThrustChamber,
 )

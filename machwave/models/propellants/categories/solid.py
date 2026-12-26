@@ -4,8 +4,6 @@ from .. import components as propellant_components
 from .. import properties as propellant_properties
 from . import base as propellant_base
 
-MASS_FRACTION_SUM_TOLERANCE = 1e-6
-
 
 class BurnRateOutOfBoundsError(Exception):
     """Raised when chamber pressure is outside burn rate model valid range."""
@@ -85,21 +83,9 @@ class SolidPropellant(propellant_base.Propellant):
                 f"Solid propellant '{self.name}' requires `mass_fractions` for its "
                 "components"
             )
-        if len(self.mass_fractions) != len(self.components):
-            raise propellant_base.PropellantValidationError(
-                f"Solid propellant '{self.name}' `mass_fractions` length must match "
-                "components length"
-            )
-        if any(mf < 0 for mf in self.mass_fractions):
-            raise propellant_base.PropellantValidationError(
-                f"Solid propellant '{self.name}' `mass_fractions` must be non-negative"
-            )
-        mf_sum = sum(self.mass_fractions)
-        if abs(mf_sum - 1.0) > MASS_FRACTION_SUM_TOLERANCE:
-            raise propellant_base.PropellantValidationError(
-                f"Solid propellant '{self.name}' `mass_fractions` must sum to 1.0 (got "
-                f"{mf_sum:.6f})"
-            )
+        propellant_base.check_mass_fractions(
+            f"Solid propellant '{self.name}'", self.components, self.mass_fractions
+        )
 
         has_oxidizer = any(
             c.role == propellant_components.ComponentRole.OXIDIZER
@@ -183,10 +169,7 @@ class SolidPropellant(propellant_base.Propellant):
 
         Uses a harmonic mean based on solid mixture mass fractions.
         """
-        reciprocal_sum = sum(
-            mf / comp.density for comp, mf in zip(self.components, self.mass_fractions)
-        )
-        return 1.0 / reciprocal_sum
+        return propellant_base.get_ideal_density(self.components, self.mass_fractions)
 
     def get_burn_rate(self, chamber_pressure: float) -> float:
         """

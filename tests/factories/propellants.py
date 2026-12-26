@@ -165,6 +165,74 @@ class FuelComponentFactory:
         return components.PropellantComponent(**kwargs)
 
 
+class HydroxylTerminatedPolybutadieneComponentFactory:
+    """Defaults to the bundled MIT Cherry Limeade binder at 298.15 K."""
+
+    @classmethod
+    def build(cls, **overrides: Any) -> components.PropellantComponent:
+        kwargs: dict[str, Any] = dict(
+            name="HTPB",
+            role=components.ComponentRole.FUEL,
+            density=920.0,
+            chemical_formula={"C": 8, "H": 14},
+            enthalpy=-83700.0,
+            initial_temperature=components.CEA_REFERENCE_TEMPERATURE,
+        )
+        kwargs.update(overrides)
+        return components.PropellantComponent(**kwargs)
+
+
+class AmmoniumPerchlorateComponentFactory:
+    """Defaults to the bundled MIT Cherry Limeade oxidizer at 298.15 K."""
+
+    @classmethod
+    def build(cls, **overrides: Any) -> components.PropellantComponent:
+        kwargs: dict[str, Any] = dict(
+            name="AP",
+            role=components.ComponentRole.OXIDIZER,
+            density=1950.0,
+            chemical_formula={"H": 4, "Cl": 1, "N": 1, "O": 4},
+            enthalpy=-296200.0,
+            initial_temperature=components.CEA_REFERENCE_TEMPERATURE,
+        )
+        kwargs.update(overrides)
+        return components.PropellantComponent(**kwargs)
+
+
+class HybridPropellantFactory:
+    """
+    Defaults to liquid nitrous oxide with a solid hydroxyl-terminated polybutadiene.
+
+    The regression rate is the fit of the same fuel with oxygen in Zilliac, G., &
+    Karabeyoglu, M. A. (2006), AIAA 2006-4504, Table 2, No. 2.
+    """
+
+    @classmethod
+    def build(cls, **overrides: Any) -> categories.HybridPropellant:
+        fluid_component = (
+            overrides.pop("fluid_component", None) or OxidizerComponentFactory.build()
+        )
+        solid_components = overrides.pop("solid_components", None)
+        if solid_components is None:
+            solid_components = [HydroxylTerminatedPolybutadieneComponentFactory.build()]
+        cgs_unit_mass_flux = conversions.convert_mass_flux_cgs_to_metric(1.0)
+        kwargs: dict[str, Any] = dict(
+            name="N2O/HTPB",
+            fluid_component=fluid_component,
+            solid_components=solid_components,
+            solid_mass_fractions=[1.0],
+            regression_rate_coefficient=(
+                conversions.convert_millimeter_per_second_to_meter_per_second(0.146)
+                / cgs_unit_mass_flux**0.681
+            ),
+            regression_rate_exponent=0.681,
+            min_fluid_mass_flux=conversions.convert_mass_flux_cgs_to_metric(3.8),
+            max_fluid_mass_flux=conversions.convert_mass_flux_cgs_to_metric(30.2),
+        )
+        kwargs.update(overrides)
+        return categories.HybridPropellant(**kwargs)
+
+
 class BiliquidPropellantFactory:
     @classmethod
     def build(cls, **overrides: Any) -> categories.BiliquidPropellant:

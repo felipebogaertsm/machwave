@@ -9,6 +9,7 @@ import machwave.models.propellants as propellants
 
 SOLID = propellants.MixtureType.SOLID
 BILIQUID = propellants.MixtureType.BILIQUID
+HYBRID = propellants.MixtureType.HYBRID
 
 
 def test_accumulate_loss_factors_targets_each_factor(timestep_conditions):
@@ -210,9 +211,16 @@ def test_singular_fallback_is_the_momentum_factor(timestep_conditions):
         spp1975.TwoPhaseFlowLoss,
     ],
 )
-def test_rejects_solid_only_component_for_biliquid(component_factory):
-    with pytest.raises(ValueError):
-        nozzle_losses.NozzleLossModel([component_factory()], mixture_type=BILIQUID)
+@pytest.mark.parametrize("mixture_type", [BILIQUID, HYBRID])
+def test_rejects_solid_only_component(component_factory, mixture_type):
+    with pytest.raises(ValueError, match="is not applicable to"):
+        nozzle_losses.NozzleLossModel([component_factory()], mixture_type=mixture_type)
+
+
+def test_constant_efficiency_loss_model_accepts_hybrid(base_timestep_conditions):
+    model = nozzle_losses.presets.constant_efficiency_loss_model(mixture_type=HYBRID)
+    result = model.evaluate(1.0, 1.0, base_timestep_conditions)
+    assert set(result.loss_fractions) == {"constant_efficiency_loss", "divergent_loss"}
 
 
 def test_accepts_divergent_loss_for_biliquid(timestep_conditions):

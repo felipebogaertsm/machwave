@@ -4,6 +4,7 @@ from typing import Any, TypeVar
 
 import machwave.models.grain.fmm as grain_fmm
 import machwave.models.grain.geometries as grain_geometries
+import machwave.models.grain.segment as grain_segment
 
 SegmentType = TypeVar("SegmentType", bound=grain_fmm.FMMGrainSegment3D)
 
@@ -90,6 +91,25 @@ class MultiPortGrainSegmentFactory:
             port_radial_count=3,
             port_level_count=1,
             density_ratio=1.0,
+        )
+        kwargs.update(overrides)
+        return grain_geometries.MultiPortGrainSegment(**kwargs)
+
+
+class SinglePortGrainSegmentFactory:
+    """Circular port burning on the port wall alone, as in a hybrid motor."""
+
+    @classmethod
+    def build(cls, **overrides: Any) -> grain_geometries.MultiPortGrainSegment:
+        kwargs: dict[str, Any] = dict(
+            length=0.25,
+            outer_diameter=0.06,
+            port_diameter=0.025,
+            port_radial_count=1,
+            port_level_count=1,
+            inhibited_surfaces=grain_segment.InhibitedSurfaces(
+                upper_end=True, lower_end=True
+            ),
         )
         kwargs.update(overrides)
         return grain_geometries.MultiPortGrainSegment(**kwargs)

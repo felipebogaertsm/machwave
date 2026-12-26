@@ -1,7 +1,11 @@
 import pytest
 
 from machwave.common.mass_properties import DryMassProperties
-from tests.factories import SolidMotorThrustChamberFactory
+from tests.factories import (
+    HybridMotorThrustChamberFactory,
+    InjectorFactory,
+    SolidMotorThrustChamberFactory,
+)
 
 
 class TestThrustChamberValidation:
@@ -10,12 +14,17 @@ class TestThrustChamberValidation:
         with pytest.raises(ValueError, match="dry_mass"):
             SolidMotorThrustChamberFactory.build(dry_mass=dry_mass)
 
+    @pytest.mark.parametrize(
+        "factory", [SolidMotorThrustChamberFactory, HybridMotorThrustChamberFactory]
+    )
     @pytest.mark.parametrize("distance", [-0.01, -1.0])
-    def test_negative_grain_port_distance(self, distance):
+    def test_negative_grain_port_distance(self, factory, distance):
         with pytest.raises(ValueError, match="nozzle_exit_to_grain_port_distance"):
-            SolidMotorThrustChamberFactory.build(
-                nozzle_exit_to_grain_port_distance=distance
-            )
+            factory.build(nozzle_exit_to_grain_port_distance=distance)
+
+    def test_hybrid_rejects_more_than_one_injector_element(self):
+        with pytest.raises(ValueError, match="exactly one injector element, got 2"):
+            HybridMotorThrustChamberFactory.build(injector=InjectorFactory.build())
 
     def test_dry_mass_properties_optional(self):
         thrust_chamber = SolidMotorThrustChamberFactory.build(dry_mass_properties=None)

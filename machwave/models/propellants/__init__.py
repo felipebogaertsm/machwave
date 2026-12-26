@@ -4,6 +4,7 @@ __all__ = [
     "MixtureType",
     "Propellant",
     "BiliquidPropellant",
+    "HybridPropellant",
     "SolidPropellant",
     "PropellantComponent",
     "ComponentRole",
@@ -14,6 +15,7 @@ from machwave.models.propellants.categories.base import MixtureType, Propellant
 from machwave.models.propellants.categories.biliquid import (
     BiliquidPropellant,
 )
+from machwave.models.propellants.categories.hybrid import HybridPropellant
 from machwave.models.propellants.categories.solid import SolidPropellant
 from machwave.models.propellants.components import (
     ComponentRole,

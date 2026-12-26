@@ -2,6 +2,7 @@
 
 __all__ = [
     "BiliquidPropellant",
+    "HybridPropellant",
     "MixtureType",
     "Propellant",
     "SolidPropellant",
@@ -9,4 +10,5 @@ __all__ = [
 
 from .base import MixtureType, Propellant
 from .biliquid import BiliquidPropellant
+from .hybrid import HybridPropellant
 from .solid import SolidPropellant

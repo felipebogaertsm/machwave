@@ -8,5 +8,6 @@ Thrust chamber assembly and sub-components.
 - `Injector` — One `InjectorElement` per propellant line, keyed by the feed system's line names. `get_mass_flows(*, inlet_states, chamber_pressure)` takes the inlet state of every line and returns the flow of every line. Each element is fed a [`FluidState`][machwave.common.fluid_state.FluidState] — fluid name, pressure, temperature, and density at the injector face — and is a pure function of it. An element stops flowing once the chamber has caught up with its inlet.
 - `SolidMotorThrustChamber` — Bundles nozzle + chamber + the distance from nozzle exit to grain port.
 - `BiliquidEngineThrustChamber` — Bundles nozzle + chamber + injector.
+- `HybridMotorThrustChamber` — Bundles nozzle + chamber + a one-element injector + the distance from nozzle exit to grain port.
 
 ::: machwave.models.thrust_chamber

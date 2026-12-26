@@ -3,6 +3,7 @@ import enum
 import functools
 import typing
 import warnings
+from collections.abc import Sequence
 
 from .. import components as propellant_components
 from .. import properties as propellant_properties
@@ -15,6 +16,8 @@ if typing.TYPE_CHECKING:
 GASEOUS_ONLY_ELEMENTS = frozenset(
     {"H", "C", "N", "O", "F", "CL", "BR", "I", "HE", "NE", "AR", "KR", "XE"}
 )
+
+MASS_FRACTION_SUM_TOLERANCE = 1e-6
 
 
 class PropellantValidationError(Exception):
@@ -35,6 +38,55 @@ class MixtureType(enum.StrEnum):
 
     SOLID = "solid"
     BILIQUID = "biliquid"
+    HYBRID = "hybrid"
+
+
+def check_mass_fractions(
+    description: str,
+    components: Sequence[propellant_components.PropellantComponent],
+    mass_fractions: Sequence[float],
+) -> None:
+    """
+    Check the mass fractions of a solid mixture.
+
+    Args:
+        description: Propellant the mixture belongs to, as it opens the message.
+        components: Components of the mixture.
+        mass_fractions: Mass fractions aligned with `components`.
+
+    Raises:
+        PropellantValidationError: If the lengths differ, a fraction is negative, or
+            the fractions do not sum to 1.0.
+    """
+    if len(mass_fractions) != len(components):
+        raise PropellantValidationError(
+            f"{description} `mass_fractions` length must match components length"
+        )
+    if any(mass_fraction < 0 for mass_fraction in mass_fractions):
+        raise PropellantValidationError(
+            f"{description} `mass_fractions` must be non-negative"
+        )
+    mass_fraction_sum = sum(mass_fractions)
+    if abs(mass_fraction_sum - 1.0) > MASS_FRACTION_SUM_TOLERANCE:
+        raise PropellantValidationError(
+            f"{description} `mass_fractions` must sum to 1.0 (got "
+            f"{mass_fraction_sum:.6f})"
+        )
+
+
+def get_ideal_density(
+    components: Sequence[propellant_components.PropellantComponent],
+    mass_fractions: Sequence[float],
+) -> float:
+    """
+    Return the density of a solid mixture without voids [kg/m^3].
+
+    Takes the harmonic mean of the component densities, weighted by mass.
+    """
+    return 1.0 / sum(
+        mass_fraction / component.density
+        for component, mass_fraction in zip(components, mass_fractions)
+    )
 
 
 class Propellant(abc.ABC):
