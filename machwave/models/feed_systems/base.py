@@ -512,14 +512,14 @@ class FeedSystem(ABC):
             Molar enthalpy gain [J/mol], keyed by role. Roles that take up no heat are
             left out.
         """
+        import machwave.services.coolprop as coolprop_service
+
         gains = {}
         for role in propellant_components.ComponentRole:
             lines = self.get_lines_with_role(role)
             heat_pickup = sum(heat_pickups.get(line.name, 0.0) for line in lines)
             if heat_pickup == 0.0:
                 continue
-            import machwave.services.coolprop as coolprop_service
-
             molar_flow = sum(
                 mass_flows[line.name]
                 / coolprop_service.CoolPropService(

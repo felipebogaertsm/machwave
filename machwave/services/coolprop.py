@@ -17,6 +17,8 @@ except ImportError as e:  # pragma: no cover - exercised only without coolprop
 INTERNAL_ENERGY_TOLERANCE = 1.0  # [J/kg]
 # the saturation curve is undefined at the critical point itself
 CRITICAL_TEMPERATURE_BRACKET_MARGIN = 1e-8  # [-]
+# the saturation temperature lookup fails only within 2 % of the critical pressure
+NEAR_CRITICAL_TEMPERATURE_RATIO = 0.95  # [-]
 DOME_TEMPERATURE_TOLERANCE = 1e-10  # [K]
 # the flashes are unreliable close to the critical point
 GAS_TEMPERATURE_BRACKET_MARGIN = 0.01  # [-]
@@ -125,13 +127,40 @@ class CoolPropService:
         """
         Get the saturation temperature on the liquid side of the saturation curve.
 
+        CoolProp can fail to resolve it just below the critical pressure. The
+        temperature is then solved from the saturation pressure.
+
         Args:
-            pressure: Pressure [Pa].
+            pressure: Pressure [Pa], below the critical pressure.
 
         Returns:
             Saturation temperature [K].
         """
-        return CP.PropsSI("T", "P", pressure, "Q", 0, self.fluid_name)
+        try:
+            return CP.PropsSI("T", "P", pressure, "Q", 0, self.fluid_name)
+        except ValueError:
+            critical_temperature = self.get_critical_temperature()
+            lower_temperature = critical_temperature * NEAR_CRITICAL_TEMPERATURE_RATIO
+            upper_temperature = critical_temperature * (
+                1.0 - CRITICAL_TEMPERATURE_BRACKET_MARGIN
+            )
+            if not (
+                self.get_saturation_pressure(lower_temperature)
+                <= pressure
+                <= self.get_saturation_pressure(upper_temperature)
+            ):
+                raise
+            return typing.cast(
+                float,
+                scipy.optimize.brentq(
+                    lambda temperature: (
+                        self.get_saturation_pressure(temperature) - pressure
+                    ),
+                    lower_temperature,
+                    upper_temperature,
+                    xtol=DOME_TEMPERATURE_TOLERANCE,
+                ),
+            )
 
     def get_saturation_pressure(self, temperature: float) -> float:
         """

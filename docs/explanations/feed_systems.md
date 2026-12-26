@@ -285,6 +285,7 @@ where:
 - $h$ is the specific enthalpy of the coolant [J/kg]
 
 The equilibrium calculation adds the enthalpy gain $\dot Q / \dot m$ to the enthalpy of the propellant component.
+Once the feed stops there is no coolant flow and no gain, so the propellant is evaluated at its tank enthalpy.
 
 The model assumes that:
 

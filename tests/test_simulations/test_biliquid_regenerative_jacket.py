@@ -73,7 +73,8 @@ def test_a_negligible_temperature_rise_is_a_fixed_pressure_drop(plain_result):
             coolant_temperature_rise=1e-6
         )
     )
-    # both feed at a constant tank pressure at this time
+    # both feed at a constant tank pressure at this time. the jacket takes the fuel
+    # density after the drop, 0.06 % below the tank density of the plain line
     time = 0.1
 
     assert np.interp(time, result.time, result.chamber_pressure) == pytest.approx(
@@ -114,7 +115,8 @@ def test_lighter_fuel_raises_the_mixture_ratio(heated_result, plain_result):
         for temperature in (298.15, 448.15)
     )
 
-    # same igniter and inlet pressures, so only the fuel density differs
+    # same igniter and inlet pressures, so only the fuel density differs. the plain
+    # line keeps the tank density, 0.06 % above the one at the inlet pressure
     assert heated_result.oxidizer_to_fuel_ratio[
         0
     ] / plain_result.oxidizer_to_fuel_ratio[0] == pytest.approx(
@@ -150,3 +152,13 @@ def test_the_combustion_takes_the_enthalpy_at_the_jacket_outlet(heated_result):
     assert heated_result.ideal_characteristic_velocity[0] == pytest.approx(
         heated, rel=1e-9
     )
+
+
+def test_a_coolant_that_boils_stops_the_simulation():
+    # ethanol saturates near 511 K at the 59 bar outlet
+    with pytest.raises(ValueError, match="line 'fuel' boils in its jacket"):
+        run_engine(
+            fuel_jacket=factories.RegenerativeJacketSpecFactory.build(
+                coolant_temperature_rise=215.0
+            )
+        )

@@ -1,4 +1,10 @@
-"""Ethanol heated in a regenerative jacket between the line loss and the injector."""
+"""
+Ethanol heated in a regenerative jacket between the line loss and the injector.
+
+The stated properties come from the ethanol equation of state of Schroeder et al.
+(2014), J. Phys. Chem. Ref. Data 43, 043102, rounded to four digits, so they are
+compared within 0.1 %.
+"""
 
 import math
 
@@ -118,6 +124,27 @@ def test_a_coolant_that_boils_names_the_line_and_both_temperatures():
     )
 
     with pytest.raises(ValueError, match=r"'fuel'.*488\.15 K.*483\.10 K"):
+        line.get_jacket_heat_pickup(HEAD_STATE, mass_flow=MASS_FLOW)
+
+
+def test_a_cooler_outlet_just_below_the_critical_pressure_does_not_boil():
+    outlet_pressure = 0.9999 * CP.PropsSI("Pcrit", "Ethanol")
+    head_state = FluidStateFactory.build(
+        fluid_name="Ethanol",
+        pressure=outlet_pressure + 6e5 + LINE_LOSS,
+        temperature=298.15,
+        density=HEAD_STATE.density,
+    )
+
+    assert build_line().get_jacket_heat_pickup(head_state, mass_flow=MASS_FLOW) > 0.0
+
+
+def test_an_outlet_past_the_critical_temperature_boils_below_the_critical_pressure():
+    line = build_line(
+        jacket=RegenerativeJacketSpecFactory.build(coolant_temperature_rise=250.0)
+    )
+
+    with pytest.raises(ValueError, match=r"'fuel'.*548\.15 K.*483\.10 K"):
         line.get_jacket_heat_pickup(HEAD_STATE, mass_flow=MASS_FLOW)
 
 

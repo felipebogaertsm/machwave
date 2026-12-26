@@ -22,8 +22,8 @@ class BiliquidPropellant(propellant_base.Propellant):
 
     mixture_type = propellant_base.MixtureType.BILIQUID
 
-    # Molar enthalpy gain is quantized to this width [J/mol] before evaluation.
-    ENTHALPY_GAIN_QUANTIZATION: float = 10.0
+    # 10 J/mol on ethanol moves the flame temperature by about 0.02 K
+    ENTHALPY_GAIN_QUANTIZATION: float = 10.0  # [J/mol]
 
     def __init__(
         self,
@@ -65,7 +65,8 @@ class BiliquidPropellant(propellant_base.Propellant):
         Return this propellant with components that gained enthalpy before injection.
 
         Gains are quantized to `ENTHALPY_GAIN_QUANTIZATION`, and the propellant built
-        for each set of gains is kept with its evaluations.
+        for each set of gains is kept with its evaluations. The combustion gas keeps the
+        heat it loses to a cooled wall, so the flame temperature is an upper bound.
 
         Args:
             enthalpy_gains: Molar enthalpy gain [J/mol], keyed by component role. A role

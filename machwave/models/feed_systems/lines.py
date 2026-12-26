@@ -32,6 +32,16 @@ def _get_saturated_liquid_pressure_and_density(
     )
 
 
+def _is_at_or_below_saturation_pressure(
+    *, fluid_name: str, temperature: float, pressure: float
+) -> bool:
+    """Whether a fluid below its critical temperature is saturated or vapor."""
+    saturation_pressure, _ = _get_saturated_liquid_pressure_and_density(
+        fluid_name, temperature
+    )
+    return pressure <= saturation_pressure * (1.0 + _SATURATION_PRESSURE_MARGIN)
+
+
 def _get_jacket_outlet_density(
     *, fluid_name: str, temperature: float, pressure: float
 ) -> float:
@@ -44,12 +54,13 @@ def _get_jacket_outlet_density(
     import machwave.services.coolprop as coolprop_service
 
     coolprop = coolprop_service.CoolPropService(fluid_name)
-    if temperature < coolprop.get_critical_temperature():
-        saturation_pressure, saturated_liquid_density = (
-            _get_saturated_liquid_pressure_and_density(fluid_name, temperature)
+    if (
+        temperature < coolprop.get_critical_temperature()
+        and _is_at_or_below_saturation_pressure(
+            fluid_name=fluid_name, temperature=temperature, pressure=pressure
         )
-        if pressure <= saturation_pressure * (1.0 + _SATURATION_PRESSURE_MARGIN):
-            return saturated_liquid_density
+    ):
+        return _get_saturated_liquid_pressure_and_density(fluid_name, temperature)[1]
     return coolprop.get_density_at_temperature_pressure(temperature, pressure)
 
 
@@ -325,6 +336,9 @@ class PropellantLine:
 
         Args:
             head_temperature: Temperature at the head of the line [K].
+
+        Returns:
+            Jacket outlet temperature [K]. The head temperature without a jacket.
         """
         if self.jacket is None:
             return head_temperature
@@ -342,14 +356,14 @@ class PropellantLine:
 
         Returns:
             The head state less the line loss. With a jacket, also less its pressure
-            drop, at its outlet temperature and the density there.
+            drop, at its outlet temperature and the density there. An inlet pressure
+            at or below zero passes no flow and leaves the head state unheated.
 
         Raises:
             MissingOptionalDependencyError: If the line has a jacket and the `liquid`
                 extra is not installed.
         """
         pressure = head_state.pressure - line_loss - self.jacket_pressure_drop
-        # an inlet with no pressure passes no flow, so its density is not read
         if self.jacket is None or pressure <= 0.0:
             return dataclasses.replace(head_state, pressure=pressure)
 
@@ -384,34 +398,41 @@ class PropellantLine:
                 subcritical jacket outlet pressure.
             MissingOptionalDependencyError: If the line has a jacket and the `liquid`
                 extra is not installed.
+
+        References:
+            Cengel, Y. A., & Boles, M. A. (2015). Thermodynamics: An Engineering
+            Approach, 8th ed., Ch. 5.
         """
         if self.jacket is None or mass_flow <= 0.0:
             return 0.0
         import machwave.services.coolprop as coolprop_service
 
         coolprop = coolprop_service.CoolPropService(head_state.fluid_name)
-        inlet_pressure = head_state.pressure - self.resistance.get_pressure_drop(
-            mass_flow, head_state.density
-        )
-        outlet_pressure = inlet_pressure - self.jacket_pressure_drop
-        outlet_temperature = self.get_injector_inlet_temperature(head_state.temperature)
-        if outlet_pressure < coolprop.get_critical_pressure():
-            saturation_temperature = coolprop.get_saturation_temperature(
-                outlet_pressure
+        line_loss = self.resistance.get_pressure_drop(mass_flow, head_state.density)
+        outlet = self.get_injector_inlet_state(head_state, line_loss=line_loss)
+        if outlet.pressure < coolprop.get_critical_pressure() and (
+            outlet.temperature >= coolprop.get_critical_temperature()
+            or _is_at_or_below_saturation_pressure(
+                fluid_name=outlet.fluid_name,
+                temperature=outlet.temperature,
+                pressure=outlet.pressure,
             )
-            if outlet_temperature >= saturation_temperature:
-                raise ValueError(
-                    f"the coolant of line {self.name!r} boils in its jacket: "
-                    f"{head_state.fluid_name} leaves at {outlet_temperature:.2f} K, at "
-                    f"or above its saturation temperature of "
-                    f"{saturation_temperature:.2f} K at {outlet_pressure:.0f} Pa"
-                )
+        ):
+            saturation_temperature = coolprop.get_saturation_temperature(
+                outlet.pressure
+            )
+            raise ValueError(
+                f"the coolant of line {self.name!r} boils in its jacket: "
+                f"{outlet.fluid_name} leaves at {outlet.temperature:.2f} K, at or "
+                f"above its saturation temperature of {saturation_temperature:.2f} K "
+                f"at {outlet.pressure:.0f} Pa"
+            )
         return mass_flow * (
             coolprop.get_enthalpy_at_temperature_pressure(
-                outlet_temperature, outlet_pressure
+                outlet.temperature, outlet.pressure
             )
             - coolprop.get_enthalpy_at_temperature_pressure(
-                head_state.temperature, inlet_pressure
+                head_state.temperature, head_state.pressure - line_loss
             )
         )
 
