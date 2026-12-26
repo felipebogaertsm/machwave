@@ -70,15 +70,6 @@ def get_injector_mass_flows(
     }
 
 
-def get_total_injector_mass_flow(
-    chamber_pressure: float,
-    *,
-    injector_flows: Callable[[float], Mapping[str, float]],
-) -> float:
-    """Total injector mass flow over every line at the given pressure [kg/s]."""
-    return sum(injector_flows(chamber_pressure).values())
-
-
 @dataclasses.dataclass(frozen=True, kw_only=True)
 class FeedSystemStep:
     """
@@ -124,6 +115,10 @@ class FeedSystemStep:
             self.mass_consumed[name] >= fluid_mass
             for name, fluid_mass in self.fluid_masses.items()
         )
+
+    def get_total_mass_flow(self, chamber_pressure: float) -> float:
+        """Total mass flow rate of every line at the given chamber pressure [kg/s]."""
+        return sum(self.injector_flows(chamber_pressure).values())
 
 
 class FeedSystemState:

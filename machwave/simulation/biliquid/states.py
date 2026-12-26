@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import dataclasses
-import functools
 import math
 from collections.abc import Mapping
 
@@ -199,10 +198,7 @@ class BiliquidEngineState(simulation_states.MotorState):
             compute_derivatives=mass_balance.compute_chamber_pressure_mass_balance,
             interval=d_t,
             external_pressure=external_pressure,
-            mass_flow_in=functools.partial(
-                feed_system_states.get_total_injector_mass_flow,
-                injector_flows=feed_system_step.injector_flows,
-            ),
+            mass_flow_in=feed_system_step.get_total_mass_flow,
             free_chamber_volume=self.motor.thrust_chamber.combustion_chamber.internal_volume,
             throat_area=nozzle.get_throat_area(),
             k=propellant_properties.k_chamber,
