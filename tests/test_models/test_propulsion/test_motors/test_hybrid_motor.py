@@ -70,6 +70,17 @@ def test_rejects_line_with_another_role_than_the_fluid():
         HybridMotorFactory.build(feed_system=_build_fuel_feed_system())
 
 
+def test_rejects_injector_without_an_element_for_the_line():
+    with pytest.raises(ValueError, match="no element for line 'oxidizer'"):
+        HybridMotorFactory.build(
+            thrust_chamber=HybridMotorThrustChamberFactory.build(
+                injector=InjectorFactory.build(
+                    elements={"fuel": InjectorElementFactory.build()}
+                )
+            )
+        )
+
+
 def test_rejects_fluid_off_its_tank_temperature():
     with pytest.raises(ValueError, match="initial_temperature of oxidizer"):
         HybridMotorFactory.build(
@@ -141,4 +152,17 @@ class TestGrain:
         with pytest.raises(
             grain_models.GrainGeometryError, match="end faces must be inhibited"
         ):
+            HybridMotorFactory.build(grain=grain_models.Grain(segments=[segment]))
+
+    @pytest.mark.parametrize("inner_surface", [False, True])
+    def test_rejects_burning_outer_surface(self, inner_surface):
+        segment = SinglePortGrainSegmentFactory.build(
+            inhibited_surfaces=grain_models.InhibitedSurfaces(
+                outer_surface=False,
+                inner_surface=inner_surface,
+                upper_end=True,
+                lower_end=True,
+            )
+        )
+        with pytest.raises(grain_models.GrainGeometryError, match="port wall alone"):
             HybridMotorFactory.build(grain=grain_models.Grain(segments=[segment]))

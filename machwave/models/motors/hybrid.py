@@ -16,8 +16,8 @@ class HybridMotor(
     """
     Hybrid rocket motor with a solid grain and one fluid propellant line.
 
-    The fluid is the oxidizer or the fuel. The grain burns on its port wall, so its
-    end faces are inhibited, and all of it regresses by a single web distance.
+    The fluid is the oxidizer or the fuel. The grain burns on its port wall alone, and
+    all of it regresses by a single web distance.
     """
 
     def __init__(
@@ -33,8 +33,8 @@ class HybridMotor(
         Initialize a hybrid rocket motor.
 
         Args:
-            grain: Grain of identical segments with a constant cross section and
-                inhibited end faces.
+            grain: Grain of identical segments with a constant cross section, where
+                only the port wall is not inhibited.
             propellant: Hybrid propellant properties (fluid + solid).
             thrust_chamber: Thrust chamber assembly (nozzle, combustion chamber,
                 injector).
@@ -44,11 +44,12 @@ class HybridMotor(
             nozzle_loss_model: Nozzle loss model.
 
         Raises:
-            ValueError: If the line does not have the role of the fluid component, or
-                if the fluid component's initial temperature differs from the loading
-                temperature of the tank.
+            ValueError: If the line does not have the role of the fluid component, if
+                the injector has no element for the line, or if the fluid component's
+                initial temperature differs from the loading temperature of the tank.
             GrainGeometryError: If the segments differ, have a cross section that
-                varies along the length, or have an exposed end face.
+                varies along the length, have an exposed end face or outer surface, or
+                have an inhibited port wall.
         """
         super().__init__(
             propellant,
@@ -61,17 +62,23 @@ class HybridMotor(
         )
         self.grain = grain
         self.feed_system = feed_system
-        self._validate_line_role()
+        self._validate_line()
         motor_base.check_component_temperatures(propellant, feed_system)
         self._validate_grain()
 
-    def _validate_line_role(self) -> None:
+    def _validate_line(self) -> None:
         line = self.feed_system.line
         fluid_role = self.propellant.fluid_component.role
         if line.role != fluid_role:
             raise ValueError(
                 f"line '{line.name}' has role {line.role}, but the role of the fluid "
                 f"component is {fluid_role}"
+            )
+        injector_elements = self.thrust_chamber.injector.elements
+        if line.name not in injector_elements:
+            raise ValueError(
+                f"the injector has no element for line '{line.name}', got "
+                f"{list(injector_elements)}"
             )
 
     def _validate_grain(self) -> None:
@@ -85,6 +92,12 @@ class HybridMotor(
                 raise grain_models.GrainGeometryError(
                     "Hybrid grain end faces must be inhibited, got "
                     f"{segment.exposed_end_count} exposed on segment {number}"
+                )
+            inhibited_surfaces = segment.inhibited_surfaces
+            if inhibited_surfaces.inner_surface or not inhibited_surfaces.outer_surface:
+                raise grain_models.GrainGeometryError(
+                    "A hybrid grain must burn on its port wall alone, got "
+                    f"{inhibited_surfaces} on segment {number}"
                 )
 
         mismatches = self.grain.get_segment_mismatches()
