@@ -27,10 +27,10 @@ class HybridPropellant(propellant_base.Propellant):
     mass flux of the fluid alone, averaged over the port.
 
     References:
-        Sutton, G. P., & Biblarz, O. (2017). Rocket Propulsion Elements, 9th edition,
-            chapter on hybrid propellants.
-        Marxman, G. A., Wooldridge, C. E., & Muzzy, R. J. (1964). Fundamentals of
-            Hybrid Boundary-Layer Combustion.
+        Zilliac, G., & Karabeyoglu, M. A. (2006). Hybrid Rocket Fuel Regression Rate
+            Data and Modeling. AIAA 2006-4504, Eq. 2.
+        Marxman, G. A., Wooldridge, C. E., & Muzzy, R. J. (1963). Fundamentals of
+            Hybrid Boundary Layer Combustion. AIAA Preprint 63-505.
     """
 
     mixture_type = propellant_base.MixtureType.HYBRID
@@ -218,6 +218,9 @@ class HybridPropellant(propellant_base.Propellant):
 
         Args:
             fluid_mass_flux: Fluid mass flow over the port area [kg/(s-m^2)].
+
+        Returns:
+            True if the mass flux is within the range, bounds included.
         """
         return self.min_fluid_mass_flux <= fluid_mass_flux <= self.max_fluid_mass_flux
 

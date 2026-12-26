@@ -79,9 +79,16 @@ def get_ideal_density(
     mass_fractions: Sequence[float],
 ) -> float:
     """
-    Return the density of a solid mixture without voids [kg/m^3].
+    Return the density of a solid mixture without voids.
 
     Takes the harmonic mean of the component densities, weighted by mass.
+
+    Args:
+        components: Components of the mixture.
+        mass_fractions: Mass fractions aligned with `components`.
+
+    Returns:
+        Density of the mixture [kg/m^3].
     """
     return 1.0 / sum(
         mass_fraction / component.density
