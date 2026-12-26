@@ -49,7 +49,7 @@ class BiliquidEngine(
             ),
         )
         self.feed_system = feed_system
-        motor_base.check_component_temperatures(propellant, feed_system)
+        feed_system.check_component_temperatures(propellant.components)
 
     @property
     def initial_propellant_mass(self) -> float:

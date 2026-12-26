@@ -63,7 +63,7 @@ class HybridMotor(
         self.grain = grain
         self.feed_system = feed_system
         self._validate_line()
-        motor_base.check_component_temperatures(propellant, feed_system)
+        feed_system.check_component_temperatures(propellant.components)
         self._validate_grain()
 
     def _validate_line(self) -> None:
