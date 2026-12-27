@@ -1,9 +1,11 @@
 import typing
 import warnings
+from collections.abc import Sequence
 
 from .. import components as propellant_components
 from .. import properties as propellant_properties
 from . import base as propellant_base
+from . import solid_mixture
 
 if typing.TYPE_CHECKING:
     import machwave.services.cea as cea_service
@@ -40,8 +42,8 @@ class HybridPropellant(propellant_base.Propellant):
         name: str,
         *,
         fluid_component: propellant_components.PropellantComponent,
-        solid_components: list[propellant_components.PropellantComponent],
-        solid_mass_fractions: list[float],
+        solid_components: Sequence[propellant_components.PropellantComponent],
+        solid_mass_fractions: Sequence[float],
         regression_rate_coefficient: float,
         regression_rate_exponent: float,
         min_fluid_mass_flux: float,
@@ -71,8 +73,10 @@ class HybridPropellant(propellant_base.Propellant):
         super().__init__(name=name, components=[fluid_component, *solid_components])
 
         self.fluid_component = fluid_component
-        self.solid_components = list(solid_components)
-        self.solid_mass_fractions = list(solid_mass_fractions)
+        self.solid_mixture = solid_mixture.SolidMixture(
+            components=list(solid_components),
+            mass_fractions=list(solid_mass_fractions),
+        )
         self.regression_rate_coefficient = regression_rate_coefficient
         self.regression_rate_exponent = regression_rate_exponent
         self.min_fluid_mass_flux = min_fluid_mass_flux
@@ -83,7 +87,7 @@ class HybridPropellant(propellant_base.Propellant):
 
     def _validate_components(self):
         """
-        Validate the component roles and the mass fractions of the solid.
+        Validate the roles of the fluid and the solid.
 
         Raises:
             PropellantValidationError: If validation fails.
@@ -97,20 +101,18 @@ class HybridPropellant(propellant_base.Propellant):
                 f"{fluid_role}"
             )
 
-        for component in self.solid_components:
+        for component in self.solid_mixture.components:
             if component.role == fluid_role:
                 raise propellant_base.PropellantValidationError(
                     f"{description} solid component '{component.name}' has the role "
                     f"of the fluid component, {fluid_role}"
                 )
-        if not any(component.role == solid_role for component in self.solid_components):
+        if not any(
+            component.role == solid_role for component in self.solid_mixture.components
+        ):
             raise propellant_base.PropellantValidationError(
                 f"{description} requires at least one solid {solid_role} component"
             )
-
-        propellant_base.check_mass_fractions(
-            f"{description} solid", self.solid_components, self.solid_mass_fractions
-        )
 
     def _validate_regression_rate(self) -> None:
         """
@@ -151,12 +153,7 @@ class HybridPropellant(propellant_base.Propellant):
         )
         solid_name = cea_service.normalize_custom_propellant_name(f"{self.name} solid")
         fluid_reactants = [self.fluid_component.to_cea_dict(weight_percent=100.0)]
-        solid_reactants = [
-            component.to_cea_dict(weight_percent=mass_fraction * 100.0)
-            for component, mass_fraction in zip(
-                self.solid_components, self.solid_mass_fractions
-            )
-        ]
+        solid_reactants = self.solid_mixture.to_cea_reactants()
 
         if self.fluid_component.role == propellant_components.ComponentRole.OXIDIZER:
             oxidizer_name, oxidizer_reactants = fluid_name, fluid_reactants
@@ -208,9 +205,7 @@ class HybridPropellant(propellant_base.Propellant):
     @property
     def ideal_solid_density(self) -> float:
         """Return the ideal density of the solid [kg/m^3], without voids."""
-        return propellant_base.get_ideal_density(
-            self.solid_components, self.solid_mass_fractions
-        )
+        return self.solid_mixture.ideal_density
 
     def is_fluid_mass_flux_in_range(self, fluid_mass_flux: float) -> bool:
         """

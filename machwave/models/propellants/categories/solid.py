@@ -1,8 +1,11 @@
+from collections.abc import Sequence
+
 import machwave.core.conversions as conversions
 
 from .. import components as propellant_components
 from .. import properties as propellant_properties
 from . import base as propellant_base
+from . import solid_mixture
 
 
 class BurnRateOutOfBoundsError(Exception):
@@ -29,8 +32,8 @@ class SolidPropellant(propellant_base.Propellant):
     def __init__(
         self,
         name: str,
-        components: list[propellant_components.PropellantComponent] | None = None,
-        mass_fractions: list[float] | None = None,
+        components: Sequence[propellant_components.PropellantComponent] | None = None,
+        mass_fractions: Sequence[float] | None = None,
         properties: propellant_properties.ThermochemicalProperties | None = None,
         burn_rate_map: list[dict[str, float | int]] | None = None,
     ):
@@ -51,15 +54,20 @@ class SolidPropellant(propellant_base.Propellant):
             PropellantValidationError: If components, mass_fractions, or
                 their relationship is invalid.
         """
-        super().__init__(
-            name=name,
-            components=components,
+        self.solid_mixture = solid_mixture.SolidMixture(
+            components=list(components or []),
+            mass_fractions=list(mass_fractions or []),
         )
+        super().__init__(name=name, components=self.solid_mixture.components)
 
         self._properties = properties
         self.burn_rate_map = burn_rate_map or []
-        self.mass_fractions = mass_fractions or []
         self._validate_components()
+
+    @property
+    def mass_fractions(self) -> tuple[float, ...]:
+        """Mass fractions aligned with `components`."""
+        return tuple(self.solid_mixture.mass_fractions)
 
     @property
     def properties(self) -> propellant_properties.ThermochemicalProperties | None:
@@ -68,25 +76,11 @@ class SolidPropellant(propellant_base.Propellant):
 
     def _validate_components(self):
         """
-        Validate solid propellant components and mass fractions.
+        Validate that the propellant has an oxidizer and a fuel.
 
         Raises:
             PropellantValidationError: If validation fails.
         """
-        if not self.components:
-            raise propellant_base.PropellantValidationError(
-                f"Solid propellant '{self.name}' requires `components`"
-            )
-
-        if not self.mass_fractions:
-            raise propellant_base.PropellantValidationError(
-                f"Solid propellant '{self.name}' requires `mass_fractions` for its "
-                "components"
-            )
-        propellant_base.check_mass_fractions(
-            f"Solid propellant '{self.name}'", self.components, self.mass_fractions
-        )
-
         has_oxidizer = any(
             c.role == propellant_components.ComponentRole.OXIDIZER
             for c in self.components
@@ -119,11 +113,9 @@ class SolidPropellant(propellant_base.Propellant):
         """
         import machwave.services.cea as cea_service
 
-        components_data = [
-            comp.to_cea_dict(weight_percent=mf * 100.0)
-            for comp, mf in zip(self.components, self.mass_fractions)
-        ]
-        card_string = cea_service.generate_card_string(components_data)
+        card_string = cea_service.generate_card_string(
+            self.solid_mixture.to_cea_reactants()
+        )
         return cea_service.create_cea_service(
             propellant_name=cea_service.normalize_custom_propellant_name(self.name),
             card_string=card_string,
@@ -169,7 +161,7 @@ class SolidPropellant(propellant_base.Propellant):
 
         Uses a harmonic mean based on solid mixture mass fractions.
         """
-        return propellant_base.get_ideal_density(self.components, self.mass_fractions)
+        return self.solid_mixture.ideal_density
 
     def get_burn_rate(self, chamber_pressure: float) -> float:
         """

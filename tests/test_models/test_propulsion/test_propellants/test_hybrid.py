@@ -92,7 +92,7 @@ class TestComponents:
     def test_rejects_empty_solid(self):
         with pytest.raises(
             propellant_base.PropellantValidationError,
-            match="requires at least one solid fuel component",
+            match="requires at least one component",
         ):
             HybridPropellantFactory.build(solid_components=[], solid_mass_fractions=[])
 

@@ -17,8 +17,6 @@ GASEOUS_ONLY_ELEMENTS = frozenset(
     {"H", "C", "N", "O", "F", "CL", "BR", "I", "HE", "NE", "AR", "KR", "XE"}
 )
 
-MASS_FRACTION_SUM_TOLERANCE = 1e-6
-
 
 class PropellantValidationError(Exception):
     """Raised when propellant validation fails."""
@@ -41,61 +39,6 @@ class MixtureType(enum.StrEnum):
     HYBRID = "hybrid"
 
 
-def check_mass_fractions(
-    description: str,
-    components: Sequence[propellant_components.PropellantComponent],
-    mass_fractions: Sequence[float],
-) -> None:
-    """
-    Check the mass fractions of a solid mixture.
-
-    Args:
-        description: Propellant the mixture belongs to, as it opens the message.
-        components: Components of the mixture.
-        mass_fractions: Mass fractions aligned with `components`.
-
-    Raises:
-        PropellantValidationError: If the lengths differ, a fraction is negative, or
-            the fractions do not sum to 1.0.
-    """
-    if len(mass_fractions) != len(components):
-        raise PropellantValidationError(
-            f"{description} `mass_fractions` length must match components length"
-        )
-    if any(mass_fraction < 0 for mass_fraction in mass_fractions):
-        raise PropellantValidationError(
-            f"{description} `mass_fractions` must be non-negative"
-        )
-    mass_fraction_sum = sum(mass_fractions)
-    if abs(mass_fraction_sum - 1.0) > MASS_FRACTION_SUM_TOLERANCE:
-        raise PropellantValidationError(
-            f"{description} `mass_fractions` must sum to 1.0 (got "
-            f"{mass_fraction_sum:.6f})"
-        )
-
-
-def get_ideal_density(
-    components: Sequence[propellant_components.PropellantComponent],
-    mass_fractions: Sequence[float],
-) -> float:
-    """
-    Return the density of a solid mixture without voids.
-
-    Takes the harmonic mean of the component densities, weighted by mass.
-
-    Args:
-        components: Components of the mixture.
-        mass_fractions: Mass fractions aligned with `components`.
-
-    Returns:
-        Density of the mixture [kg/m^3].
-    """
-    return 1.0 / sum(
-        mass_fraction / component.density
-        for component, mass_fraction in zip(components, mass_fractions)
-    )
-
-
 class Propellant(abc.ABC):
     """Base class for propellant formulations."""
 
@@ -110,7 +53,7 @@ class Propellant(abc.ABC):
     def __init__(
         self,
         name: str,
-        components: list[propellant_components.PropellantComponent] | None = None,
+        components: Sequence[propellant_components.PropellantComponent] | None = None,
     ):
         """
         Initialize a propellant.
@@ -120,9 +63,15 @@ class Propellant(abc.ABC):
             components: Chemical components. If None, defaults to empty list.
         """
         self.name = name
-        self.components = list(components or [])
+        # a list, since Monte Carlo sampling does not walk tuples
+        self._components = list(components or [])
         self._evaluation_cache: dict = {}
         self._warned_fallbacks: set["cea_service.CEAFallback"] = set()
+
+    @property
+    def components(self) -> tuple[propellant_components.PropellantComponent, ...]:
+        """Chemical components of the propellant."""
+        return tuple(self._components)
 
     @functools.cached_property
     def thermochemical_service(self) -> "cea_service.RocketCEAService":
