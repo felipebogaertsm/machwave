@@ -5,6 +5,7 @@ layer.
 """
 
 __all__ = [
+    "AmmoniumPerchlorateComponentFactory",
     "BatesSegmentFactory",
     "BiliquidEngineFactory",
     "BiliquidEngineThrustChamberFactory",
@@ -16,8 +17,13 @@ __all__ = [
     "FinocylGrainSegmentFactory",
     "FluidStateFactory",
     "FuelComponentFactory",
+    "HybridMotorFactory",
+    "HybridMotorThrustChamberFactory",
+    "HybridPropellantFactory",
+    "HydroxylTerminatedPolybutadieneComponentFactory",
     "PressureRegulatorFactory",
     "PressurantTankFactory",
+    "SinglePortGrainSegmentFactory",
     "UnlimitedPressurantSupplyFactory",
     "InjectorElementFactory",
     "InjectorFactory",
@@ -60,17 +66,22 @@ from tests.factories.grain import (
     FinocylGrainSegmentFactory,
     MultiPortGrainSegmentFactory,
     RodAndTubeGrainSegmentFactory,
+    SinglePortGrainSegmentFactory,
     StarGrainSegmentFactory,
     WagonWheelGrainSegmentFactory,
 )
 from tests.factories.motors import (
     BiliquidEngineFactory,
+    HybridMotorFactory,
     SolidMotorFactory,
 )
 from tests.factories.propellants import (
+    AmmoniumPerchlorateComponentFactory,
     BiliquidPropellantFactory,
     BiliquidPropellantPropertiesFactory,
     FuelComponentFactory,
+    HybridPropellantFactory,
+    HydroxylTerminatedPolybutadieneComponentFactory,
     LiquidOxygenComponentFactory,
     OxidizerComponentFactory,
     SolidPropellantPropertiesFactory,
@@ -78,6 +89,7 @@ from tests.factories.propellants import (
 from tests.factories.thrust_chamber import (
     BiliquidEngineThrustChamberFactory,
     CombustionChamberFactory,
+    HybridMotorThrustChamberFactory,
     InjectorElementFactory,
     InjectorFactory,
     NozzleFactory,

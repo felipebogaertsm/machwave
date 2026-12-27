@@ -18,7 +18,11 @@ class DivergentLoss(components_base.LossComponent):
     name = "divergent_loss"
     label = "divergent nozzle loss"
     applicable_mixture_types = frozenset(
-        {propellants.MixtureType.SOLID, propellants.MixtureType.BILIQUID}
+        {
+            propellants.MixtureType.SOLID,
+            propellants.MixtureType.BILIQUID,
+            propellants.MixtureType.HYBRID,
+        }
     )
     target = losses_base.ThrustCoefficientTermTarget.MOMENTUM
     timestep_parameter_map = {"divergent_angle": "nozzle.divergent_angle"}

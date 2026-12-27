@@ -5,11 +5,18 @@ from typing import Any
 import machwave.models.grain as grain_models
 import machwave.models.motors as motors_models
 import machwave.models.propellants.formulations.solid as solid_propellants
-from tests.factories.feed_systems import StackedTankPressureFedFeedSystemFactory
-from tests.factories.grain import BatesSegmentFactory
-from tests.factories.propellants import BiliquidPropellantFactory
+from tests.factories.feed_systems import (
+    SingleLinePressureFedFeedSystemFactory,
+    StackedTankPressureFedFeedSystemFactory,
+)
+from tests.factories.grain import BatesSegmentFactory, SinglePortGrainSegmentFactory
+from tests.factories.propellants import (
+    BiliquidPropellantFactory,
+    HybridPropellantFactory,
+)
 from tests.factories.thrust_chamber import (
     BiliquidEngineThrustChamberFactory,
+    HybridMotorThrustChamberFactory,
     SolidMotorThrustChamberFactory,
 )
 
@@ -62,3 +69,22 @@ class BiliquidEngineFactory:
         )
         kwargs.update(overrides)
         return motors_models.BiliquidEngine(**kwargs)
+
+
+class HybridMotorFactory:
+    """Defaults to a single-port N2O/HTPB motor on a pressure-fed feed system."""
+
+    @classmethod
+    def build(cls, **overrides: Any) -> motors_models.HybridMotor:
+        kwargs: dict[str, Any] = dict(
+            grain=overrides.pop("grain", None)
+            or grain_models.Grain(segments=[SinglePortGrainSegmentFactory.build()]),
+            propellant=overrides.pop("propellant", None)
+            or HybridPropellantFactory.build(),
+            thrust_chamber=overrides.pop("thrust_chamber", None)
+            or HybridMotorThrustChamberFactory.build(),
+            feed_system=overrides.pop("feed_system", None)
+            or SingleLinePressureFedFeedSystemFactory.build(),
+        )
+        kwargs.update(overrides)
+        return motors_models.HybridMotor(**kwargs)

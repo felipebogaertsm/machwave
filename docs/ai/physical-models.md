@@ -21,7 +21,7 @@ formulations in `machwave/models/propellants/formulations` state no source.
   it was fitted to. The SPP 1975 loss correlations
   (`machwave/models/nozzle_losses/components/spp1975.py`) are fitted to aluminized
   composite propellants; sugar propellants (KNDX, KNSB) are outside their envelope.
-- `applicable_mixture_types` only separates solid from biliquid. A correlation tied to a
+- `applicable_mixture_types` only separates solid, biliquid and hybrid. A correlation tied to a
   propellant family also checks the propellant itself.
 
 ## Losses

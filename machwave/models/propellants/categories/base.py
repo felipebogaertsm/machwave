@@ -3,6 +3,7 @@ import enum
 import functools
 import typing
 import warnings
+from collections.abc import Sequence
 
 from .. import components as propellant_components
 from .. import properties as propellant_properties
@@ -35,6 +36,7 @@ class MixtureType(enum.StrEnum):
 
     SOLID = "solid"
     BILIQUID = "biliquid"
+    HYBRID = "hybrid"
 
 
 class Propellant(abc.ABC):
@@ -51,7 +53,7 @@ class Propellant(abc.ABC):
     def __init__(
         self,
         name: str,
-        components: list[propellant_components.PropellantComponent] | None = None,
+        components: Sequence[propellant_components.PropellantComponent] | None = None,
     ):
         """
         Initialize a propellant.
@@ -61,9 +63,15 @@ class Propellant(abc.ABC):
             components: Chemical components. If None, defaults to empty list.
         """
         self.name = name
-        self.components = list(components or [])
+        # a list, since Monte Carlo sampling does not walk tuples
+        self._components = list(components or [])
         self._evaluation_cache: dict = {}
         self._warned_fallbacks: set["cea_service.CEAFallback"] = set()
+
+    @property
+    def components(self) -> tuple[propellant_components.PropellantComponent, ...]:
+        """Chemical components of the propellant."""
+        return tuple(self._components)
 
     @functools.cached_property
     def thermochemical_service(self) -> "cea_service.RocketCEAService":

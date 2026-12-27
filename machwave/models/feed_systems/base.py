@@ -1,4 +1,5 @@
 import dataclasses
+import math
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from typing import cast
@@ -147,6 +148,32 @@ class FeedSystem(ABC):
     ) -> tuple[line_models.PropellantLine, ...]:
         """Return every line carrying the given role, in the order they were given."""
         return tuple(line for line in self.lines.values() if line.role == role)
+
+    def check_component_temperatures(
+        self, components: Sequence[propellant_components.PropellantComponent]
+    ) -> None:
+        """
+        Check that each component is at the loading temperature of its tank.
+
+        Args:
+            components: Propellant components, matched to the lines by role.
+
+        Raises:
+            ValueError: If a component's initial temperature differs from the loading
+                temperature of the tank on a line with the same role.
+        """
+        for component in components:
+            for line in self.get_lines_with_role(component.role):
+                if not math.isclose(
+                    component.initial_temperature, line.tank.temperature
+                ):
+                    raise ValueError(
+                        f"initial_temperature of {component.role} "
+                        f"'{component.name}' must equal the loading temperature of "
+                        f"the tank on line '{line.name}', "
+                        f"{line.tank.temperature} K, got "
+                        f"{component.initial_temperature} K"
+                    )
 
     def get_tank_states(
         self, line_states: Mapping[str, line_models.LineState]
