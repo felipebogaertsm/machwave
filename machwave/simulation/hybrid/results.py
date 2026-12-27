@@ -23,13 +23,13 @@ class HybridSimulationResult(
     free_chamber_volume_rate: simulation_results.SimulationResultArray
     web: simulation_results.SimulationResultArray
     burn_area: simulation_results.SimulationResultArray
+    # while the fluid lasts, also in a step that empties the tank
     regression_rate: simulation_results.SimulationResultArray
     solid_mass: simulation_results.SimulationResultArray
     solid_mass_flow_rate: simulation_results.SimulationResultArray
-    # averaged over the port, zero once the burn has ended
+    # averaged over the port while the fluid lasts, zero after the burn
     fluid_mass_flux: simulation_results.SimulationResultArray
-    # outside the data the regression rate coefficients were fitted to.
-    # False once the burn has ended
+    # outside the range of the regression rate coefficients, False after the burn
     is_fluid_mass_flux_out_of_range: npt.NDArray[np.bool_]
 
     @classmethod

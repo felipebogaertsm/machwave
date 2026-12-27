@@ -24,41 +24,45 @@ class PortFlow:
     """
     Flow through the grain port at one chamber pressure.
 
+    The flows hold while the fluid lasts. The delivered ones are averaged over the
+    step, which the fluid or the solid may not outlast.
+
     Attributes:
         fluid_mass_flow: Mass flow rate of the fluid [kg/s].
         fluid_mass_flux: Fluid mass flow over the port area [kg/(s-m^2)].
         regression_rate: Regression rate of the solid [m/s].
         solid_mass_flow: Mass flow rate off the port wall [kg/s].
-        solid_mass_flow_limit: Flow that empties the grain within the step [kg/s].
-        free_chamber_volume_rate: Growth rate of the port volume [m^3/s].
+        average_regression_rate: Regression rate averaged over the step [m/s].
+        delivered_fluid_mass_flow: Fluid mass flow averaged over the step [kg/s].
+        delivered_solid_mass_flow: Solid mass flow averaged over the step [kg/s].
+        free_chamber_volume_rate: Growth rate of the port volume, averaged over the
+            step [m^3/s].
     """
 
     fluid_mass_flow: float
     fluid_mass_flux: float
     regression_rate: float
     solid_mass_flow: float
-    solid_mass_flow_limit: float
+    average_regression_rate: float
+    delivered_fluid_mass_flow: float
+    delivered_solid_mass_flow: float
     free_chamber_volume_rate: float
 
     @property
-    def delivered_solid_mass_flow(self) -> float:
-        """Solid mass flow averaged over the step, which the grain may not outlast."""
-        return min(self.solid_mass_flow, self.solid_mass_flow_limit)
-
-    @property
-    def total_mass_flow(self) -> float:
-        """Mass flow rate of the fluid and the solid into the chamber [kg/s]."""
-        return self.fluid_mass_flow + self.delivered_solid_mass_flow
+    def total_delivered_mass_flow(self) -> float:
+        """Mass flow into the chamber, averaged over the step [kg/s]."""
+        return self.delivered_fluid_mass_flow + self.delivered_solid_mass_flow
 
 
 def get_port_flow(
     chamber_pressure: float,
     *,
     propellant: propellants.HybridPropellant,
-    fluid_mass_flow: Callable[[float], float],
+    get_fluid_mass_flow: Callable[[float], float],
     port_area: float,
     burn_area: float,
     solid_density: float,
+    fluid_mass: float,
     solid_mass: float,
     time_step: float,
 ) -> PortFlow:
@@ -68,28 +72,41 @@ def get_port_flow(
     Args:
         chamber_pressure: Chamber pressure [Pa].
         propellant: Hybrid propellant, which sets the regression rate.
-        fluid_mass_flow: Callable mapping chamber pressure to the fluid mass flow
-            rate [kg/s].
+        get_fluid_mass_flow: Callable mapping chamber pressure to the fluid mass flow
+            rate while the fluid lasts [kg/s].
         port_area: Port area of the grain [m^2].
         burn_area: Burn area of the grain [m^2].
         solid_density: Density of the solid, voids included [kg/m^3].
+        fluid_mass: Fluid mass left in the tank [kg].
         solid_mass: Solid mass left in the grain [kg].
         time_step: Time increment [s].
 
     Returns:
         Flow through the port.
     """
-    fluid_flow = fluid_mass_flow(chamber_pressure)
-    fluid_mass_flux = fluid_flow / port_area
+    fluid_mass_flow = get_fluid_mass_flow(chamber_pressure)
+    fluid_mass_flux = fluid_mass_flow / port_area
     regression_rate = propellant.get_regression_rate(fluid_mass_flux)
-    volume_rate = burn_area * regression_rate
+    solid_mass_flow = solid_density * burn_area * regression_rate
+
+    fluid_mass_flow_limit = fluid_mass / time_step
+    feeding_fraction = (
+        fluid_mass_flow_limit / fluid_mass_flow
+        if fluid_mass_flow > fluid_mass_flow_limit
+        else 1.0
+    )
+    average_regression_rate = regression_rate * feeding_fraction
     return PortFlow(
-        fluid_mass_flow=fluid_flow,
+        fluid_mass_flow=fluid_mass_flow,
         fluid_mass_flux=fluid_mass_flux,
         regression_rate=regression_rate,
-        solid_mass_flow=solid_density * volume_rate,
-        solid_mass_flow_limit=solid_mass / time_step,
-        free_chamber_volume_rate=volume_rate,
+        solid_mass_flow=solid_mass_flow,
+        average_regression_rate=average_regression_rate,
+        delivered_fluid_mass_flow=fluid_mass_flow * feeding_fraction,
+        delivered_solid_mass_flow=min(
+            solid_mass_flow * feeding_fraction, solid_mass / time_step
+        ),
+        free_chamber_volume_rate=burn_area * average_regression_rate,
     )
 
 
@@ -182,8 +199,8 @@ class HybridMotorState(simulation_states.MotorState):
         """
         Oxidizer flow over fuel flow while the grain burns.
 
-        None once either has stopped. The solid flow is not limited to the mass left,
-        since the solid burns at its full rate until it runs out within the step.
+        None once either has stopped. A step that runs out of fluid or solid burns at
+        the full flows until then, so the ratio does not take the averaged ones.
         """
         fluid_flow = port_flow.fluid_mass_flow
         solid_flow = port_flow.solid_mass_flow
@@ -217,17 +234,13 @@ class HybridMotorState(simulation_states.MotorState):
             exit, and the 3x3 inertia tensor about it [kg-m^2]. NaN and zero for the
             whole run if the tank is not placed.
         """
-        fluid_mass_properties = (
-            feed_system_step.center_of_gravity,
-            feed_system_step.moment_of_inertia,
-        )
-        is_tank_placed = self.motor.feed_system.line.tank_placement is not None
-        if solid_mass <= 0.0 or not is_tank_placed:
-            return (
-                fluid_mass_properties
-                if is_tank_placed
-                else (np.full(3, np.nan), np.zeros((3, 3)))
-            )
+        if self.motor.feed_system.line.tank_placement is None:
+            return np.full(3, np.nan), np.zeros((3, 3))
+
+        fluid_center_of_gravity = feed_system_step.center_of_gravity
+        fluid_moment_of_inertia = feed_system_step.moment_of_inertia
+        if solid_mass <= 0.0:
+            return fluid_center_of_gravity, fluid_moment_of_inertia
 
         grain = self.motor.grain
         grain_center_of_gravity = grain.get_center_of_gravity(
@@ -239,14 +252,14 @@ class HybridMotorState(simulation_states.MotorState):
             volume_per_segment=volume_per_segment,
             center_of_gravity=grain_center_of_gravity,
         )
-        # Shift after the parallel axis step, which needs the grain frame.
+        # shifted after the parallel axis step, which needs the grain frame
         grain_center_of_gravity[0] += (
             self.motor.thrust_chamber.nozzle_exit_to_grain_port_distance
         )
         return mechanics.get_combined_mass_properties(
             masses=[feed_system_step.propellant_mass, solid_mass],
-            centers_of_gravity=[fluid_mass_properties[0], grain_center_of_gravity],
-            moments_of_inertia=[fluid_mass_properties[1], grain_moment_of_inertia],
+            centers_of_gravity=[fluid_center_of_gravity, grain_center_of_gravity],
+            moments_of_inertia=[fluid_moment_of_inertia, grain_moment_of_inertia],
         )
 
     def run_timestep(
@@ -308,10 +321,11 @@ class HybridMotorState(simulation_states.MotorState):
             functools.partial(
                 get_port_flow,
                 propellant=propellant,
-                fluid_mass_flow=feed_system_step.get_total_mass_flow,
+                get_fluid_mass_flow=feed_system_step.get_full_mass_flow,
                 port_area=grain.segments[0].get_minimum_port_area(web_distance),
                 burn_area=burn_area,
                 solid_density=self.solid_density,
+                fluid_mass=feed_system_step.propellant_mass,
                 solid_mass=solid_mass,
                 time_step=d_t,
             )
@@ -365,7 +379,7 @@ class HybridMotorState(simulation_states.MotorState):
             effective_expansion_ratio=effective_expansion_ratio,
             free_chamber_volume=free_chamber_volume,
             propellant_mass=propellant_mass,
-            propellant_mass_flow_rate=port_flow.total_mass_flow,
+            propellant_mass_flow_rate=port_flow.total_delivered_mass_flow,
             nozzle=nozzle,
             propellant_properties=propellant_properties,
             fluid_mass_per_line=feed_system_step.fluid_masses,
@@ -402,7 +416,7 @@ class HybridMotorState(simulation_states.MotorState):
 
         new_time = time + d_t
         self.time.append(new_time)
-        self.web.append(web_distance + port_flow.regression_rate * d_t)
+        self.web.append(web_distance + port_flow.average_regression_rate * d_t)
 
         new_chamber_pressure, substep_count = rk4.integrate_scalar_ode(
             variable_name="chamber_pressure",
@@ -410,7 +424,7 @@ class HybridMotorState(simulation_states.MotorState):
             compute_derivatives=mass_balance.compute_chamber_pressure_mass_balance,
             interval=d_t,
             external_pressure=external_pressure,
-            mass_flow_in=lambda pressure: get_flow(pressure).total_mass_flow,
+            mass_flow_in=lambda pressure: get_flow(pressure).total_delivered_mass_flow,
             free_chamber_volume=free_chamber_volume,
             throat_area=nozzle.get_throat_area(),
             k=propellant_properties.k_chamber,

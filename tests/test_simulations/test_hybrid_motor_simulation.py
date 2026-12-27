@@ -119,6 +119,7 @@ def test_solid_mass_error_is_first_order_in_the_time_step() -> None:
         errors.append(abs(consumed_mass - expelled_mass))
 
     observed_orders = np.log2(np.divide(errors[:-1], errors[1:]))
+    # the higher order terms still show at these steps
     np.testing.assert_allclose(observed_orders, 1.0, atol=0.1)
 
 
@@ -177,6 +178,37 @@ def test_mixture_ratio_is_oxidizer_over_fuel_with_a_fluid_fuel(fluid_fuel) -> No
         / result.mass_flow_rate_per_line["fuel"][is_full_step],
     )
     assert np.isnan(result.oxidizer_to_fuel_ratio[-1])
+
+
+@pytest.mark.parametrize("last_step_fraction", [0.5, 0.01])
+def test_a_partial_last_step_burns_at_the_full_flow(
+    fluid_depletion, last_step_fraction
+) -> None:
+    _, params, nominal_result = fluid_depletion
+    full_step_count = 100
+    step_masses = nominal_result.mass_flow_rate_per_line["oxidizer"] * params.d_t
+    motor, params = motor_builders.build_fluid_oxidizer_hybrid_motor(
+        oxidizer_mass=float(
+            step_masses[:full_step_count].sum()
+            + last_step_fraction * step_masses[full_step_count]
+        )
+    )
+
+    result = run_simulation(motor, params)
+
+    assert result.solid_mass_flow_rate[full_step_count] == pytest.approx(
+        last_step_fraction * result.solid_mass_flow_rate[full_step_count - 1], rel=5e-3
+    )
+    # the mass flux drifts the most as the port opens, by 0.32% a step
+    for series in (
+        result.oxidizer_to_fuel_ratio,
+        result.fluid_mass_flux,
+        result.regression_rate,
+    ):
+        assert series[full_step_count] == pytest.approx(
+            series[full_step_count - 1], rel=5e-3
+        )
+    assert not result.is_fluid_mass_flux_out_of_range.any()
 
 
 def test_steady_chamber_pressure_balances_both_flows(grain_burnout) -> None:
@@ -282,6 +314,7 @@ def test_splitting_the_grain_into_segments_keeps_the_burn(fluid_depletion) -> No
 
     split_result = run_simulation(motor, params)
 
+    # only the round-off of the summed segments, carried through the run
     np.testing.assert_allclose(split_result.thrust, result.thrust, rtol=1e-9)
 
 

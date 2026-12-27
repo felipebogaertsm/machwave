@@ -86,7 +86,8 @@ class FeedSystemStep:
         tank_temperatures: Temperature at the head of each line [K].
         is_feeding: Whether the feed system delivers over the step.
         injector_flows: Mass flow rate of each line [kg/s] as a function of the
-            chamber pressure [Pa].
+            chamber pressure [Pa], averaged over a step that empties the line.
+        full_injector_flows: The same flow while the line still has fluid.
         mass_flows: Mass flow rate of each line at the start of the step [kg/s].
         mass_consumed: Fluid mass each line delivers over the step [kg].
     """
@@ -100,6 +101,7 @@ class FeedSystemStep:
     tank_temperatures: dict[str, float]
     is_feeding: bool
     injector_flows: Callable[[float], dict[str, float]]
+    full_injector_flows: Callable[[float], dict[str, float]]
     mass_flows: dict[str, float]
     mass_consumed: dict[str, float]
 
@@ -119,6 +121,10 @@ class FeedSystemStep:
     def get_total_mass_flow(self, chamber_pressure: float) -> float:
         """Total mass flow rate of every line at the given chamber pressure [kg/s]."""
         return sum(self.injector_flows(chamber_pressure).values())
+
+    def get_full_mass_flow(self, chamber_pressure: float) -> float:
+        """Total mass flow rate while every line still has fluid [kg/s]."""
+        return sum(self.full_injector_flows(chamber_pressure).values())
 
 
 class FeedSystemState:
@@ -294,6 +300,9 @@ class FeedSystemState:
             tank_temperatures=tank_temperatures,
             is_feeding=is_feeding,
             injector_flows=injector_flows,
+            full_injector_flows=functools.partial(
+                injector_flows, line_masses=dict.fromkeys(fluid_masses, math.inf)
+            ),
             mass_flows=mass_flows,
             mass_consumed={
                 name: min(flow * time_step, fluid_masses[name])

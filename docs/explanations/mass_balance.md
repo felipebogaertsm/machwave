@@ -243,14 +243,17 @@ where:
 - $A_b$ is the burn area of the port wall [m$^2$]
 - $r$ is the regression rate of the solid [m/s]
 - $G_{fluid}$ is the fluid mass flow over the port area [kg/(s-m$^2$)]
-- $a$ and $n$ are the regression rate coefficients, with $a$ in SI units
+- $a$ is the regression rate coefficient, for $r$ in m/s and $G_{fluid}$ in kg/(s-m$^2$)
+- $n$ is the regression rate exponent [-]
 
 The port grows at $\dot V_0 = r\, A_b$, as in a solid motor.
 The fluid flow follows $P_0$, and the regression rate follows the fluid flow, so all of these terms are evaluated again at each Runge–Kutta stage.
 
-The burn ends once the fluid or the solid runs out, and both flows stop together.
 The chamber state is evaluated at the mixture ratio of the two flows.
-After the burn, the gas left in the chamber keeps the last mixture ratio.
+The burn ends once the fluid or the solid runs out:
+
+- Both flows stop together, because one component cannot burn alone.
+- The gas left in the chamber keeps the last mixture ratio.
 
 Implemented in [`HybridMotorState`][machwave.simulation.hybrid.states.HybridMotorState].
 
