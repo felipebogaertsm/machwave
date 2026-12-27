@@ -30,6 +30,9 @@ Rules for the time-marched loop and the numerical methods in `machwave/simulatio
 
 - Loop cost is dominated by CEA and CoolProp calls. Optimize only with a measurement:
   count those calls, then time `make benchmark`.
-- A cache keyed on a raw float never hits. Quantize the key, as the thermochemistry
-  cache does with `CHAMBER_PRESSURE_QUANTIZATION_PA` and `MIXTURE_RATIO_QUANTIZATION`
+- A cache keyed on a raw float hits only when the exact value repeats, as the head
+  temperature does within a step. Bound such a cache, as `_get_saturation_property`
+  (`machwave/services/coolprop.py`) does.
+- A key that changes every step is quantized, as the thermochemistry cache does with
+  `CHAMBER_PRESSURE_QUANTIZATION_PA` and `MIXTURE_RATIO_QUANTIZATION`
   (`machwave/models/propellants/categories/base.py`).

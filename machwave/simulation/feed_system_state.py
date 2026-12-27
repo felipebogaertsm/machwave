@@ -31,7 +31,6 @@ def get_injector_mass_flows(
     line_masses: Mapping[str, float],
     is_feeding: bool,
     time_step: float,
-    vapor_pressures: Mapping[str, float | None] | None = None,
 ) -> dict[str, float]:
     """
     Injector flow on every line at the given chamber pressure [kg/s].
@@ -48,9 +47,6 @@ def get_injector_mass_flows(
         line_masses: Fluid mass left on every line [kg], keyed by line name.
         is_feeding: Whether the feed system is still delivering.
         time_step: Time increment [s].
-        vapor_pressures: Result of `InjectorElement.get_vapor_pressure` of every
-            line at its head temperature, keyed by line name. A line left out looks
-            it up when needed.
 
     Returns:
         Mass flow rate of every line [kg/s], keyed by line name. Zero on every
@@ -63,7 +59,6 @@ def get_injector_mass_flows(
         chamber_pressure,
         injector=injector,
         head_states=head_states,
-        vapor_pressures=vapor_pressures,
     )
     return {
         name: min(flow, line_masses[name] / time_step) for name, flow in flows.items()
@@ -251,15 +246,6 @@ class FeedSystemState:
                 ).values()
             )
         )
-        # the head temperatures hold over the step, and so do the vapor pressures
-        vapor_pressures = {
-            name: element.get_vapor_pressure(
-                fluid_name=head_states[name].fluid_name,
-                temperature=head_states[name].temperature,
-            )
-            for name, element in self.injector.elements.items()
-            if name in head_states
-        }
         injector_flows = functools.partial(
             get_injector_mass_flows,
             feed_system=feed_system,
@@ -268,7 +254,6 @@ class FeedSystemState:
             line_masses=fluid_masses,
             is_feeding=is_feeding,
             time_step=time_step,
-            vapor_pressures=vapor_pressures,
         )
         mass_flows = injector_flows(chamber_pressure)
         vapor_head_states = self._get_vapor_head_states(
