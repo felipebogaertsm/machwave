@@ -111,6 +111,14 @@ def biliquid_adapter(
 
 
 @pytest.fixture(scope="module")
+def hybrid_adapter() -> rocketpy_adapters.RocketPyMotorAdapter:
+    motor, params = motor_builders.build_fluid_oxidizer_hybrid_motor(oxidizer_mass=0.03)
+    return rocketpy_adapters.RocketPyMotorAdapter(
+        motor=motor, simulation_result=run_simulation(motor, params)
+    )
+
+
+@pytest.fixture(scope="module")
 def adapter() -> rocketpy_adapters.RocketPyMotorAdapter:
     motor, params = motor_builders.build_rocketpy_example_motor()
     return rocketpy_adapters.RocketPyMotorAdapter(
@@ -464,3 +472,50 @@ def test_biliquid_engine_propellant_mass_ends_at_the_residual(
     assert biliquid_adapter.total_mass_flow_rate(burn_out_time + 1.0) == pytest.approx(
         0.0
     )
+
+
+@pytest.mark.parametrize("equations_of_motion", ["standard", "solid_propulsion"])
+def test_hybrid_motor_with_a_placed_tank_flies_past_burnout(
+    hybrid_adapter, equations_of_motion
+) -> None:
+    # the thrust of the small test motor does not lift the example rocket
+    rocket = rocketpy.Rocket(
+        radius=ROCKET_RADIUS,
+        mass=0.5,
+        inertia=(0.05, 0.05, 0.001),
+        power_off_drag=ROCKET_DRAG_COEFFICIENT,
+        power_on_drag=ROCKET_DRAG_COEFFICIENT,
+        center_of_mass_without_motor=0.0,
+    )
+    rocket.add_motor(hybrid_adapter, position=-0.1)
+    flight = rocketpy.Flight(
+        rocket=rocket,
+        environment=rocketpy.Environment(),
+        rail_length=0.5,
+        inclination=LAUNCH_INCLINATION,
+        heading=LAUNCH_HEADING,
+        max_time=3.0,
+        equations_of_motion=equations_of_motion,
+    )
+
+    assert hybrid_adapter.burn_out_time < flight.t_final
+    assert flight.z(hybrid_adapter.burn_out_time) > 0.5
+
+
+def test_hybrid_motor_propellant_mass_ends_at_the_grain_left(hybrid_adapter) -> None:
+    result = hybrid_adapter.simulation_result
+
+    assert result.solid_mass[-1] > 0.0
+    assert hybrid_adapter.propellant_mass(
+        hybrid_adapter.burn_out_time
+    ) == pytest.approx(result.solid_mass[-1])
+
+
+def test_hybrid_motor_without_a_placed_tank_raises() -> None:
+    motor, params = motor_builders.build_fluid_oxidizer_hybrid_motor(
+        oxidizer_mass=0.01, is_tank_placed=False
+    )
+    result = run_simulation(motor, params)
+
+    with pytest.raises(ValueError, match="propellant center of mass, got NaN"):
+        rocketpy_adapters.RocketPyMotorAdapter(motor=motor, simulation_result=result)
