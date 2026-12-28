@@ -226,9 +226,41 @@ The chamber state $\{T_0, R, k_{chamber}, k_{exhaust}\}$ is evaluated by NASA-CE
 
 Implemented in [`BiliquidEngineState`][machwave.simulation.biliquid.states.BiliquidEngineState].
 
+## Hybrid Rocket Motor
+
+For a hybrid motor, the mass inflow is the sum of the **injector mass flow** of the fluid and the mass that regresses off the port wall:
+
+$$
+\dot{m}_{in} = \dot{m}_{fluid} + \rho_{solid}\, A_b\, r, \qquad r = a\, G_{fluid}^{\,n}
+$$
+
+(Regression rate: Zilliac & Karabeyoglu 2006, Eq. 2)
+
+where:
+
+- $\dot{m}_{fluid}$ is the fluid mass flow [kg/s]
+- $\rho_{solid}$ is the density of the solid [kg/m$^3$]
+- $A_b$ is the burn area of the port wall [m$^2$]
+- $r$ is the regression rate of the solid [m/s]
+- $G_{fluid}$ is the fluid mass flow over the port area [kg/(s-m$^2$)]
+- $a$ is the regression rate coefficient, for $r$ in m/s and $G_{fluid}$ in kg/(s-m$^2$)
+- $n$ is the regression rate exponent [-]
+
+The port grows at $\dot V_0 = r\, A_b$, as in a solid motor.
+The fluid flow follows $P_0$, and the regression rate follows the fluid flow, so all of these terms are evaluated again at each Runge–Kutta stage.
+
+The chamber state is evaluated at the mixture ratio of the two flows.
+The burn ends once the fluid or the solid runs out:
+
+- Both flows stop together, because one component cannot burn alone.
+- The gas left in the chamber keeps the last mixture ratio.
+
+Implemented in [`HybridMotorState`][machwave.simulation.hybrid.states.HybridMotorState].
+
 # References
 
 1. Seidel, H. H. (1965). *Transient Chamber Pressure and Thrust in Solid Rocket Motors*. Brown Engineering Company, Inc., Huntsville, AL (DTIC AD-613962).
 2. Sutton, G. P., & Biblarz, O. (2001). *Rocket Propulsion Elements* (7th ed.). Wiley.
 3. Huzel, D. K., & Huang, D. H. (1967). *Design of Liquid Propellant Rocket Engines* (2nd ed.). NASA SP-125. https://ntrs.nasa.gov/citations/19710019929
 4. Dahlquist, G. (1963). A special stability problem for linear multistep methods. *BIT*, 3, 27–43.
+5. Zilliac, G., & Karabeyoglu, M. A. (2006). *Hybrid Rocket Fuel Regression Rate Data and Modeling*. AIAA 2006-4504.

@@ -5,9 +5,9 @@ Rules for the time-marched loop and the numerical methods in `machwave/simulatio
 
 ## Per-step state
 
-- The solid and biliquid `MotorState` subclasses keep the same step order, history list
-  names and array conventions. A change to one is mirrored in the other unless the
-  physics differs.
+- The solid, biliquid and hybrid `MotorState` subclasses keep the same step order,
+  history list names and array conventions. A change to one is mirrored in the others
+  unless the physics differs.
 - `TimestepConditions` may carry fields no current consumer reads. They are deliberate
   extension seams. Keep them.
 

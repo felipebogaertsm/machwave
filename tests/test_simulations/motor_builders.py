@@ -19,6 +19,7 @@ import machwave.models.propellants as propellants
 import machwave.models.propellants.formulations.solid as solid_propellants
 import machwave.simulation as machwave_simulation
 from tests.factories import (
+    AmmoniumPerchlorateComponentFactory,
     BatesSegmentFactory,
     BiliquidEngineFactory,
     BiliquidEngineThrustChamberFactory,
@@ -26,10 +27,17 @@ from tests.factories import (
     CombustionChamberFactory,
     FinocylGrainSegmentFactory,
     FuelComponentFactory,
+    HybridMotorFactory,
+    HybridMotorThrustChamberFactory,
+    HybridPropellantFactory,
     InjectorElementFactory,
     InjectorFactory,
     NozzleFactory,
     OxidizerComponentFactory,
+    PropellantLineFactory,
+    RegulatedTankFactory,
+    SingleLinePressureFedFeedSystemFactory,
+    SinglePortGrainSegmentFactory,
     SolidMotorFactory,
     SolidMotorThrustChamberFactory,
     StackedTankPressureFedFeedSystemFactory,
@@ -354,3 +362,127 @@ def build_1kn_biliquid_engine(
         external_pressure=1e5,
     )
     return motor, params
+
+
+def _build_hybrid_motor(
+    *,
+    propellant: propellants.HybridPropellant,
+    fluid_name: str,
+    fluid_mass: float,
+    injector_effective_area: float,
+    segment_count: int,
+    is_tank_placed: bool,
+) -> tuple[
+    motors_models.HybridMotor, machwave_simulation.InternalBallisticsSimulationParams
+]:
+    fluid = propellant.fluid_component
+    line_name = fluid.role.value
+    grain = grain_models.Grain(
+        segments=[
+            SinglePortGrainSegmentFactory.build(
+                length=0.1 / segment_count,
+                outer_diameter=0.0205,
+                port_diameter=0.01,
+            )
+        ]
+        * segment_count
+    )
+    motor = HybridMotorFactory.build(
+        grain=grain,
+        propellant=propellant,
+        thrust_chamber=HybridMotorThrustChamberFactory.build(
+            nozzle=NozzleFactory.build(throat_diameter=4.3e-3),
+            injector=InjectorFactory.build(
+                elements={
+                    line_name: InjectorElementFactory.build(
+                        area=injector_effective_area / 0.48,
+                        non_equilibrium_factor=math.inf,
+                    )
+                }
+            ),
+            combustion_chamber=CombustionChamberFactory.build(
+                inner_diameter=0.022, internal_length=0.12
+            ),
+        ),
+        feed_system=SingleLinePressureFedFeedSystemFactory.build(
+            line=PropellantLineFactory.build(
+                name=line_name,
+                role=fluid.role,
+                tank=RegulatedTankFactory.build(
+                    fluid_name=fluid_name,
+                    volume=5e-4,
+                    temperature=fluid.initial_temperature,
+                    initial_fluid_mass=fluid_mass,
+                ),
+                tank_placement=(
+                    TankPlacementFactory.build(
+                        inner_diameter=0.05, nozzle_exit_to_aft_end_distance=0.2
+                    )
+                    if is_tank_placed
+                    else None
+                ),
+            )
+        ),
+    )
+    params = machwave_simulation.InternalBallisticsSimulationParams(
+        d_t=0.01,
+        igniter_pressure=1e6,
+        external_pressure=1e5,
+    )
+    return motor, params
+
+
+def build_fluid_oxidizer_hybrid_motor(
+    *,
+    oxidizer_mass: float = 0.3,
+    segment_count: int = 1,
+    is_tank_placed: bool = True,
+) -> tuple[
+    motors_models.HybridMotor, machwave_simulation.InternalBallisticsSimulationParams
+]:
+    """
+    N2O/HTPB motor with a 5.25 mm web, whose grain burns out before 0.3 kg of oxidizer.
+
+    The oxidizer mass flux stays within the range of the regression rate coefficients.
+
+    Args:
+        oxidizer_mass: Nitrous oxide loaded in the tank [kg]. The grain outlasts
+            0.03 kg.
+        segment_count: Number of identical segments the grain is split into.
+        is_tank_placed: Whether the tank has a position in the motor.
+    """
+    return _build_hybrid_motor(
+        propellant=HybridPropellantFactory.build(),
+        fluid_name="N2O",
+        fluid_mass=oxidizer_mass,
+        injector_effective_area=2.2e-7,
+        segment_count=segment_count,
+        is_tank_placed=is_tank_placed,
+    )
+
+
+def build_fluid_fuel_hybrid_motor() -> tuple[
+    motors_models.HybridMotor, machwave_simulation.InternalBallisticsSimulationParams
+]:
+    """
+    Motor with fluid ethanol and a solid ammonium perchlorate grain.
+
+    No fit was found for this pair, so the regression rate coefficients are made up to
+    give an oxidizer-to-fuel ratio near 5.
+    """
+    return _build_hybrid_motor(
+        propellant=HybridPropellantFactory.build(
+            name="Ethanol/AP",
+            fluid_component=FuelComponentFactory.build(),
+            solid_components=[AmmoniumPerchlorateComponentFactory.build()],
+            regression_rate_coefficient=2.1e-4,
+            regression_rate_exponent=0.68,
+            min_fluid_mass_flux=10.0,
+            max_fluid_mass_flux=100.0,
+        ),
+        fluid_name="Ethanol",
+        fluid_mass=0.05,
+        injector_effective_area=3.5e-8,
+        segment_count=1,
+        is_tank_placed=True,
+    )
