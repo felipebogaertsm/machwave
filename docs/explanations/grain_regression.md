@@ -259,6 +259,7 @@ where:
 - $\Delta t$ is the time step [s]
 
 When a grain has several segments, all of them share the same web distance.
+In a hybrid motor, $r$ is the regression rate described in [Hybrid Regression](hybrid_regression.md).
 
 ## Accuracy
 

@@ -12,7 +12,7 @@ Here is what it is capable of:
 - **Rocket motor and engine simulation** for the following categories:
     - Solid Rocket Motors
     - *Bi-propellant Liquid Rocket Engines (in development 🔧)*
-    - *Hybrid Rocket Engines (coming soon 🗓️)*
+    - Hybrid Rocket Motors
 - **Monte Carlo simulation** for all of the motors/engines above
 - **Integration with RocketPy** for trajectory simulation and analysis
 
@@ -29,7 +29,7 @@ It can be extended with the following optional features:
 
 | Extra | Unlocks |
 | --- | --- |
-| `cea` | Thermochemistry computed from propellant composition, needed for biliquid engines and for custom solid mixtures |
+| `cea` | Thermochemistry computed from propellant composition, needed for biliquid engines, hybrid motors and custom solid mixtures |
 | `liquid` | Propellant tanks and the injector's two-phase mass flux (homogeneous equilibrium and Dyer) |
 | `fmm` | Every grain geometry other than BATES |
 | `plots` | The built-in figures and the Monte Carlo plots |

@@ -53,7 +53,7 @@ For biliquid engines, propellant density comes from the tank fluid state compute
 ## Thermochemical Equilibrium
 
 Machwave evaluates the combustion products with NASA CEA (Gordon & McBride 1994): adiabatic, constant-pressure combustion to the Gibbs free energy minimum, followed by isentropic expansion to the expansion ratio $\varepsilon$.
-The inputs are the chamber pressure $P_0$, $\varepsilon$ and, for biliquids, $O/F$.
+The inputs are the chamber pressure $P_0$, $\varepsilon$ and, for biliquids and hybrids, $O/F$.
 Since the properties depend on $P_0$ (mainly through dissociation), they are evaluated at every timestep.
 
 | Property | Symbol | Description |
@@ -84,7 +84,7 @@ When CEA fails to return the species mass fractions, the condensed phase content
 A solid propellant can instead carry a fixed property set, used for every chamber pressure.
 This removes the CEA dependency and run time cost, at the expense of the pressure dependence, which is small for most solids.
 The bundled solid formulations use fixed properties.
-Biliquid propellants are always evaluated, since the properties depend on $O/F$.
+Biliquid and hybrid propellants are always evaluated, since the properties depend on $O/F$.
 
 ## Chamber and Exhaust Properties
 
@@ -131,6 +131,7 @@ Adjacent ranges are fitted independently, so the burn rate can be slightly disco
 
 The nominal $O/F$ of a biliquid propellant is a design value.
 At every timestep, Machwave evaluates the properties at the actual $O/F$, computed from the injector mass flows; if either flow is zero, it falls back to the nominal value.
+A hybrid propellant has no nominal $O/F$, because it follows the [regression of the grain](hybrid_regression.md).
 
 !!! example "LOX/LH2 at 5 MPa and $\varepsilon = 40$"
     | $O/F$ | $T_0$ [K] | $M$ [g/mol] | $I_{sp,\,shifting}$ [s] |
@@ -164,6 +165,8 @@ Propellant classes derive from [`Propellant`][machwave.models.propellants.Propel
 - [`SolidPropellant`][machwave.models.propellants.SolidPropellant]: mass fractions, burn rate map, optional fixed properties; provides [`ideal_density`][machwave.models.propellants.SolidPropellant.ideal_density] (TMD) and [`get_burn_rate`][machwave.models.propellants.SolidPropellant.get_burn_rate].
 - [`BiliquidPropellant`][machwave.models.propellants.BiliquidPropellant]: one oxidizer, one fuel and `oxidizer_to_fuel_ratio`.
   [`PropellantComponent.from_saturated_liquid`][machwave.models.propellants.PropellantComponent.from_saturated_liquid] builds a component as saturated liquid at its tank temperature.
+- [`HybridPropellant`][machwave.models.propellants.HybridPropellant]: one fluid component, a solid mixture and the regression rate coefficients.
+  [`get_regression_rate`][machwave.models.propellants.HybridPropellant.get_regression_rate] gives the regression rate.
 
 [`Propellant.evaluate`][machwave.models.propellants.Propellant.evaluate] handles quantization and caching and returns a [`ThermochemicalProperties`][machwave.models.propellants.ThermochemicalProperties].
 On a cache miss it calls the RocketCEA wrapper in [services](../api/services.md) (`cea` extra).

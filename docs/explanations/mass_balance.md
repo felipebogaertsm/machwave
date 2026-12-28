@@ -128,7 +128,7 @@ $$
 
 This single differential equation is the foundation of all internal ballistics simulations in Machwave.
 It is evaluated by [`compute_chamber_pressure_mass_balance`][machwave.core.mass_balance.compute_chamber_pressure_mass_balance].
-The forms of $\dot{m}_{in}$ for each motor/engine category are derived in [Solid Rocket Motor](#solid-rocket-motor) and [Biliquid Rocket Engine](#biliquid-rocket-engine).
+The forms of $\dot{m}_{in}$ for each motor/engine category are derived in [Solid Rocket Motor](#solid-rocket-motor), [Biliquid Rocket Engine](#biliquid-rocket-engine) and [Hybrid Rocket Motor](#hybrid-rocket-motor).
 
 ## Integrating the Chamber Pressure
 
@@ -254,6 +254,8 @@ The burn ends once the fluid or the solid runs out:
 
 - Both flows stop together, because one component cannot burn alone.
 - The gas left in the chamber keeps the last mixture ratio.
+
+[Hybrid Regression](hybrid_regression.md) explains how the regression rate changes during the burn.
 
 Implemented in [`HybridMotorState`][machwave.simulation.hybrid.states.HybridMotorState].
 
