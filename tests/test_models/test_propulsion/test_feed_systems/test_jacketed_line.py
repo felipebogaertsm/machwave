@@ -171,21 +171,18 @@ def test_a_supercritical_outlet_pressure_does_not_boil():
     ).density == pytest.approx(CP.PropsSI("D", "T", 548.15, "P", 70e5, "Ethanol"))
 
 
-def test_lines_of_one_role_share_their_heat_over_the_molar_flow():
+def test_lines_of_one_role_share_their_heat_over_their_flow():
     feed_system = feed_systems_models.PressureFedFeedSystem(
         [
             build_line(name="jacketed", tank=None),
             build_line(name="film", jacket=None, tank=None),
         ]
     )
-    molar_mass = CP.PropsSI("M", "N2O")
 
-    gains = feed_system.get_molar_enthalpy_gains(
+    gains = feed_system.get_enthalpy_gains(
         {"jacketed": 0.3, "film": 0.1}, heat_pickups={"jacketed": 2.0e5}
     )
 
     assert gains == {
-        propellant_components.ComponentRole.FUEL: pytest.approx(
-            2.0e5 / 0.4 * molar_mass
-        )
+        propellant_components.ComponentRole.FUEL: pytest.approx(2.0e5 / 0.4)
     }

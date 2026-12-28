@@ -144,7 +144,7 @@ class BiliquidEngineState(simulation_states.MotorState):
         propellant_properties = self._evaluate_propellant_properties(
             chamber_pressure=chamber_pressure,
             mixture_ratio=mixture_ratio,
-            enthalpy_gains=self.motor.feed_system.get_molar_enthalpy_gains(
+            enthalpy_gains=self.motor.feed_system.get_enthalpy_gains(
                 mass_flows, heat_pickups=feed_system_step.jacket_heat_pickups
             ),
         )

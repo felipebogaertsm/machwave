@@ -140,9 +140,7 @@ def test_the_combustion_takes_the_enthalpy_at_the_jacket_outlet(heated_result):
         expansion_ratio=motor.thrust_chamber.nozzle.expansion_ratio,
         mixture_ratio=heated_result.oxidizer_to_fuel_ratio[0],
     )
-    heated_propellant = motor.propellant.get_heated_propellant(
-        {fuel: heat_per_mass * CP.PropsSI("M", "Ethanol")}
-    )
+    heated_propellant = motor.propellant.get_heated_propellant({fuel: heat_per_mass})
 
     cold, heated = (
         propellant.evaluate(**conditions).ideal_characteristic_velocity

@@ -22,8 +22,8 @@ class BiliquidPropellant(propellant_base.Propellant):
 
     mixture_type = propellant_base.MixtureType.BILIQUID
 
-    # 10 J/mol on ethanol moves the flame temperature by about 0.02 K
-    ENTHALPY_GAIN_QUANTIZATION: float = 10.0  # [J/mol]
+    # 200 J/kg on ethanol moves the flame temperature by about 0.02 K
+    ENTHALPY_GAIN_QUANTIZATION: float = 200.0  # [J/kg]
 
     def __init__(
         self,
@@ -69,11 +69,15 @@ class BiliquidPropellant(propellant_base.Propellant):
         heat it loses to a cooled wall, so the flame temperature is an upper bound.
 
         Args:
-            enthalpy_gains: Molar enthalpy gain [J/mol], keyed by component role. A role
-                left out gains none.
+            enthalpy_gains: Enthalpy gain [J/kg], keyed by component role. A role left
+                out gains none.
 
         Returns:
             The heated propellant, or this one if every gain rounds to zero.
+
+        Raises:
+            ValueError: If the formula of a heated component has an element with no
+                known atomic weight.
         """
         quantized_gains = {
             component.role: round(
@@ -93,8 +97,11 @@ class BiliquidPropellant(propellant_base.Propellant):
                 components=[
                     dataclasses.replace(
                         component,
-                        enthalpy=component.enthalpy + quantized_gains[component.role],
+                        enthalpy=component.enthalpy
+                        + quantized_gains[component.role] * component.molar_mass,
                     )
+                    if quantized_gains[component.role]
+                    else component
                     for component in self.components
                 ],
                 oxidizer_to_fuel_ratio=self.oxidizer_to_fuel_ratio,

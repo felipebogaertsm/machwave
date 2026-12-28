@@ -492,11 +492,11 @@ class FeedSystem(ABC):
             if line.jacket is not None
         }
 
-    def get_molar_enthalpy_gains(
+    def get_enthalpy_gains(
         self, mass_flows: Mapping[str, float], *, heat_pickups: Mapping[str, float]
     ) -> dict[propellant_components.ComponentRole, float]:
         """
-        Return the enthalpy the jackets add to the propellant of every role [J/mol].
+        Return the enthalpy the jackets add to the propellant of every role [J/kg].
 
         Lines that share a role mix, so the gain is averaged over their flow.
 
@@ -505,25 +505,16 @@ class FeedSystem(ABC):
             heat_pickups: Heat pickup of every jacket [W], keyed by line name.
 
         Returns:
-            Molar enthalpy gain [J/mol], keyed by role. Roles that take up no heat are
-            left out.
+            Enthalpy gain [J/kg], keyed by role. Roles that take up no heat are left
+            out.
         """
-        import machwave.services.coolprop as coolprop_service
-
         gains = {}
         for role in propellant_components.ComponentRole:
             lines = self.get_lines_with_role(role)
             heat_pickup = sum(heat_pickups.get(line.name, 0.0) for line in lines)
             if heat_pickup == 0.0:
                 continue
-            molar_flow = sum(
-                mass_flows[line.name]
-                / coolprop_service.CoolPropService(
-                    line.tank.fluid_name
-                ).get_molar_mass()
-                for line in lines
-            )
-            gains[role] = heat_pickup / molar_flow
+            gains[role] = heat_pickup / sum(mass_flows[line.name] for line in lines)
         return gains
 
     @abstractmethod
