@@ -8,6 +8,8 @@ if typing.TYPE_CHECKING:
     import machwave.services.coolprop as coolprop_service
 
 _ISENTROPIC_SWEEP_PRESSURE_COUNT = 200
+# the line flow root find repeats one temperature and chamber pressure per line
+_FLUX_MAXIMUM_CACHE_SIZE = 16
 
 
 def get_homogeneous_equilibrium_mass_flux(
@@ -16,7 +18,6 @@ def get_homogeneous_equilibrium_mass_flux(
     pressure_downstream: float,
     pressure_upstream: float | None = None,
     sweep_points: int = _ISENTROPIC_SWEEP_PRESSURE_COUNT,
-    saturated_inlet_flux_maximum: tuple[float, float] | None = None,
 ) -> float:
     """
     Get the mass flux through an orifice via the homogeneous-equilibrium model.
@@ -36,9 +37,6 @@ def get_homogeneous_equilibrium_mass_flux(
         pressure_upstream: Upstream stagnation pressure [Pa]. If `None`, the saturation
             pressure at the upstream temperature is used.
         sweep_points: Number of pressure points in the isentropic sweep.
-        saturated_inlet_flux_maximum: Result of `get_saturated_inlet_flux_maximum`
-            for the same fluid, temperature, downstream pressure and sweep points.
-            If `None`, it is computed when the inlet is saturated.
 
     Returns:
         Mass flux [kg/(m^2-s)]. Zero if the downstream pressure is at or above the
@@ -65,12 +63,8 @@ def get_homogeneous_equilibrium_mass_flux(
         return 0.0
 
     if _is_saturated(coolprop, temperature_upstream, upstream_pressure):
-        maximum_flux, maximum_pressure = (
-            get_saturated_inlet_flux_maximum(
-                fluid_name, temperature_upstream, pressure_downstream, sweep_points
-            )
-            if saturated_inlet_flux_maximum is None
-            else saturated_inlet_flux_maximum
+        maximum_flux, maximum_pressure = get_saturated_inlet_flux_maximum(
+            fluid_name, temperature_upstream, pressure_downstream, sweep_points
         )
         if upstream_pressure >= maximum_pressure:
             return maximum_flux
@@ -97,8 +91,6 @@ def get_dyer_mass_flux(
     pressure_upstream: float,
     pressure_downstream: float,
     non_equilibrium_factor: float = 1.0,
-    saturated_inlet_flux_maximum: tuple[float, float] | None = None,
-    vapor_pressure: float | None = None,
 ) -> float:
     """
     Get the mass flux through an orifice via Dyer's non-equilibrium model.
@@ -121,10 +113,6 @@ def get_dyer_mass_flux(
         pressure_upstream: Upstream stagnation pressure [Pa].
         pressure_downstream: Downstream pressure [Pa].
         non_equilibrium_factor: Multiplier on kappa (dimensionless).
-        saturated_inlet_flux_maximum: Passed on to
-            `get_homogeneous_equilibrium_mass_flux`.
-        vapor_pressure: Saturation pressure at the upstream temperature [Pa]. If
-            `None`, it is looked up when needed.
 
     Returns:
         Mass flux [kg/(m^2-s)]. Zero if the downstream pressure is at or above
@@ -155,8 +143,7 @@ def get_dyer_mass_flux(
     coolprop = coolprop_service.CoolPropService(fluid_name)
     if temperature_upstream >= coolprop.get_critical_temperature():
         return incompressible_mass_flux
-    if vapor_pressure is None:
-        vapor_pressure = coolprop.get_saturation_pressure(temperature_upstream)
+    vapor_pressure = coolprop.get_saturation_pressure(temperature_upstream)
     if (
         vapor_pressure <= pressure_downstream
         or density_upstream
@@ -172,13 +159,13 @@ def get_dyer_mass_flux(
         temperature_upstream=temperature_upstream,
         pressure_downstream=pressure_downstream,
         pressure_upstream=pressure_upstream,
-        saturated_inlet_flux_maximum=saturated_inlet_flux_maximum,
     )
     return (
         non_equilibrium_parameter * incompressible_mass_flux + equilibrium_mass_flux
     ) / (1.0 + non_equilibrium_parameter)
 
 
+@functools.lru_cache(maxsize=_FLUX_MAXIMUM_CACHE_SIZE)
 def get_saturated_inlet_flux_maximum(
     fluid_name: str,
     temperature: float,

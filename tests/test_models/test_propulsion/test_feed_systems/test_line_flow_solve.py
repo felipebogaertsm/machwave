@@ -8,14 +8,12 @@ import pytest
 
 import machwave.models.feed_systems as feed_systems_models
 import machwave.models.feed_systems.base as feed_system_base
-import machwave.models.thrust_chamber.injector as injector_models
 from tests.factories import (
     FluidStateFactory,
     InjectorElementFactory,
     InjectorFactory,
     PropellantLineFactory,
     SingleLinePressureFedFeedSystemFactory,
-    TankFactory,
 )
 
 HEAD_PRESSURE = 55e5

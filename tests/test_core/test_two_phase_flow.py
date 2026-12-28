@@ -200,20 +200,14 @@ def test_get_homogeneous_equilibrium_mass_flux_honors_pressure_upstream_override
     assert default == pytest.approx(overridden)
 
 
-def test_get_homogeneous_equilibrium_mass_flux_reuses_a_given_saturated_inlet_maximum(
-    monkeypatch,
-):
-    """A saturated inlet given its maximum costs no isentropic flash."""
+def test_saturated_inlets_at_one_temperature_share_one_flux_sweep(monkeypatch):
     temperature_upstream, pressure_downstream = 293.0, 20e5
     saturation_pressure = CP.PropsSI("P", "T", temperature_upstream, "Q", 0, "N2O")
-    reference = two_phase_flow.get_homogeneous_equilibrium_mass_flux(
+    first_flux = two_phase_flow.get_homogeneous_equilibrium_mass_flux(
         "N2O",
         temperature_upstream,
         pressure_downstream,
         pressure_upstream=0.9 * saturation_pressure,
-    )
-    saturated_inlet_flux_maximum = two_phase_flow.get_saturated_inlet_flux_maximum(
-        "N2O", temperature_upstream, pressure_downstream
     )
     flashes = []
     flash = (
@@ -230,15 +224,14 @@ def test_get_homogeneous_equilibrium_mass_flux_reuses_a_given_saturated_inlet_ma
         counting_flash,
     )
 
-    actual = two_phase_flow.get_homogeneous_equilibrium_mass_flux(
+    second_flux = two_phase_flow.get_homogeneous_equilibrium_mass_flux(
         "N2O",
         temperature_upstream,
         pressure_downstream,
-        pressure_upstream=0.9 * saturation_pressure,
-        saturated_inlet_flux_maximum=saturated_inlet_flux_maximum,
+        pressure_upstream=0.8 * saturation_pressure,
     )
 
-    assert actual == reference
+    assert second_flux == first_flux
     assert flashes == []
 
 

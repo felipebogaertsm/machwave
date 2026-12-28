@@ -17,7 +17,6 @@ import machwave.models.motors as motors_models
 import machwave.models.nozzle_losses as nozzle_losses
 import machwave.models.propellants as propellants
 import machwave.models.propellants.formulations.solid as solid_propellants
-import machwave.models.thrust_chamber as thrust_chamber_models
 import machwave.simulation as machwave_simulation
 from tests.factories import (
     AmmoniumPerchlorateComponentFactory,
