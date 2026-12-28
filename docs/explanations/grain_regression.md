@@ -22,6 +22,7 @@ The model makes three assumptions:
 
 - The whole initial burning surface ignites at the same instant.
 - The burn rate is uniform over the burning surface at each instant. Erosive burning along the port is not modeled.
+  Machwave warns when the mass flux or the initial port-to-throat area ratio passes the non-erosive limit given by Rogers (2005).
 - The propellant is homogeneous, with no voids or cracks.
 
 Under these assumptions, the burning surface at a web distance $w$ is the initial burning surface offset by $w$ into the propellant.
@@ -289,6 +290,7 @@ The table below lists where each part of the method is implemented:
 | Closed form | [`BatesSegment`][machwave.models.grain.geometries.bates.BatesSegment] |
 | Constant cross-section geometries | Subclasses of [`FMMGrainSegment2D`][machwave.models.grain.fmm._2d.FMMGrainSegment2D] |
 | Varying cross-section geometries | Subclasses of [`FMMGrainSegment3D`][machwave.models.grain.fmm._3d.FMMGrainSegment3D] |
+| Limits for non-erosive burning | [`machwave.core.erosive_burning`][machwave.core.erosive_burning] |
 
 The fast marching method comes from `scikit-fmm`, and marching squares and cubes come from `scikit-image`, both included in the `fmm` extra.
 
@@ -298,3 +300,4 @@ The fast marching method comes from `scikit-fmm`, and marching squares and cubes
 2. Sethian, J. A. (1999). *Level Set Methods and Fast Marching Methods* (2nd ed.). Cambridge University Press.
 3. Willcox, M. A., Brewster, M. Q., Tang, K. C., & Stewart, D. S. (2007). Solid Propellant Grain Design and Burnback Simulation Using a Minimum Distance Function. *Journal of Propulsion and Power*, 23(2). https://doi.org/10.2514/1.22937
 4. Lorensen, W. E., & Cline, H. E. (1987). Marching Cubes: A High Resolution 3D Surface Construction Algorithm. *ACM SIGGRAPH Computer Graphics*, 21(4), 163-169.
+5. Rogers, C. E. (2005, January). Erosive Burning Design Criteria for High Power and Experimental/Amateur Solid Rocket Motors. *High Power Rocketry*.

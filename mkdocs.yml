@@ -64,6 +64,7 @@ nav:
       - core:
           - Overview: api/core.md
           - compressible_flow: api/core/compressible_flow.md
+          - erosive_burning: api/core/erosive_burning.md
           - mass_balance: api/core/mass_balance.md
           - performance: api/core/performance.md
           - solvers: api/core/solvers.md

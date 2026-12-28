@@ -72,6 +72,19 @@ def convert_mass_flux_metric_to_imperial(mass_flux_metric: float) -> float:
     return mass_flux_metric * 1.42233e-3
 
 
+def convert_mass_flux_imperial_to_metric(mass_flux_imperial: float) -> float:
+    """
+    Converts mass flux in lb/s-in-in to kg/s-m-m.
+
+    Args:
+        mass_flux_imperial: Mass flux [lb/s-in-in].
+
+    Returns:
+        Mass flux [kg/s-m-m].
+    """
+    return mass_flux_imperial / 1.42233e-3
+
+
 def convert_mass_flux_cgs_to_metric(mass_flux_cgs: float) -> float:
     """
     Converts mass flux in g/s-cm-cm to kg/s-m-m.
