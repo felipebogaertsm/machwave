@@ -23,6 +23,8 @@ DOME_TEMPERATURE_TOLERANCE = 1e-10  # [K]
 # the flashes are unreliable close to the critical point
 GAS_TEMPERATURE_BRACKET_MARGIN = 0.01  # [-]
 GAS_TEMPERATURE_TOLERANCE = 1e-10  # [K]
+# a timestep repeats its lookups at the few temperatures its tanks sit at
+_SATURATION_CACHE_SIZE = 64
 
 
 @functools.cache
@@ -33,6 +35,13 @@ def _get_critical_temperature(fluid_name: str) -> float:
 @functools.cache
 def _get_critical_pressure(fluid_name: str) -> float:
     return float(CP.PropsSI("Pcrit", fluid_name))
+
+
+@functools.lru_cache(maxsize=_SATURATION_CACHE_SIZE)
+def _get_saturation_property(
+    output: str, temperature: float, quality: float, fluid_name: str
+) -> float:
+    return CP.PropsSI(output, "T", temperature, "Q", quality, fluid_name)
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -172,7 +181,7 @@ class CoolPropService:
         Returns:
             Saturation pressure [Pa].
         """
-        return CP.PropsSI("P", "T", temperature, "Q", 0, self.fluid_name)
+        return _get_saturation_property("P", temperature, 0, self.fluid_name)
 
     def get_saturated_liquid_density(self, temperature: float) -> float:
         """
@@ -184,7 +193,7 @@ class CoolPropService:
         Returns:
             Saturated-liquid density [kg/m^3].
         """
-        return CP.PropsSI("D", "T", temperature, "Q", 0, self.fluid_name)
+        return _get_saturation_property("D", temperature, 0, self.fluid_name)
 
     def get_saturated_vapor_density(self, temperature: float) -> float:
         """
@@ -196,7 +205,7 @@ class CoolPropService:
         Returns:
             Saturated-vapor density [kg/m^3].
         """
-        return CP.PropsSI("D", "T", temperature, "Q", 1, self.fluid_name)
+        return _get_saturation_property("D", temperature, 1, self.fluid_name)
 
     def get_saturation_state(self, temperature: float) -> EquilibriumState:
         """
@@ -225,7 +234,7 @@ class CoolPropService:
         Returns:
             Saturated-liquid specific enthalpy [J/kg].
         """
-        return CP.PropsSI("H", "T", temperature, "Q", 0, self.fluid_name)
+        return _get_saturation_property("H", temperature, 0, self.fluid_name)
 
     def get_saturated_vapor_enthalpy(self, temperature: float) -> float:
         """
@@ -237,7 +246,7 @@ class CoolPropService:
         Returns:
             Saturated-vapor specific enthalpy [J/kg].
         """
-        return CP.PropsSI("H", "T", temperature, "Q", 1, self.fluid_name)
+        return _get_saturation_property("H", temperature, 1, self.fluid_name)
 
     def get_saturated_liquid_entropy(self, temperature: float) -> float:
         """
@@ -249,7 +258,7 @@ class CoolPropService:
         Returns:
             Saturated-liquid specific entropy [J/(kg K)].
         """
-        return CP.PropsSI("S", "T", temperature, "Q", 0, self.fluid_name)
+        return _get_saturation_property("S", temperature, 0, self.fluid_name)
 
     def get_pressure_at_temperature_density(
         self, temperature: float, density: float
@@ -389,8 +398,8 @@ class CoolPropService:
         """
         liquid_volume = 1.0 / saturated_liquid_density
         vapor_volume = 1.0 / saturated_vapor_density
-        liquid_energy = CP.PropsSI("U", "T", temperature, "Q", 0, self.fluid_name)
-        vapor_energy = CP.PropsSI("U", "T", temperature, "Q", 1, self.fluid_name)
+        liquid_energy = _get_saturation_property("U", temperature, 0, self.fluid_name)
+        vapor_energy = _get_saturation_property("U", temperature, 1, self.fluid_name)
         quality = (1.0 / density - liquid_volume) / (vapor_volume - liquid_volume)
         residual = (
             liquid_energy + quality * (vapor_energy - liquid_energy) - internal_energy

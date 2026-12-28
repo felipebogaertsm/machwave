@@ -130,3 +130,31 @@ class BiliquidEngineThrustChamberFactory:
         )
         kwargs.update(overrides)
         return thrust_chamber_models.BiliquidEngineThrustChamber(**kwargs)
+
+
+class HybridMotorThrustChamberFactory:
+    @classmethod
+    def build(cls, **overrides: Any) -> thrust_chamber_models.HybridMotorThrustChamber:
+        nozzle = overrides.pop("nozzle", None) or NozzleFactory.build()
+        injector = overrides.pop("injector", None) or InjectorFactory.build(
+            elements={"oxidizer": InjectorElementFactory.build(area=1.4e-5 / 0.48)}
+        )
+        combustion_chamber = (
+            overrides.pop("combustion_chamber", None)
+            or CombustionChamberFactory.build()
+        )
+        dry_mass_properties = _resolve_dry_mass_properties(
+            overrides,
+            dry_mass=1.5,
+            center_of_gravity_coordinate=(0.04, 0.0, 0.0),
+            moment_of_inertia=(0.03, 0.03, 0.008),
+        )
+        kwargs: dict[str, Any] = dict(
+            nozzle=nozzle,
+            injector=injector,
+            combustion_chamber=combustion_chamber,
+            nozzle_exit_to_grain_port_distance=0.01,
+            dry_mass_properties=dry_mass_properties,
+        )
+        kwargs.update(overrides)
+        return thrust_chamber_models.HybridMotorThrustChamber(**kwargs)

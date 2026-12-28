@@ -72,6 +72,19 @@ def convert_mass_flux_metric_to_imperial(mass_flux_metric: float) -> float:
     return mass_flux_metric * 1.42233e-3
 
 
+def convert_mass_flux_cgs_to_metric(mass_flux_cgs: float) -> float:
+    """
+    Converts mass flux in g/s-cm-cm to kg/s-m-m.
+
+    Args:
+        mass_flux_cgs: Mass flux [g/s-cm-cm].
+
+    Returns:
+        Mass flux [kg/s-m-m].
+    """
+    return mass_flux_cgs * 10.0
+
+
 def convert_burn_rate_coefficient_to_metric(a_imperial: float, n: float) -> float:
     """
     Converts burn rate coefficient from imperial to metric units.

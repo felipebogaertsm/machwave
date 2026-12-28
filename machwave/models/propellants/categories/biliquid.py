@@ -1,6 +1,6 @@
 import dataclasses
 import typing
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from .. import components as propellant_components
 from . import base as propellant_base
@@ -28,7 +28,7 @@ class BiliquidPropellant(propellant_base.Propellant):
     def __init__(
         self,
         name: str,
-        components: list[propellant_components.PropellantComponent] | None = None,
+        components: Sequence[propellant_components.PropellantComponent] | None = None,
         oxidizer_to_fuel_ratio: float | None = None,
     ):
         """

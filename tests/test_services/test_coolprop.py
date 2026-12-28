@@ -57,6 +57,29 @@ def test_get_saturation_pressure(service):
     )
 
 
+def test_a_repeated_saturation_lookup_costs_one_coolprop_call(monkeypatch):
+    calls = []
+    get_property = CP.PropsSI
+
+    def counting_get_property(*args):
+        calls.append(args)
+        return get_property(*args)
+
+    monkeypatch.setattr(CP, "PropsSI", counting_get_property)
+    # no other test looks this temperature up
+    temperature = 291.234
+
+    pressures = [
+        coolprop_service.CoolPropService(FLUID_NAME).get_saturation_pressure(
+            temperature
+        )
+        for _ in range(3)
+    ]
+
+    assert pressures == [get_property("P", "T", temperature, "Q", 0, FLUID_NAME)] * 3
+    assert len(calls) == 1
+
+
 def test_get_saturated_liquid_density(service):
     assert service.get_saturated_liquid_density(TEMPERATURE) == CP.PropsSI(
         "D", "T", TEMPERATURE, "Q", 0, FLUID_NAME

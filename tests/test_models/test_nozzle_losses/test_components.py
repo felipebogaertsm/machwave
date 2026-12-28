@@ -21,6 +21,7 @@ SOLID = propellants.MixtureType.SOLID
 CONDITIONS_FIXTURE_BY_MIXTURE_TYPE = {
     propellants.MixtureType.SOLID: "timestep_conditions",
     propellants.MixtureType.BILIQUID: "biliquid_timestep_conditions",
+    propellants.MixtureType.HYBRID: "base_timestep_conditions",
 }
 
 

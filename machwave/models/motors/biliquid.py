@@ -1,5 +1,3 @@
-import math
-
 import machwave.models.feed_systems.base as feed_system_base
 import machwave.models.nozzle_losses as nozzle_losses
 import machwave.models.propellants as propellants
@@ -51,30 +49,7 @@ class BiliquidEngine(
             ),
         )
         self.feed_system = feed_system
-        self._validate_component_temperatures()
-
-    def _validate_component_temperatures(self) -> None:
-        """
-        Check that CEA sees each component at the temperature its tank is loaded at.
-
-        Raises:
-            ValueError: If a component's initial temperature differs from the loading
-                temperature of the tank on a line with the same role.
-        """
-        for line in self.feed_system.lines.values():
-            for component in self.propellant.components:
-                if component.role != line.role:
-                    continue
-                if not math.isclose(
-                    component.initial_temperature, line.tank.temperature
-                ):
-                    raise ValueError(
-                        f"initial_temperature of {component.role} "
-                        f"'{component.name}' must equal the loading temperature of "
-                        f"the tank on line '{line.name}', "
-                        f"{line.tank.temperature} K, got "
-                        f"{component.initial_temperature} K"
-                    )
+        feed_system.check_component_temperatures(propellant.components)
 
     @property
     def initial_propellant_mass(self) -> float:

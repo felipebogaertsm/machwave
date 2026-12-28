@@ -56,6 +56,10 @@ def test_convert_mass_flux_metric_to_imperial(kg_m2_s, expected_slug_ft2_s):
     )
 
 
+def test_convert_mass_flux_cgs_to_metric():
+    assert conversions.convert_mass_flux_cgs_to_metric(30.2) == pytest.approx(302.0)
+
+
 @pytest.mark.parametrize(
     "meters, expected_inches",
     [

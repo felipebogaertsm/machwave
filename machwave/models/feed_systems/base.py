@@ -1,4 +1,5 @@
 import dataclasses
+import math
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from typing import cast
@@ -27,8 +28,6 @@ def _get_line_mass_flow(
     line: line_models.PropellantLine,
     head_state: fluid_state_models.FluidState,
     lossless_flow: float,
-    saturated_inlet_flux_maximum: tuple[float, float] | None = None,
-    vapor_pressure: float | None = None,
 ) -> float:
     """
     Flow a line delivers through its injector element [kg/s].
@@ -43,11 +42,6 @@ def _get_line_mass_flow(
         head_state: Propellant state at the head of the line, with no
             line loss taken.
         lossless_flow: Flow the element passes with no line loss [kg/s].
-        saturated_inlet_flux_maximum: Result of
-            `InjectorElement.get_saturated_inlet_flux_maximum` at the injector inlet
-            temperature and chamber pressure, shared by every inlet of the solve.
-        vapor_pressure: Result of `InjectorElement.get_vapor_pressure` at the injector
-            inlet temperature, shared by every inlet of the solve.
 
     Returns:
         Mass flow rate of the line [kg/s]. The lossless flow itself when it is not
@@ -62,8 +56,6 @@ def _get_line_mass_flow(
         return element.get_mass_flow(
             inlet=line.get_injector_inlet_state(head_state, line_loss=line_loss),
             chamber_pressure=chamber_pressure,
-            saturated_inlet_flux_maximum=saturated_inlet_flux_maximum,
-            vapor_pressure=vapor_pressure,
         )
 
     # the root find costs several element evaluations, each a CoolProp call for a
@@ -146,6 +138,32 @@ class FeedSystem(ABC):
     ) -> tuple[line_models.PropellantLine, ...]:
         """Return every line carrying the given role, in the order they were given."""
         return tuple(line for line in self.lines.values() if line.role == role)
+
+    def check_component_temperatures(
+        self, components: Sequence[propellant_components.PropellantComponent]
+    ) -> None:
+        """
+        Check that each component is at the loading temperature of its tank.
+
+        Args:
+            components: Propellant components, matched to the lines by role.
+
+        Raises:
+            ValueError: If a component's initial temperature differs from the loading
+                temperature of the tank on a line with the same role.
+        """
+        for component in components:
+            for line in self.get_lines_with_role(component.role):
+                if not math.isclose(
+                    component.initial_temperature, line.tank.temperature
+                ):
+                    raise ValueError(
+                        f"initial_temperature of {component.role} "
+                        f"'{component.name}' must equal the loading temperature of "
+                        f"the tank on line '{line.name}', "
+                        f"{line.tank.temperature} K, got "
+                        f"{component.initial_temperature} K"
+                    )
 
     def get_tank_states(
         self, line_states: Mapping[str, line_models.LineState]
@@ -365,7 +383,6 @@ class FeedSystem(ABC):
         *,
         injector: injector_models.Injector,
         head_states: Mapping[str, fluid_state_models.FluidState],
-        vapor_pressures: Mapping[str, float | None] | None = None,
     ) -> dict[str, float]:
         """
         Return the flow every line delivers through its injector element [kg/s].
@@ -378,9 +395,6 @@ class FeedSystem(ABC):
             injector: Injector, with one element per line.
             head_states: Propellant state at the head of every line, keyed by
                 line name.
-            vapor_pressures: Result of `InjectorElement.get_vapor_pressure` of every
-                line at its injector inlet temperature, keyed by line name. A line
-                left out looks it up when needed.
 
         Returns:
             Mass flow rate of every line [kg/s], keyed by line name.
@@ -395,7 +409,6 @@ class FeedSystem(ABC):
         missing_heads = [name for name in injector.elements if name not in head_states]
         if missing_heads:
             raise ValueError(f"no head state was given for {missing_heads}")
-        vapor_pressures = vapor_pressures or {}
 
         inlet_states = {
             name: self.lines[name].get_injector_inlet_state(
@@ -403,23 +416,8 @@ class FeedSystem(ABC):
             )
             for name in injector.elements
         }
-        # every inlet of a line shares one temperature, so one sweep serves it
-        saturated_inlet_flux_maxima = {
-            name: element.get_saturated_inlet_flux_maximum(
-                fluid_name=inlet_states[name].fluid_name,
-                temperature=self.lines[name].get_injector_inlet_temperature(
-                    head_states[name].temperature
-                ),
-                chamber_pressure=chamber_pressure,
-                vapor_pressure=vapor_pressures.get(name),
-            )
-            for name, element in injector.elements.items()
-        }
         lossless_flows = injector.get_mass_flows(
-            inlet_states=inlet_states,
-            chamber_pressure=chamber_pressure,
-            saturated_inlet_flux_maxima=saturated_inlet_flux_maxima,
-            vapor_pressures=vapor_pressures,
+            inlet_states=inlet_states, chamber_pressure=chamber_pressure
         )
         return {
             name: _get_line_mass_flow(
@@ -428,8 +426,6 @@ class FeedSystem(ABC):
                 line=self.lines[name],
                 head_state=head_states[name],
                 lossless_flow=flow,
-                saturated_inlet_flux_maximum=saturated_inlet_flux_maxima[name],
-                vapor_pressure=vapor_pressures.get(name),
             )
             for name, flow in lossless_flows.items()
         }

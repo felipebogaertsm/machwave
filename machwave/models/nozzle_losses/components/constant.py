@@ -14,7 +14,11 @@ class ConstantFractionLoss(components_base.LossComponent):
     """A fixed loss fraction."""
 
     applicable_mixture_types = frozenset(
-        {propellants.MixtureType.SOLID, propellants.MixtureType.BILIQUID}
+        {
+            propellants.MixtureType.SOLID,
+            propellants.MixtureType.BILIQUID,
+            propellants.MixtureType.HYBRID,
+        }
     )
     target = losses_base.ThrustCoefficientTermTarget.BOTH
 
