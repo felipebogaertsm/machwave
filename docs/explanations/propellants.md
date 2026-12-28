@@ -150,6 +150,8 @@ The 1 kN N$_2$O/ethanol example engine, for instance, is designed for $O/F = 1.9
 A CEA evaluation takes a few milliseconds, so results are cached.
 To get cache hits, $P_0$ is rounded to 200 Pa and $O/F$ to 0.001 before the lookup; the key also includes $\varepsilon$.
 The resulting error is negligible: for KNSB, $\partial T_0 / \partial P_0 \approx 7$ K/MPa, so 200 Pa amounts to about 0.001 K.
+The enthalpy a biliquid propellant gains in a [regenerative jacket](feed_systems.md#regenerative-jacket) is rounded to 200 J/kg, about 0.02 K for ethanol.
+Each rounded gain has its own cache.
 
 In the 1 kN biliquid example engine, about 31,000 timesteps require about 3,100 evaluations (about 7,100 without quantization).
 

@@ -18,15 +18,25 @@ from tests.test_simulations.conftest import (
 SETPOINT_PRESSURES = {"oxidizer": 7.0e6, "fuel": 6.5e6}
 FLUID_MASSES = {"oxidizer": 0.12, "fuel": 0.06}
 JACKET_PRESSURE_DROP = 6e5
+BLOWDOWN_JACKET_PRESSURE_DROP = 3e5
 
 
-def run_engine(*, fuel_jacket=None, fuel_line_resistance=None):
-    motor, params = motor_builders.build_1kn_biliquid_engine()
-    # the heated fuel would flash below 21 bar and hide the effect of its density
+def set_fuel_non_equilibrium_factor(motor, non_equilibrium_factor):
     elements = motor.thrust_chamber.injector.elements
     elements["fuel"] = dataclasses.replace(
-        elements["fuel"], non_equilibrium_factor=np.inf
+        elements["fuel"], non_equilibrium_factor=non_equilibrium_factor
     )
+
+
+# heated fuel would flash below its 17.8 bar vapor pressure and hide its density effect
+def run_engine(
+    *,
+    fuel_jacket=None,
+    fuel_line_resistance=None,
+    fuel_non_equilibrium_factor=np.inf,
+):
+    motor, params = motor_builders.build_1kn_biliquid_engine()
+    set_fuel_non_equilibrium_factor(motor, fuel_non_equilibrium_factor)
     fuel_overrides = {
         "jacket": fuel_jacket,
         "resistance": fuel_line_resistance or feed_systems_models.lines.LOSSLESS_LINE,
@@ -49,6 +59,39 @@ def run_engine(*, fuel_jacket=None, fuel_line_resistance=None):
             )
             for name, line in motor.feed_system.lines.items()
         ]
+    )
+    return run_simulation(motor, params)
+
+
+def run_blowdown(*, coolant_temperature_rise):
+    """Burn a stack whose fuel follows the falling nitrous oxide pressure."""
+    motor, params = motor_builders.build_1kn_biliquid_engine()
+    set_fuel_non_equilibrium_factor(motor, np.inf)
+    lines = [
+        factories.PropellantLineFactory.build(
+            name="oxidizer",
+            role=propellant_components.ComponentRole.OXIDIZER,
+            tank=factories.TankFactory.build(
+                volume=7.6e-5, temperature=300.0, initial_fluid_mass=0.0556
+            ),
+        ),
+        factories.PropellantLineFactory.build(
+            name="fuel",
+            role=propellant_components.ComponentRole.FUEL,
+            tank=factories.TankFactory.build(
+                fluid_name="Ethanol",
+                volume=4.0e-5,
+                initial_fluid_mass=0.031,
+                isothermal=True,
+            ),
+            jacket=factories.RegenerativeJacketSpecFactory.build(
+                pressure_drop=BLOWDOWN_JACKET_PRESSURE_DROP,
+                coolant_temperature_rise=coolant_temperature_rise,
+            ),
+        ),
+    ]
+    motor.feed_system = feed_systems_models.StackedTankPressureFedFeedSystem(
+        lines, pressurizing_line="oxidizer", piston_loss=1e5
     )
     return run_simulation(motor, params)
 
@@ -160,3 +203,43 @@ def test_a_coolant_that_boils_stops_the_simulation():
                 coolant_temperature_rise=215.0
             )
         )
+
+
+def test_heated_fuel_flashes_only_below_its_vapor_pressure(heated_result):
+    flashing_result = run_engine(
+        fuel_jacket=factories.RegenerativeJacketSpecFactory.build(),
+        fuel_non_equilibrium_factor=1.0,
+    )
+    flashing_flow, incompressible_flow = (
+        result.mass_flow_rate_per_line["fuel"]
+        for result in (flashing_result, heated_result)
+    )
+
+    # the igniter starts the chamber at 10 bar, below the 17.8 bar vapor pressure
+    assert flashing_flow[0] < 0.99 * incompressible_flow[0]
+    # the chamber then settles at 38 bar in both runs
+    assert np.interp(0.01, flashing_result.time, flashing_flow) == pytest.approx(
+        np.interp(0.01, heated_result.time, incompressible_flow), rel=1e-6
+    )
+
+
+def test_a_blowdown_heats_the_fuel_from_its_falling_tank_pressure():
+    result = run_blowdown(coolant_temperature_rise=50.0)
+    tank_pressure = result.tank_pressure_per_line["fuel"]
+    enthalpy_rise = CP.PropsSI(
+        "H", "T", 348.15, "P", tank_pressure - BLOWDOWN_JACKET_PRESSURE_DROP, "Ethanol"
+    ) - CP.PropsSI("H", "T", 298.15, "P", tank_pressure, "Ethanol")
+
+    assert tank_pressure[-1] < 0.5 * tank_pressure[0]
+    assert result.fluid_mass_per_line["fuel"][-1] == 0.0
+    np.testing.assert_allclose(
+        result.jacket_heat_pickup_per_line["fuel"],
+        result.mass_flow_rate_per_line["fuel"] * enthalpy_rise,
+        rtol=1e-9,
+    )
+
+
+def test_a_blowdown_can_boil_the_coolant_before_the_tank_empties():
+    # ethanol at 418.15 K boils at 8.6 bar. the jacket outlet starts at 57 bar
+    with pytest.raises(ValueError, match=r"'fuel' boils in its jacket.*418\.15 K"):
+        run_blowdown(coolant_temperature_rise=120.0)

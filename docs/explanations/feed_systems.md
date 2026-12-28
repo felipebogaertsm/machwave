@@ -266,6 +266,9 @@ $$
 
 where:
 
+- $P_\text{inlet}$ is the pressure at the injector inlet [Pa]
+- $P_\text{head}$ is the pressure at the line head [Pa]
+- $\Delta P_\text{line}$ is the line pressure drop [Pa]
 - $\Delta P_\text{jacket}$ is the pressure drop across the jacket [Pa]
 - $T_\text{inlet}$ is the temperature at the injector inlet [K]
 - $T_\text{head}$ is the temperature at the line head [K]
@@ -283,6 +286,9 @@ where:
 - $\dot Q$ is the heat pickup [W]
 - $\dot m$ is the coolant mass flow [kg/s]
 - $h$ is the specific enthalpy of the coolant [J/kg]
+- $T_\text{inlet}$ and $P_\text{inlet}$ are the temperature [K] and pressure [Pa] at the injector inlet
+- $T_\text{head}$ and $P_\text{head}$ are the temperature [K] and pressure [Pa] at the line head
+- $\Delta P_\text{line}$ is the line pressure drop [Pa]
 
 The equilibrium calculation adds the enthalpy gain $\dot Q / \dot m$ to the enthalpy of the propellant component.
 Once the feed stops there is no coolant flow and no gain, so the propellant is evaluated at its tank enthalpy.

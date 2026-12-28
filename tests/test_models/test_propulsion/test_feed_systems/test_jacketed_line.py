@@ -18,6 +18,7 @@ from tests.factories import (
     InjectorElementFactory,
     InjectorFactory,
     PropellantLineFactory,
+    QuadraticLossFactory,
     RegenerativeJacketSpecFactory,
     SingleLinePressureFedFeedSystemFactory,
 )
@@ -75,7 +76,7 @@ def test_a_line_without_flow_picks_up_no_heat():
 def test_the_element_passes_the_heated_propellant():
     element = InjectorElementFactory.build(discharge_coefficient=0.6, area=1.5e-5)
 
-    # the chamber is above the 21 bar vapor pressure, so the orifice is incompressible
+    # the chamber is above the 17.8 bar vapor pressure, so the orifice is incompressible
     assert solve(build_line(), element) == pytest.approx(
         0.6 * 1.5e-5 * math.sqrt(2.0 * 614.3 * (36e5 - CHAMBER_PRESSURE)), rel=1e-3
     )
@@ -91,9 +92,7 @@ def test_a_quadratic_line_loss_is_solved_with_the_cold_density(outlet_temperatur
         jacket=RegenerativeJacketSpecFactory.build(
             coolant_temperature_rise=outlet_temperature - HEAD_STATE.temperature
         ),
-        resistance=feed_systems_models.QuadraticLoss(
-            loss_coefficient=50.0, flow_area=3.0e-5
-        ),
+        resistance=QuadraticLossFactory.build(loss_coefficient=50.0, flow_area=3.0e-5),
     )
     flow = solve(line, element)
     line_loss = 50.0 * flow**2 / (2.0 * HEAD_STATE.density * 3.0e-5**2)
