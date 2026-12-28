@@ -4,6 +4,7 @@ __all__ = [
     "NozzleLossEvaluationResult",
     "NozzleLossModel",
     "ThrustCoefficientTermTarget",
+    "presets",
 ]
 
 from machwave.models.nozzle_losses import presets
