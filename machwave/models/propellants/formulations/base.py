@@ -170,9 +170,46 @@ def _create_propellant(
         raise ValueError(f"Unsupported mixture_type: {mixture_type}")
 
 
+def _create_hybrid_propellant(data: dict) -> propellant_categories.HybridPropellant:
+    """
+    Create a hybrid propellant from JSON data.
+
+    Args:
+        data: JSON data dictionary, with the fields of `HybridPropellant`.
+
+    Returns:
+        `HybridPropellant` instance.
+
+    Raises:
+        PropellantValidationError: If the components, the regression rate
+            coefficients or their range are invalid.
+        ValueError: If a component role is invalid.
+        KeyError: If required fields missing.
+    """
+    solid_components_data = data["solid_components"]
+    return propellant_categories.HybridPropellant(
+        name=data["name"],
+        fluid_component=_parse_component(data["fluid_component"]),
+        solid_components=[
+            _parse_component(comp_data) for comp_data in solid_components_data
+        ],
+        solid_mass_fractions=[
+            comp_data["mass_fraction"] for comp_data in solid_components_data
+        ],
+        regression_rate_coefficient=data["regression_rate_coefficient"],
+        regression_rate_exponent=data["regression_rate_exponent"],
+        min_fluid_mass_flux=data["min_fluid_mass_flux"],
+        max_fluid_mass_flux=data["max_fluid_mass_flux"],
+    )
+
+
 def get_propellant_from_json(
     filepath: str | Path,
-) -> propellant_categories.SolidPropellant | propellant_categories.BiliquidPropellant:
+) -> (
+    propellant_categories.SolidPropellant
+    | propellant_categories.BiliquidPropellant
+    | propellant_categories.HybridPropellant
+):
     """
     Load propellant formulation from JSON file.
 
@@ -180,10 +217,11 @@ def get_propellant_from_json(
         filepath: Path to JSON file.
 
     Returns:
-        SolidPropellant or BiliquidPropellant instance.
+        SolidPropellant, BiliquidPropellant or HybridPropellant instance.
 
     Raises:
         ValueError: If JSON data invalid.
+        PropellantValidationError: If the propellant is invalid.
         FileNotFoundError: If file doesn't exist.
     """
     filepath = Path(filepath)
@@ -195,6 +233,9 @@ def get_propellant_from_json(
         data = json.load(f)
 
     mixture_type = _parse_mixture_type(data)
+    if mixture_type == propellant_categories.MixtureType.HYBRID:
+        return _create_hybrid_propellant(data)
+
     components, mass_fractions = _parse_components(data, mixture_type=mixture_type)
     properties = _parse_properties(data)
     return _create_propellant(
