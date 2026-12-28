@@ -67,36 +67,6 @@ def _parse_component(comp_data: dict) -> propellant_components.PropellantCompone
     )
 
 
-def _parse_components(
-    data: dict, *, mixture_type: propellant_categories.MixtureType
-) -> tuple[list[propellant_components.PropellantComponent], list[float] | None]:
-    """
-    Parse all components from JSON data.
-
-    Args:
-        data: JSON data dictionary.
-        mixture_type: Propellant mixture type.
-
-    Returns:
-        Tuple `(components, mass_fractions)`. For `SOLID`, `mass_fractions`
-        is a list aligned with `components`. For `BILIQUID`, `mass_fractions`
-        is None (O/F ratio defines the mixture).
-
-    Raises:
-        ValueError: If component data is invalid.
-    """
-    components_data = data.get("components", [])
-    components = [_parse_component(comp_data) for comp_data in components_data]
-
-    if mixture_type == propellant_categories.MixtureType.SOLID:
-        mass_fractions: list[float] = [
-            comp_data["mass_fraction"] for comp_data in components_data
-        ]
-        return components, mass_fractions
-
-    return components, None
-
-
 def _parse_properties(
     data: dict,
 ) -> propellant_properties.ThermochemicalProperties | None:
@@ -129,45 +99,62 @@ def _parse_properties(
     )
 
 
-def _create_propellant(
-    mixture_type: propellant_categories.MixtureType,
-    data: dict,
-    components: list[propellant_components.PropellantComponent],
-    mass_fractions: list[float] | None,
-    properties: propellant_properties.ThermochemicalProperties | None,
-) -> propellant_categories.SolidPropellant | propellant_categories.BiliquidPropellant:
+def _create_solid_propellant(data: dict) -> propellant_categories.SolidPropellant:
     """
-    Create propellant instance based on mixture type.
+    Create a solid propellant from JSON data.
 
     Args:
-        mixture_type: Type of propellant mixture.
-        data: JSON data dictionary.
-        components: Parsed components.
-        mass_fractions: Parsed mass fractions for solid mixtures, or None.
-        properties: Parsed properties or None.
+        data: JSON data dictionary, with the fields of `SolidPropellant`.
 
     Returns:
-        `SolidPropellant` or `BiliquidPropellant` instance.
+        `SolidPropellant` instance.
 
     Raises:
-        ValueError: If `mixture_type` is unsupported.
+        PropellantValidationError: If the components or their mass fractions are
+            invalid.
+        ValueError: If a component role is invalid.
+        KeyError: If required fields missing.
     """
-    if mixture_type == propellant_categories.MixtureType.SOLID:
-        return propellant_categories.SolidPropellant(
-            name=data["name"],
-            components=components,
-            mass_fractions=mass_fractions,
-            properties=properties,
-            burn_rate_map=data.get("burn_rate_map", data.get("burn_rate", [])),
-        )
-    elif mixture_type == propellant_categories.MixtureType.BILIQUID:
-        return propellant_categories.BiliquidPropellant(
-            name=data["name"],
-            components=components,
-            oxidizer_to_fuel_ratio=data.get("oxidizer_to_fuel_ratio"),
-        )
-    else:
-        raise ValueError(f"Unsupported mixture_type: {mixture_type}")
+    components_data = data.get("components", [])
+    return propellant_categories.SolidPropellant(
+        name=data["name"],
+        components=[
+            _parse_component(component_data) for component_data in components_data
+        ],
+        mass_fractions=[
+            component_data["mass_fraction"] for component_data in components_data
+        ],
+        properties=_parse_properties(data),
+        burn_rate_map=data.get("burn_rate_map", data.get("burn_rate", [])),
+    )
+
+
+def _create_biliquid_propellant(
+    data: dict,
+) -> propellant_categories.BiliquidPropellant:
+    """
+    Create a biliquid propellant from JSON data.
+
+    Args:
+        data: JSON data dictionary, with the fields of `BiliquidPropellant`.
+
+    Returns:
+        `BiliquidPropellant` instance.
+
+    Raises:
+        PropellantValidationError: If the components are not one oxidizer and one
+            fuel.
+        ValueError: If a component role is invalid.
+        KeyError: If required fields missing.
+    """
+    return propellant_categories.BiliquidPropellant(
+        name=data["name"],
+        components=[
+            _parse_component(component_data)
+            for component_data in data.get("components", [])
+        ],
+        oxidizer_to_fuel_ratio=data.get("oxidizer_to_fuel_ratio"),
+    )
 
 
 def _create_hybrid_propellant(data: dict) -> propellant_categories.HybridPropellant:
@@ -232,12 +219,10 @@ def get_propellant_from_json(
     with open(filepath, "r") as f:
         data = json.load(f)
 
-    mixture_type = _parse_mixture_type(data)
-    if mixture_type == propellant_categories.MixtureType.HYBRID:
-        return _create_hybrid_propellant(data)
-
-    components, mass_fractions = _parse_components(data, mixture_type=mixture_type)
-    properties = _parse_properties(data)
-    return _create_propellant(
-        mixture_type, data, components, mass_fractions, properties
-    )
+    match _parse_mixture_type(data):
+        case propellant_categories.MixtureType.SOLID:
+            return _create_solid_propellant(data)
+        case propellant_categories.MixtureType.BILIQUID:
+            return _create_biliquid_propellant(data)
+        case propellant_categories.MixtureType.HYBRID:
+            return _create_hybrid_propellant(data)

@@ -1,10 +1,41 @@
-"""Tests for formulation base loader private functions."""
+"""Tests for the propellant JSON loader."""
+
+import json
 
 import pytest
 
 import machwave.models.propellants.categories as propellant_categories
+import machwave.models.propellants.categories.base as propellant_base
 import machwave.models.propellants.components as propellant_components
 import machwave.models.propellants.formulations.base as formulations_base
+
+OXIDIZER = {
+    "name": "KNO3",
+    "mass_fraction": 0.65,
+    "role": "oxidizer",
+    "density": 2109.0,
+    "chemical_formula": {"K": 1, "N": 1, "O": 3},
+    "enthalpy": -494600.0,
+}
+FUEL = {
+    "name": "Sucrose",
+    "mass_fraction": 0.35,
+    "role": "fuel",
+    "density": 1587.0,
+    "chemical_formula": {"C": 12, "H": 22, "O": 11},
+    "enthalpy": -2226100.0,
+}
+BURN_RATE_MAP = [{"min": 0, "max": 1e7, "a": 5.0, "n": 0.5}]
+
+
+def _write_json(directory, data):
+    filepath = directory / "propellant.json"
+    filepath.write_text(json.dumps(data))
+    return filepath
+
+
+def _without_mass_fraction(component):
+    return {key: component[key] for key in component if key != "mass_fraction"}
 
 
 class TestParseMixtureType:
@@ -132,69 +163,6 @@ class TestParseComponent:
             formulations_base._parse_component(comp_data)
 
 
-class TestParseComponents:
-    """Tests for _parse_components function."""
-
-    def test_parse_empty_components(self):
-        data = {}
-        components, mass_fractions = formulations_base._parse_components(
-            data, mixture_type=propellant_categories.MixtureType.SOLID
-        )
-        assert components == []
-        assert mass_fractions == []
-
-    def test_parse_single_component(self):
-        data = {
-            "components": [
-                {
-                    "name": "KNO3",
-                    "mass_fraction": 1.0,
-                    "role": "oxidizer",
-                    "density": 2109.0,
-                    "chemical_formula": {"K": 1, "N": 1, "O": 3},
-                    "enthalpy": -494600.0,
-                }
-            ]
-        }
-        components, mass_fractions = formulations_base._parse_components(
-            data, mixture_type=propellant_categories.MixtureType.SOLID
-        )
-
-        assert len(components) == 1
-        assert components[0].name == "KNO3"
-        assert mass_fractions == [1.0]
-
-    def test_parse_multiple_components(self):
-        data = {
-            "components": [
-                {
-                    "name": "KNO3",
-                    "mass_fraction": 0.65,
-                    "role": "oxidizer",
-                    "density": 2109.0,
-                    "chemical_formula": {"K": 1, "N": 1, "O": 3},
-                    "enthalpy": -494600.0,
-                },
-                {
-                    "name": "Sucrose",
-                    "mass_fraction": 0.35,
-                    "role": "fuel",
-                    "density": 1587.0,
-                    "chemical_formula": {"C": 12, "H": 22, "O": 11},
-                    "enthalpy": -2226100.0,
-                },
-            ]
-        }
-        components, mass_fractions = formulations_base._parse_components(
-            data, mixture_type=propellant_categories.MixtureType.SOLID
-        )
-
-        assert len(components) == 2
-        assert components[0].name == "KNO3"
-        assert components[1].name == "Sucrose"
-        assert mass_fractions == [0.65, 0.35]
-
-
 class TestParseProperties:
     """Tests for _parse_properties function."""
 
@@ -237,77 +205,95 @@ class TestParseProperties:
             formulations_base._parse_properties(data)
 
 
-class TestCreatePropellant:
-    """Tests for _create_propellant function."""
-
-    def test_create_solid_propellant(self):
-        data = {
-            "name": "Test Solid",
-            "burn_rate_map": [{"min": 0, "max": 1e7, "a": 5.0, "n": 0.5}],
-        }
-        components = [
-            propellant_components.PropellantComponent(
-                name="KNO3",
-                role=propellant_components.ComponentRole.OXIDIZER,
-                density=2109.0,
-                chemical_formula={"K": 1, "N": 1, "O": 3},
-                enthalpy=-494600.0,
-            ),
-            propellant_components.PropellantComponent(
-                name="Sucrose",
-                role=propellant_components.ComponentRole.FUEL,
-                density=1587.0,
-                chemical_formula={"C": 12, "H": 22, "O": 11},
-                enthalpy=-2226100.0,
-            ),
-        ]
-        mass_fractions = [0.65, 0.35]
-        properties = None
-
-        result = formulations_base._create_propellant(
-            propellant_categories.MixtureType.SOLID,
-            data,
-            components,
-            mass_fractions,
-            properties,
+class TestGetPropellantFromJSON:
+    @pytest.mark.parametrize("burn_rate_field", ["burn_rate_map", "burn_rate"])
+    def test_solid(self, tmp_path, burn_rate_field):
+        filepath = _write_json(
+            tmp_path,
+            {
+                "mixture_type": "solid",
+                "name": "Test Solid",
+                "components": [OXIDIZER, FUEL],
+                burn_rate_field: BURN_RATE_MAP,
+            },
         )
+        propellant = formulations_base.get_propellant_from_json(filepath)
 
-        assert isinstance(result, propellant_categories.SolidPropellant)
-        assert result.name == "Test Solid"
-        assert len(result.burn_rate_map) == 1
-
-    def test_create_biliquid_propellant(self):
-        data = {
-            "name": "Test Biliquid",
-            "oxidizer_to_fuel_ratio": 2.5,
-        }
-        components = [
-            propellant_components.PropellantComponent(
-                name="LOX",
-                role=propellant_components.ComponentRole.OXIDIZER,
-                density=1141.0,
-                chemical_formula={"O": 2},
-                enthalpy=0.0,
-            ),
-            propellant_components.PropellantComponent(
-                name="LH2",
-                role=propellant_components.ComponentRole.FUEL,
-                density=70.8,
-                chemical_formula={"H": 2},
-                enthalpy=0.0,
-            ),
+        assert isinstance(propellant, propellant_categories.SolidPropellant)
+        assert propellant.name == "Test Solid"
+        assert [component.name for component in propellant.components] == [
+            "KNO3",
+            "Sucrose",
         ]
-        mass_fractions = None
-        properties = None
+        assert propellant.mass_fractions == (0.65, 0.35)
+        assert propellant.properties is None
+        assert propellant.burn_rate_map == BURN_RATE_MAP
 
-        result = formulations_base._create_propellant(
-            propellant_categories.MixtureType.BILIQUID,
-            data,
-            components,
-            mass_fractions,
-            properties,
+    def test_biliquid(self, tmp_path):
+        filepath = _write_json(
+            tmp_path,
+            {
+                "mixture_type": "biliquid",
+                "name": "Test Biliquid",
+                "components": [
+                    _without_mass_fraction(OXIDIZER),
+                    _without_mass_fraction(FUEL),
+                ],
+                "oxidizer_to_fuel_ratio": 2.5,
+            },
         )
+        propellant = formulations_base.get_propellant_from_json(filepath)
 
-        assert isinstance(result, propellant_categories.BiliquidPropellant)
-        assert result.name == "Test Biliquid"
-        assert result.oxidizer_to_fuel_ratio == 2.5
+        assert isinstance(propellant, propellant_categories.BiliquidPropellant)
+        assert propellant.name == "Test Biliquid"
+        assert [component.name for component in propellant.components] == [
+            "KNO3",
+            "Sucrose",
+        ]
+        assert propellant.oxidizer_to_fuel_ratio == 2.5
+
+    def test_hybrid(self, tmp_path):
+        filepath = _write_json(
+            tmp_path,
+            {
+                "mixture_type": "hybrid",
+                "name": "Test Hybrid",
+                "fluid_component": OXIDIZER,
+                "solid_components": [{**FUEL, "mass_fraction": 1.0}],
+                "regression_rate_coefficient": 1e-4,
+                "regression_rate_exponent": 0.5,
+                "min_fluid_mass_flux": 10.0,
+                "max_fluid_mass_flux": 400.0,
+            },
+        )
+        propellant = formulations_base.get_propellant_from_json(filepath)
+
+        assert isinstance(propellant, propellant_categories.HybridPropellant)
+        assert propellant.name == "Test Hybrid"
+        assert propellant.fluid_component.name == "KNO3"
+        assert [
+            component.name for component in propellant.solid_mixture.components
+        ] == ["Sucrose"]
+        assert list(propellant.solid_mixture.mass_fractions) == [1.0]
+        assert propellant.regression_rate_coefficient == 1e-4
+        assert propellant.regression_rate_exponent == 0.5
+        assert propellant.min_fluid_mass_flux == 10.0
+        assert propellant.max_fluid_mass_flux == 400.0
+
+    @pytest.mark.parametrize("mixture_type", ["solid", "biliquid"])
+    def test_missing_components_raises_error(self, tmp_path, mixture_type):
+        filepath = _write_json(tmp_path, {"mixture_type": mixture_type, "name": "Test"})
+        with pytest.raises(propellant_base.PropellantValidationError, match="requires"):
+            formulations_base.get_propellant_from_json(filepath)
+
+    def test_solid_without_mass_fraction_raises_error(self, tmp_path):
+        filepath = _write_json(
+            tmp_path,
+            {
+                "mixture_type": "solid",
+                "name": "Test",
+                "components": [OXIDIZER, _without_mass_fraction(FUEL)],
+            },
+        )
+        with pytest.raises(KeyError, match="mass_fraction"):
+            formulations_base.get_propellant_from_json(filepath)
