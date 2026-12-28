@@ -6,8 +6,8 @@
 </p>
 
 Machwave is a Python library for chemical propulsion simulation. The library makes it
-easy to model solid or biliquid rocket engines, analyse performance and integrate the
-results into trajectory simulations.
+easy to model solid, biliquid or hybrid rocket engines, analyse performance and
+integrate the results into trajectory simulations.
 
 ## Getting Started
 
@@ -29,7 +29,7 @@ Everything heavier is an optional extra:
 
 | Extra | Unlocks |
 | --- | --- |
-| `cea` | Thermochemistry computed from propellant composition, needed for biliquid engines and for custom solid mixtures |
+| `cea` | Thermochemistry computed from propellant composition, needed for biliquid engines, hybrid motors and custom solid mixtures |
 | `liquid` | Propellant tanks and the injector's homogeneous-equilibrium mass flux |
 | `fmm` | Every grain geometry other than BATES |
 | `plots` | The built-in figures and the Monte Carlo plots |

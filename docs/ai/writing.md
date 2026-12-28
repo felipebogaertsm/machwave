@@ -37,8 +37,8 @@ tables.
 - Each section stays on the page's subject. Context the subject feeds into comes after
   it, as the coupling with the simulation follows the geometry in
   `docs/explanations/grain_regression.md`.
-- `docs/explanations/grain_regression.md` shows the style. The other pages are still
-  written in the scannable style.
+- `docs/explanations/grain_regression.md` and `docs/explanations/hybrid_regression.md`
+  show the style. The other pages are still written in the scannable style.
 
 ## Sentences
 
