@@ -6,7 +6,8 @@ from typing import IO, TYPE_CHECKING
 import machwave.simulation.tank_fed_results as tank_fed_results
 
 if TYPE_CHECKING:
-    import machwave.simulation.biliquid.states as biliquid_states
+    # ruff misses the quoted type argument below
+    import machwave.simulation.biliquid.states as biliquid_states  # noqa: F401
 
 
 @dataclass(frozen=True, kw_only=True)
