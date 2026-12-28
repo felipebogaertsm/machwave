@@ -28,8 +28,6 @@ def _get_line_mass_flow(
     resistance: line_models.LineResistance,
     head_state: fluid_state_models.FluidState,
     lossless_flow: float,
-    saturated_inlet_flux_maximum: tuple[float, float] | None = None,
-    vapor_pressure: float | None = None,
 ) -> float:
     """
     Flow a line delivers through its injector element [kg/s].
@@ -44,11 +42,6 @@ def _get_line_mass_flow(
         head_state: Propellant state at the head of the line, with no
             line loss taken.
         lossless_flow: Flow the element passes from the head state [kg/s].
-        saturated_inlet_flux_maximum: Result of
-            `InjectorElement.get_saturated_inlet_flux_maximum` at the head
-            temperature and chamber pressure, shared by every inlet of the solve.
-        vapor_pressure: Result of `InjectorElement.get_vapor_pressure` at the head
-            temperature, shared by every inlet of the solve.
 
     Returns:
         Mass flow rate of the line [kg/s]. The lossless flow itself when it is not
@@ -61,12 +54,7 @@ def _get_line_mass_flow(
         inlet = dataclasses.replace(
             head_state, pressure=head_state.pressure - pressure_drop
         )
-        return element.get_mass_flow(
-            inlet=inlet,
-            chamber_pressure=chamber_pressure,
-            saturated_inlet_flux_maximum=saturated_inlet_flux_maximum,
-            vapor_pressure=vapor_pressure,
-        )
+        return element.get_mass_flow(inlet=inlet, chamber_pressure=chamber_pressure)
 
     # the root find costs several element evaluations, each a CoolProp call for a
     # two-phase element, and gives only an approximation of this exact answer
@@ -393,7 +381,6 @@ class FeedSystem(ABC):
         *,
         injector: injector_models.Injector,
         head_states: Mapping[str, fluid_state_models.FluidState],
-        vapor_pressures: Mapping[str, float | None] | None = None,
     ) -> dict[str, float]:
         """
         Return the flow every line delivers through its injector element [kg/s].
@@ -406,9 +393,6 @@ class FeedSystem(ABC):
             injector: Injector, with one element per line.
             head_states: Propellant state at the head of every line, keyed by
                 line name.
-            vapor_pressures: Result of `InjectorElement.get_vapor_pressure` of every
-                line at its head temperature, keyed by line name. A line left out
-                looks it up when needed.
 
         Returns:
             Mass flow rate of every line [kg/s], keyed by line name.
@@ -423,23 +407,9 @@ class FeedSystem(ABC):
         missing_heads = [name for name in injector.elements if name not in head_states]
         if missing_heads:
             raise ValueError(f"no head state was given for {missing_heads}")
-        vapor_pressures = vapor_pressures or {}
 
-        # every inlet of a line shares the head temperature, so one sweep serves it
-        saturated_inlet_flux_maxima = {
-            name: element.get_saturated_inlet_flux_maximum(
-                fluid_name=head_states[name].fluid_name,
-                temperature=head_states[name].temperature,
-                chamber_pressure=chamber_pressure,
-                vapor_pressure=vapor_pressures.get(name),
-            )
-            for name, element in injector.elements.items()
-        }
         lossless_flows = injector.get_mass_flows(
-            inlet_states=head_states,
-            chamber_pressure=chamber_pressure,
-            saturated_inlet_flux_maxima=saturated_inlet_flux_maxima,
-            vapor_pressures=vapor_pressures,
+            inlet_states=head_states, chamber_pressure=chamber_pressure
         )
         return {
             name: _get_line_mass_flow(
@@ -448,8 +418,6 @@ class FeedSystem(ABC):
                 resistance=self.lines[name].resistance,
                 head_state=head_states[name],
                 lossless_flow=flow,
-                saturated_inlet_flux_maximum=saturated_inlet_flux_maxima[name],
-                vapor_pressure=vapor_pressures.get(name),
             )
             for name, flow in lossless_flows.items()
         }
