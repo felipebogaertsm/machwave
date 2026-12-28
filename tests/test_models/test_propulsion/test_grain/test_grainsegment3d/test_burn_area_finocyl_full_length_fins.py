@@ -8,7 +8,6 @@ bisector between them. It matches a trace on a 4001-node grid within 0.05%.
 """
 
 import numpy as np
-import pytest
 
 import machwave.models.grain.segment as grain_segment
 from tests.factories import FinocylGrainSegmentFactory

@@ -18,7 +18,6 @@ import numpy as np
 import pytest
 import scipy.constants
 
-import machwave.core.geometric as geometric
 import machwave.models.feed_systems as feed_systems_models
 import machwave.models.motors as motors_models
 import machwave.models.thrust_chamber as thrust_chamber_models

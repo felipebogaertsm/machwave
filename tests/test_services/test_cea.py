@@ -11,7 +11,6 @@ Also validates that returned parameter values are physically reasonable.
 
 import pytest
 
-import machwave.core.conversions as conversions
 import machwave.models.propellants.properties as propellant_properties
 import machwave.services.cea as cea_service
 
