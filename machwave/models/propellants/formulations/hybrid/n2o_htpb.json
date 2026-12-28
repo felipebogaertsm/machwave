@@ -1,0 +1,28 @@
+{
+  "mixture_type": "hybrid",
+  "name": "N2O/HTPB",
+  "source": "Regression rate from Doran et al. (2007), AIAA 2007-5352, as listed in Table 3 of Paravan et al. (2023), Aerospace 10(7), 572: r = 0.417 G^0.347 for r in mm/s and the oxidizer mass flux G in g/(s-cm^2), from 5 to 23 g/(s-cm^2). Converted here to r in m/s and G in kg/(s-m^2). Nitrous oxide enthalpy [J/mol] and density [kg/m^3] of the saturated liquid at 288.15 K from CoolProp, with the gas heat of formation of the CEA thermo library, 81600 J/mol. HTPB from RocketCEA's built-in R-45 card, 1200 cal/mol at 4.184 J/cal.",
+  "fluid_component": {
+    "name": "N2O(L)",
+    "role": "oxidizer",
+    "density": 820.71,
+    "chemical_formula": {"N": 2, "O": 1},
+    "enthalpy": 69783.0,
+    "temperature": 288.15
+  },
+  "solid_components": [
+    {
+      "name": "HTPB",
+      "mass_fraction": 1.0,
+      "role": "fuel",
+      "density": 922.0,
+      "chemical_formula": {"C": 7.3165, "H": 10.3360, "O": 0.1063},
+      "enthalpy": 5020.8,
+      "temperature": 298.15
+    }
+  ],
+  "regression_rate_coefficient": 1.8756e-4,
+  "regression_rate_exponent": 0.347,
+  "min_fluid_mass_flux": 50.0,
+  "max_fluid_mass_flux": 230.0
+}
