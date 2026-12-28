@@ -70,7 +70,8 @@ class BiliquidPropellant(propellant_base.Propellant):
 
         Args:
             enthalpy_gains: Enthalpy gain [J/kg], keyed by component role. A role left
-                out gains none.
+                out gains none. The gain of an additive is ignored, because the
+                equilibrium leaves additives out.
 
         Returns:
             The heated propellant, or this one if every gain rounds to zero.

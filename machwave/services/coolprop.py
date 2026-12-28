@@ -20,6 +20,8 @@ CRITICAL_TEMPERATURE_BRACKET_MARGIN = 1e-8  # [-]
 # the saturation temperature lookup fails only within 2 % of the critical pressure
 NEAR_CRITICAL_TEMPERATURE_RATIO = 0.95  # [-]
 DOME_TEMPERATURE_TOLERANCE = 1e-10  # [K]
+# CoolProp rejects a pressure and temperature this close to the saturation curve
+SATURATION_PRESSURE_MARGIN = 1e-5  # [-]
 # the flashes are unreliable close to the critical point
 GAS_TEMPERATURE_BRACKET_MARGIN = 0.01  # [-]
 GAS_TEMPERATURE_TOLERANCE = 1e-10  # [K]
@@ -144,6 +146,9 @@ class CoolPropService:
 
         Returns:
             Saturation temperature [K].
+
+        Raises:
+            ValueError: If the pressure is outside the saturation curve.
         """
         try:
             return CP.PropsSI("T", "P", pressure, "Q", 0, self.fluid_name)
@@ -170,6 +175,25 @@ class CoolPropService:
                     xtol=DOME_TEMPERATURE_TOLERANCE,
                 ),
             )
+
+    def is_boiling(self, *, temperature: float, pressure: float) -> bool:
+        """
+        Return whether the fluid is at or above its saturation temperature.
+
+        Args:
+            temperature: Temperature [K].
+            pressure: Pressure [Pa].
+
+        Returns:
+            True for a saturated fluid or a vapor. False from the critical pressure up.
+        """
+        if pressure >= self.get_critical_pressure():
+            return False
+        if temperature >= self.get_critical_temperature():
+            return True
+        return pressure <= self.get_saturation_pressure(temperature) * (
+            1.0 + SATURATION_PRESSURE_MARGIN
+        )
 
     def get_saturation_pressure(self, temperature: float) -> float:
         """

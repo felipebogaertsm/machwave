@@ -36,9 +36,9 @@ def get_flame_temperature(propellant):
 def test_heated_ethanol_burns_hotter(propellant):
     heated = propellant.get_heated_propellant({FUEL: ENTHALPY_GAIN})
 
-    # CEA values rounded to 1 K, plus 0.5 K for the quantized enthalpy gain
-    assert get_flame_temperature(propellant) == pytest.approx(3136.0, abs=2.0)
-    assert get_flame_temperature(heated) == pytest.approx(3182.0, abs=2.0)
+    # reference values rounded to 1 K, quantized enthalpy gain worth only 0.02 K
+    assert get_flame_temperature(propellant) == pytest.approx(3136.0, abs=0.6)
+    assert get_flame_temperature(heated) == pytest.approx(3182.0, abs=0.6)
 
 
 def test_heated_flame_temperature_does_not_depend_on_how_the_formula_is_written(

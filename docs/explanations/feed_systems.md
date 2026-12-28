@@ -275,7 +275,7 @@ where:
 - $\Delta T_\text{jacket}$ is the coolant temperature rise across the jacket [K]
 
 The density at the injector inlet follows from that pressure and temperature.
-The heat pickup is a result, because an energy balance on the coolant sets it (Cengel & Boles, Chapter 5):
+The heat pickup is a result, because an energy balance on the coolant sets it (Cengel & Boles, Section 5-3):
 
 $$
 \dot Q = \dot m \left[ h(T_\text{inlet}, P_\text{inlet}) - h(T_\text{head}, P_\text{head} - \Delta P_\text{line}) \right]
@@ -291,6 +291,7 @@ where:
 - $\Delta P_\text{line}$ is the line pressure drop [Pa]
 
 The equilibrium calculation adds the enthalpy gain $\dot Q / \dot m$ to the enthalpy of the propellant component.
+The heat an additive line absorbs is recorded but not added, because the equilibrium calculation leaves additives out.
 Once the feed stops there is no coolant flow and no gain, so the propellant is evaluated at its tank enthalpy.
 
 The model assumes that:
@@ -452,6 +453,7 @@ Placements do not change the internal ballistics.
 
 A line is a [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine], with its role given by [`ComponentRole`][machwave.models.propellants.components.ComponentRole], its tank by a [`PropellantTank`][machwave.models.feed_systems.tank.PropellantTank] and its line loss by a [`LineResistance`][machwave.models.feed_systems.lines.LineResistance].
 Its cooling jacket is a [`RegenerativeJacketSpec`][machwave.models.feed_systems.components.RegenerativeJacketSpec].
+[`get_injector_inlet_state`][machwave.models.feed_systems.lines.PropellantLine.get_injector_inlet_state] gives the state at the jacket outlet, and [`get_jacket_heat_pickup`][machwave.models.feed_systems.lines.PropellantLine.get_jacket_heat_pickup] gives the heat pickup.
 The two loss models are [`FixedPressureDrop`][machwave.models.feed_systems.lines.FixedPressureDrop] and [`QuadraticLoss`][machwave.models.feed_systems.lines.QuadraticLoss].
 The state each line contributes per timestep is a [`LineState`][machwave.models.feed_systems.lines.LineState], and the state at the injector face is a [`FluidState`][machwave.common.fluid_state.FluidState].
 
@@ -467,7 +469,7 @@ Its supply is an [`UnlimitedPressurantSupply`][machwave.models.feed_systems.pres
 The orifice is an [`InjectorElement`][machwave.models.thrust_chamber.injector.InjectorElement], and an [`Injector`][machwave.models.thrust_chamber.injector.Injector] holds one element per line name.
 [`get_mass_flows`][machwave.models.thrust_chamber.injector.Injector.get_mass_flows] returns the flow of every line at a given chamber pressure.
 
-[`get_line_mass_flows`][machwave.models.feed_systems.base.FeedSystem.get_line_mass_flows] solves the flow of each line with its line loss.
+[`get_line_mass_flows`][machwave.models.feed_systems.base.FeedSystem.get_line_mass_flows] solves the flow of each line with its line loss and jacket.
 [`FeedSystemState`][machwave.simulation.feed_system_state.FeedSystemState] steps the tanks and the line flows over the run.
 [`BiliquidPropellant.get_heated_propellant`][machwave.models.propellants.BiliquidPropellant.get_heated_propellant] adds the enthalpy gain of the jackets.
 The coupling with the chamber happens in [`BiliquidEngineState.run_timestep`][machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep].

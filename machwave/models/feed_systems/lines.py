@@ -13,23 +13,6 @@ import machwave.models.feed_systems.components.regenerative_jacket as jacket_mod
 import machwave.models.feed_systems.tank as tank_models
 import machwave.models.propellants.components as propellant_components
 
-# CoolProp rejects a pressure and temperature this close to the saturation curve
-_SATURATION_PRESSURE_MARGIN = 1e-5  # [-]
-
-
-def _is_at_or_below_saturation_pressure(
-    *, fluid_name: str, temperature: float, pressure: float
-) -> bool:
-    """Whether a fluid is saturated or vapor. False from its critical temperature up."""
-    import machwave.services.coolprop as coolprop_service
-
-    coolprop = coolprop_service.CoolPropService(fluid_name)
-    if temperature >= coolprop.get_critical_temperature():
-        return False
-    return pressure <= coolprop.get_saturation_pressure(temperature) * (
-        1.0 + _SATURATION_PRESSURE_MARGIN
-    )
-
 
 def _get_jacket_outlet_density(
     *, fluid_name: str, temperature: float, pressure: float
@@ -43,8 +26,8 @@ def _get_jacket_outlet_density(
     import machwave.services.coolprop as coolprop_service
 
     coolprop = coolprop_service.CoolPropService(fluid_name)
-    if _is_at_or_below_saturation_pressure(
-        fluid_name=fluid_name, temperature=temperature, pressure=pressure
+    if temperature < coolprop.get_critical_temperature() and coolprop.is_boiling(
+        temperature=temperature, pressure=pressure
     ):
         return coolprop.get_saturated_liquid_density(temperature)
     return coolprop.get_density_at_temperature_pressure(temperature, pressure)
@@ -316,20 +299,6 @@ class PropellantLine:
         """Pressure drop across the jacket [Pa]. Zero without one."""
         return 0.0 if self.jacket is None else self.jacket.pressure_drop
 
-    def get_injector_inlet_temperature(self, head_temperature: float) -> float:
-        """
-        Return the propellant temperature at the injector inlet [K].
-
-        Args:
-            head_temperature: Temperature at the head of the line [K].
-
-        Returns:
-            Jacket outlet temperature [K]. The head temperature without a jacket.
-        """
-        if self.jacket is None:
-            return head_temperature
-        return head_temperature + self.jacket.coolant_temperature_rise
-
     def get_injector_inlet_state(
         self, head_state: fluid_state_models.FluidState, *, line_loss: float
     ) -> fluid_state_models.FluidState:
@@ -355,7 +324,7 @@ class PropellantLine:
         if self.jacket is None or pressure <= 0.0:
             return dataclasses.replace(head_state, pressure=pressure)
 
-        temperature = self.get_injector_inlet_temperature(head_state.temperature)
+        temperature = head_state.temperature + self.jacket.coolant_temperature_rise
         return fluid_state_models.FluidState(
             fluid_name=head_state.fluid_name,
             pressure=pressure,
@@ -398,13 +367,8 @@ class PropellantLine:
         coolprop = coolprop_service.CoolPropService(head_state.fluid_name)
         line_loss = self.resistance.get_pressure_drop(mass_flow, head_state.density)
         outlet = self.get_injector_inlet_state(head_state, line_loss=line_loss)
-        if outlet.pressure < coolprop.get_critical_pressure() and (
-            outlet.temperature >= coolprop.get_critical_temperature()
-            or _is_at_or_below_saturation_pressure(
-                fluid_name=outlet.fluid_name,
-                temperature=outlet.temperature,
-                pressure=outlet.pressure,
-            )
+        if coolprop.is_boiling(
+            temperature=outlet.temperature, pressure=outlet.pressure
         ):
             saturation_temperature = coolprop.get_saturation_temperature(
                 outlet.pressure

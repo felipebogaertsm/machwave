@@ -49,8 +49,7 @@ class FeedSystemSimulationResult(
     regulation_end_time_per_line: dict[str, float]
     # injector flow of each line [kg/s], zero once the feed has stopped
     mass_flow_rate_per_line: dict[str, simulation_results.SimulationResultArray]
-    # heat the coolant of each jacket absorbs [W], zero once the feed has stopped.
-    # lines without a jacket are left out
+    # heat the coolant of each jacketed line absorbs [W], zero once the feed has stopped
     jacket_heat_pickup_per_line: dict[str, simulation_results.SimulationResultArray]
     # NaN where either side has stopped flowing
     oxidizer_to_fuel_ratio: simulation_results.SimulationResultArray
