@@ -6,8 +6,8 @@ from typing import IO, TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+import machwave.simulation.feed_system_results as feed_system_results
 import machwave.simulation.results as simulation_results
-import machwave.simulation.tank_fed_results as tank_fed_results
 
 if TYPE_CHECKING:
     import machwave.simulation.hybrid.states as hybrid_states
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, kw_only=True)
 class HybridSimulationResult(
-    tank_fed_results.TankFedSimulationResult["hybrid_states.HybridMotorState"]
+    feed_system_results.FeedSystemSimulationResult["hybrid_states.HybridMotorState"]
 ):
     """Simulation result for a hybrid motor run."""
 

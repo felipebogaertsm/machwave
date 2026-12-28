@@ -15,8 +15,8 @@ if TYPE_CHECKING:
     import machwave.simulation.hybrid.states as hybrid_states
     import machwave.simulation.states as simulation_states
 
-TankFedStateT = TypeVar(
-    "TankFedStateT",
+FeedSystemMotorStateT = TypeVar(
+    "FeedSystemMotorStateT",
     bound="biliquid_states.BiliquidEngineState | hybrid_states.HybridMotorState",
 )
 
@@ -28,7 +28,9 @@ def _get_series_arrays(
 
 
 @dataclass(frozen=True, kw_only=True)
-class TankFedSimulationResult(simulation_results.SimulationResult[TankFedStateT]):
+class FeedSystemSimulationResult(
+    simulation_results.SimulationResult[FeedSystemMotorStateT]
+):
     """Results of a run whose propellant tanks feed at least one line."""
 
     fluid_mass_per_line: dict[str, simulation_results.SimulationResultArray]
@@ -59,7 +61,7 @@ class TankFedSimulationResult(simulation_results.SimulationResult[TankFedStateT]
     final_fluid_mass_per_line: dict[str, float]
 
     @classmethod
-    def _collect_extra_fields(cls, state: TankFedStateT) -> dict[str, Any]:
+    def _collect_extra_fields(cls, state: FeedSystemMotorStateT) -> dict[str, Any]:
         feed_system_state = state.feed_system_state
         fluid_mass_per_line = _get_series_arrays(feed_system_state.fluid_mass_per_line)
         return {

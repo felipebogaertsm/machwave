@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import IO, TYPE_CHECKING
 
-import machwave.simulation.tank_fed_results as tank_fed_results
+import machwave.simulation.feed_system_results as feed_system_results
 
 if TYPE_CHECKING:
     # ruff misses the quoted type argument below
@@ -12,7 +12,9 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, kw_only=True)
 class BiliquidSimulationResult(
-    tank_fed_results.TankFedSimulationResult["biliquid_states.BiliquidEngineState"]
+    feed_system_results.FeedSystemSimulationResult[
+        "biliquid_states.BiliquidEngineState"
+    ]
 ):
     """Simulation result for a biliquid engine run."""
 
