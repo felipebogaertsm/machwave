@@ -221,6 +221,7 @@ def get_propellant_from_json(
 
     Raises:
         ValueError: If JSON data invalid.
+        PropellantValidationError: If the propellant is invalid.
         FileNotFoundError: If file doesn't exist.
     """
     filepath = Path(filepath)
