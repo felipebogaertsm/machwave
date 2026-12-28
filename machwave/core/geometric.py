@@ -10,7 +10,7 @@ def get_circle_area(diameter: float) -> float:
         diameter: The diameter of the circle.
 
     Returns:
-        float: The area of the circle.
+        Area of the circle [m^2].
     """
     return np.pi * 0.25 * diameter**2
 
@@ -24,7 +24,7 @@ def get_cylinder_surface_area(length: float, diameter: float) -> float:
         diameter: The diameter of the cylinder.
 
     Returns:
-        float: The surface area of the cylinder.
+        Surface area of the cylinder [m^2].
     """
     return np.pi * length * diameter
 
