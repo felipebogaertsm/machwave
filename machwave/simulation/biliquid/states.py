@@ -85,7 +85,7 @@ class BiliquidEngineState(simulation_states.MotorState):
         """
         Evaluate the propellant at the chamber pressure and mixture ratio.
 
-        The gains [J/mol] are what the jackets add to each component.
+        The gains [J/kg] are what the jackets add to each component.
         """
         propellant = self.motor.propellant.get_heated_propellant(enthalpy_gains)
         return propellant.evaluate(

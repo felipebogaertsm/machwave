@@ -45,8 +45,9 @@ class HybridMotor(
 
         Raises:
             ValueError: If the line does not have the role of the fluid component, if
-                the injector has no element for the line, or if the fluid component's
-                initial temperature differs from the loading temperature of the tank.
+                it has a regenerative jacket, if the injector has no element for it, or
+                if the fluid component's initial temperature differs from the loading
+                temperature of the tank.
             GrainGeometryError: If the segments differ, have a cross section that
                 varies along the length, have an exposed end face or outer surface, or
                 have an inhibited port wall.
@@ -73,6 +74,11 @@ class HybridMotor(
             raise ValueError(
                 f"line '{line.name}' has role {line.role}, but the role of the fluid "
                 f"component is {fluid_role}"
+            )
+        if line.jacket is not None:
+            raise ValueError(
+                f"line '{line.name}' has a regenerative jacket, which a hybrid motor "
+                "does not support"
             )
         injector_elements = self.thrust_chamber.injector.elements
         if line.name not in injector_elements:
