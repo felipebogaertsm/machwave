@@ -173,7 +173,7 @@ On a cache miss it calls the RocketCEA wrapper in [services](../api/services.md)
 The density ratio is a parameter of [`GrainSegment`][machwave.models.grain.segment.GrainSegment].
 Bundled propellants are in [`formulations`][machwave.models.propellants.formulations], loaded with [`get_propellant_from_json`][machwave.models.propellants.formulations.base.get_propellant_from_json].
 
-[`SolidMotorState`][machwave.simulation.solid.states.SolidMotorState] and [`BiliquidEngineState`][machwave.simulation.biliquid.states.BiliquidEngineState] evaluate the propellant once per timestep at the start-of-step chamber pressure.
+[`SolidMotorState`][machwave.simulation.solid.states.SolidMotorState], [`BiliquidEngineState`][machwave.simulation.biliquid.states.BiliquidEngineState] and [`HybridMotorState`][machwave.simulation.hybrid.states.HybridMotorState] evaluate the propellant once per timestep at the start-of-step chamber pressure.
 The properties are held constant over the step, while the solid burn rate is re-evaluated at each Runge–Kutta stage.
 
 # References

@@ -106,6 +106,18 @@ class HybridMotor(
                 "Hybrid grain segments must be identical. " + ". ".join(mismatches)
             )
 
+    def get_free_chamber_volume(self, grain_volume: float) -> float:
+        """
+        Return the chamber volume the grain does not fill.
+
+        Args:
+            grain_volume: Volume of the solid left in the grain [m^3].
+
+        Returns:
+            Free chamber volume [m^3].
+        """
+        return self.thrust_chamber.combustion_chamber.internal_volume - grain_volume
+
     @property
     def initial_propellant_mass(self) -> float:
         """Return the initial propellant mass, fluid and solid [kg]."""

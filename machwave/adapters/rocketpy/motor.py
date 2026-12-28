@@ -16,6 +16,7 @@ except ImportError as e:  # pragma: no cover - exercised only without rocketpy
 if typing.TYPE_CHECKING:
     import machwave.models.motors as motors_models
     import machwave.simulation.biliquid.results as biliquid_results
+    import machwave.simulation.hybrid.results as hybrid_results
     import machwave.simulation.solid.results as solid_results
 
 
@@ -28,9 +29,16 @@ MASS_FLOW_RATE_EXTRAPOLATION = "zero"
 
 ROCKETPY_TO_MACHWAVE_AXIS = (1, 2, 0)
 
-AdaptedSimulationResult: typing.TypeAlias = (
-    "solid_results.SolidSimulationResult | biliquid_results.BiliquidSimulationResult"
-)
+AdaptedMotor: typing.TypeAlias = typing.Union[
+    "motors_models.SolidMotor",
+    "motors_models.BiliquidEngine",
+    "motors_models.HybridMotor",
+]
+AdaptedSimulationResult: typing.TypeAlias = typing.Union[
+    "solid_results.SolidSimulationResult",
+    "biliquid_results.BiliquidSimulationResult",
+    "hybrid_results.HybridSimulationResult",
+]
 
 
 # rocketpy leaves its abstract properties unannotated, so pyright infers None
@@ -38,27 +46,27 @@ class RocketPyMotorAdapter(rocketpy.Motor):
     """
     Adapter to use a simulation result and motor as a RocketPy Motor.
 
-    Accepts a solid motor of any grain geometry, or a placed biliquid engine. The
-    propellant mass, center of mass and inertia come from the simulation result, so
-    RocketPy models no grain and no tank.
+    Accepts a solid motor of any grain geometry, or a biliquid engine or hybrid motor
+    whose tanks are placed. The propellant mass, center of mass and inertia come from
+    the simulation result, so RocketPy models no grain and no tank.
     """
 
     def __init__(
         self,
-        motor: "motors_models.SolidMotor | motors_models.BiliquidEngine",
+        motor: AdaptedMotor,
         simulation_result: AdaptedSimulationResult,
     ) -> None:
         """
         Initialize the adapter.
 
         Args:
-            motor: The machwave solid motor or biliquid engine.
+            motor: The machwave solid motor, biliquid engine or hybrid motor.
             simulation_result: The machwave simulation result.
 
         Raises:
             ValueError: If the thrust chamber has no dry mass properties, or if the
-                result has no propellant center of mass at any time step, as for an
-                unplaced biliquid engine.
+                result has no propellant center of mass at any time step, as for a
+                biliquid engine or hybrid motor whose tanks are not placed.
         """
         if np.isnan(simulation_result.propellant_cog[:, 0]).all():
             raise ValueError(
