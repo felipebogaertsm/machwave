@@ -127,6 +127,20 @@ class GrainSegment(ABC):
         """
         return self.get_port_area(web_distance)
 
+    def get_aft_port_area(self, web_distance: float) -> float:
+        """
+        Return the port area at the aft (nozzle) end of the remaining propellant.
+
+        Segments whose cross section varies along the length must override this.
+
+        Args:
+            web_distance: Distance traveled into the grain web [m].
+
+        Returns:
+            Port area at the aft end of the segment [m^2].
+        """
+        return self.get_port_area(web_distance)
+
     @abstractmethod
     def get_burn_area(self, web_distance: float) -> float:
         """

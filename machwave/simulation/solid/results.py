@@ -1,15 +1,59 @@
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 from typing import IO, TYPE_CHECKING, Any
 
 import numpy as np
 
 import machwave.core.conversions as conversions
+import machwave.core.erosive_burning as erosive_burning
 import machwave.simulation.results as simulation_results
 
 if TYPE_CHECKING:
     import machwave.simulation.solid.states as solid_states
+
+# points at the caller of InternalBallisticsSimulation.run
+_RUN_CALLER_STACK_LEVEL = 6
+
+_EROSIVE_BURNING_CONSEQUENCE = (
+    "The simulation ignores erosive burning, so the peak chamber pressure may be "
+    "higher."
+)
+
+
+def _warn_above_mass_flux_limit(
+    aft_mass_flux: simulation_results.SimulationResultArray,
+    chamber_pressure: simulation_results.SimulationResultArray,
+) -> None:
+    """Warn for the segment and instant that most exceed the mass flux limit."""
+    limit = erosive_burning.get_non_erosive_mass_flux_limit(chamber_pressure)
+    limit_ratio = aft_mass_flux / limit[:, np.newaxis]
+    time_index, segment_index = np.unravel_index(
+        np.argmax(limit_ratio), limit_ratio.shape
+    )
+    if limit_ratio[time_index, segment_index] > 1.0:
+        warnings.warn(
+            f"Mass flux in grain segment {segment_index + 1} reaches "
+            f"{aft_mass_flux[time_index, segment_index]:.0f} kg/(s-m^2), above the "
+            f"non-erosive limit of {limit[time_index]:.0f} kg/(s-m^2). "
+            f"{_EROSIVE_BURNING_CONSEQUENCE}",
+            stacklevel=_RUN_CALLER_STACK_LEVEL,
+        )
+
+
+def _warn_below_port_to_throat_area_ratio_limit(
+    initial_port_area: float, throat_area: float
+) -> None:
+    """Warn if the initial port area is too small for the throat area."""
+    area_ratio = initial_port_area / throat_area
+    limit = erosive_burning.MIN_NON_EROSIVE_PORT_TO_THROAT_AREA_RATIO
+    if area_ratio < limit:
+        warnings.warn(
+            f"Initial port-to-throat area ratio of {area_ratio:.2f} is below the "
+            f"non-erosive limit of {limit}. {_EROSIVE_BURNING_CONSEQUENCE}",
+            stacklevel=_RUN_CALLER_STACK_LEVEL,
+        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -59,6 +103,23 @@ class SolidSimulationResult(
         klemmung = cls._get_klemmung(burn_area, nozzle.get_throat_area())
         grain_mass_flux = motor.grain.get_mass_flux_per_segment(
             burn_rate, motor.propellant.ideal_density, web
+        )
+        # each segment passes the flow of every segment forward of it
+        aft_mass_flow = np.cumsum(np.stack(state.grain_segment_mass_flow), axis=1)
+        aft_port_area = np.asarray(
+            [
+                [
+                    segment.get_aft_port_area(distance)
+                    for segment in motor.grain.segments
+                ]
+                for distance in state.web
+            ]
+        )
+        _warn_above_mass_flux_limit(
+            aft_mass_flow / aft_port_area, np.asarray(state.chamber_pressure)
+        )
+        _warn_below_port_to_throat_area_ratio_limit(
+            aft_port_area[0, -1], nozzle.get_throat_area()
         )
 
         return {

@@ -489,15 +489,41 @@ class FMMGrainSegment3D(fmm_base.FMMGrainSegment, grain.GrainSegment3D, ABC):
         Returns:
             Smallest port area along the segment [m^2].
         """
+        return float(self._get_port_area_per_slice(web_distance).min())
+
+    def get_aft_port_area(self, web_distance: float) -> float:
+        """
+        Return the port area at the aft (nozzle) end of the remaining propellant.
+
+        The aft face recedes when it is not inhibited, so the station is the one
+        closest to the nozzle that still holds propellant.
+
+        Args:
+            web_distance: The distance traveled into the grain web.
+
+        Returns:
+            Port area at the aft end of the segment [m^2]. The casing area once the
+            segment has burnt out.
+        """
+        port_area_per_slice = self._get_port_area_per_slice(web_distance)
+        casing_area = geometric.get_circle_area(self.outer_diameter)
+        aft_slice_index = np.argmax(port_area_per_slice < casing_area)
+        return float(port_area_per_slice[aft_slice_index])
+
+    def _get_port_area_per_slice(self, web_distance: float) -> NDArray[np.float64]:
+        """Return the port area of every axial slice, aft end first [m^2]."""
         iso_level = self.normalize(web_distance)
         valid = np.logical_not(self.get_outer_diameter_mask())
         solid = np.logical_and(self.get_regression_map() > iso_level, valid)
 
         solid_cells_per_slice = np.count_nonzero(solid, axis=(1, 2))
-        face_area = float(
-            self.cells_to_square_meters(float(solid_cells_per_slice.max()))
+        face_area_per_slice = np.asarray(
+            [
+                self.cells_to_square_meters(float(cells))
+                for cells in solid_cells_per_slice
+            ]
         )
-        return geometric.get_circle_area(self.outer_diameter) - face_area
+        return geometric.get_circle_area(self.outer_diameter) - face_area_per_slice
 
     def get_voxel_volume(self) -> float:
         """Volume of one cell of the anisotropic grid [m^3]."""

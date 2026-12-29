@@ -72,3 +72,37 @@ def test_uniform_segment_bottleneck_is_its_port_area():
     assert segment.get_minimum_port_area(web_distance) == pytest.approx(
         segment.get_port_area(web_distance)
     )
+
+
+def test_aft_port_area_follows_the_receding_aft_face(tapered_segment):
+    web_distance = float(WEB_DISTANCE[0])
+    # port wall offset by the web along the normal of the cone
+    half_angle = np.arctan(
+        (LOWER_CORE_DIAMETER - UPPER_CORE_DIAMETER) / 2 / tapered_segment.length
+    )
+    aft_radius = (
+        LOWER_CORE_DIAMETER / 2
+        - web_distance * np.tan(half_angle)
+        + web_distance / np.cos(half_angle)
+    )
+
+    # one node of the cross-section grid on the radius
+    radius_error = OUTER_DIAMETER / tapered_segment.grid_resolution
+    assert tapered_segment.get_aft_port_area(web_distance) == pytest.approx(
+        np.pi * aft_radius**2, rel=2 * radius_error / aft_radius
+    )
+
+
+def test_aft_port_area_of_a_burnt_out_segment_is_the_casing_area(tapered_segment):
+    assert tapered_segment.get_aft_port_area(
+        tapered_segment.get_web_thickness() * 1.01
+    ) == pytest.approx(np.pi * OUTER_DIAMETER**2 / 4)
+
+
+def test_uniform_segment_aft_port_area_is_its_port_area():
+    segment = StarGrainSegmentFactory.build(length=0.2, outer_diameter=OUTER_DIAMETER)
+    web_distance = float(WEB_DISTANCE[0])
+
+    assert segment.get_aft_port_area(web_distance) == segment.get_port_area(
+        web_distance
+    )

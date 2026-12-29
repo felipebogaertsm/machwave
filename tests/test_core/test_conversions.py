@@ -258,3 +258,10 @@ def test_convert_degrees_to_radians(angle_degrees, expected_radians):
     assert conversions.convert_degrees_to_radians(angle_degrees) == pytest.approx(
         expected_radians, rel=1e-12
     )
+
+
+def test_convert_mass_flux_imperial_to_metric():
+    # 0.45359237 kg / (0.0254 m)^2, and the conversion factor has six digits
+    assert conversions.convert_mass_flux_imperial_to_metric(1.0) == pytest.approx(
+        703.07, rel=1e-5
+    )
