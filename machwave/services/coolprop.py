@@ -17,7 +17,11 @@ except ImportError as e:  # pragma: no cover - exercised only without coolprop
 INTERNAL_ENERGY_TOLERANCE = 1.0  # [J/kg]
 # the saturation curve is undefined at the critical point itself
 CRITICAL_TEMPERATURE_BRACKET_MARGIN = 1e-8  # [-]
+# the saturation temperature lookup fails only within 2 % of the critical pressure
+NEAR_CRITICAL_TEMPERATURE_RATIO = 0.95  # [-]
 DOME_TEMPERATURE_TOLERANCE = 1e-10  # [K]
+# CoolProp rejects a pressure and temperature this close to the saturation curve
+SATURATION_PRESSURE_MARGIN = 1e-5  # [-]
 # the flashes are unreliable close to the critical point
 GAS_TEMPERATURE_BRACKET_MARGIN = 0.01  # [-]
 GAS_TEMPERATURE_TOLERANCE = 1e-10  # [K]
@@ -28,6 +32,11 @@ _SATURATION_CACHE_SIZE = 64
 @functools.cache
 def _get_critical_temperature(fluid_name: str) -> float:
     return float(CP.PropsSI("Tcrit", fluid_name))
+
+
+@functools.cache
+def _get_critical_pressure(fluid_name: str) -> float:
+    return float(CP.PropsSI("Pcrit", fluid_name))
 
 
 @functools.lru_cache(maxsize=_SATURATION_CACHE_SIZE)
@@ -115,6 +124,76 @@ class CoolPropService:
             Critical temperature [K].
         """
         return _get_critical_temperature(self.fluid_name)
+
+    def get_critical_pressure(self) -> float:
+        """
+        Get the critical pressure of the fluid.
+
+        Returns:
+            Critical pressure [Pa].
+        """
+        return _get_critical_pressure(self.fluid_name)
+
+    def get_saturation_temperature(self, pressure: float) -> float:
+        """
+        Get the saturation temperature on the liquid side of the saturation curve.
+
+        CoolProp can fail to resolve it just below the critical pressure. The
+        temperature is then solved from the saturation pressure.
+
+        Args:
+            pressure: Pressure [Pa], below the critical pressure.
+
+        Returns:
+            Saturation temperature [K].
+
+        Raises:
+            ValueError: If the pressure is outside the saturation curve.
+        """
+        try:
+            return CP.PropsSI("T", "P", pressure, "Q", 0, self.fluid_name)
+        except ValueError:
+            critical_temperature = self.get_critical_temperature()
+            lower_temperature = critical_temperature * NEAR_CRITICAL_TEMPERATURE_RATIO
+            upper_temperature = critical_temperature * (
+                1.0 - CRITICAL_TEMPERATURE_BRACKET_MARGIN
+            )
+            if not (
+                self.get_saturation_pressure(lower_temperature)
+                <= pressure
+                <= self.get_saturation_pressure(upper_temperature)
+            ):
+                raise
+            return typing.cast(
+                float,
+                scipy.optimize.brentq(
+                    lambda temperature: (
+                        self.get_saturation_pressure(temperature) - pressure
+                    ),
+                    lower_temperature,
+                    upper_temperature,
+                    xtol=DOME_TEMPERATURE_TOLERANCE,
+                ),
+            )
+
+    def is_boiling(self, *, temperature: float, pressure: float) -> bool:
+        """
+        Return whether the fluid is at or above its saturation temperature.
+
+        Args:
+            temperature: Temperature [K].
+            pressure: Pressure [Pa].
+
+        Returns:
+            True for a saturated fluid or a vapor. False from the critical pressure up.
+        """
+        if pressure >= self.get_critical_pressure():
+            return False
+        if temperature >= self.get_critical_temperature():
+            return True
+        return pressure <= self.get_saturation_pressure(temperature) * (
+            1.0 + SATURATION_PRESSURE_MARGIN
+        )
 
     def get_saturation_pressure(self, temperature: float) -> float:
         """

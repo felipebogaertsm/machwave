@@ -12,7 +12,7 @@ organised around three concerns:
 | Tank thermodynamics | [`feed_systems.tank`](feed_systems/tank.md) | Two-phase tank model backed by CoolProp (`liquid` extra). |
 | Pressurant supply | [`feed_systems.pressurant`](feed_systems/pressurant.md) | Unlimited supply or high-pressure tank of inert gas behind a pressure regulator (`liquid` extra). |
 | Regulated tank | [`feed_systems.regulated_tank`](feed_systems/regulated_tank.md) | Tank held at a setpoint by an ideal pressure regulator (`liquid` extra). |
-| Propellant lines | `feed_systems.lines` | The [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine] a feed system delivers — its name, its role, the tank it draws from and its [`LineResistance`][machwave.models.feed_systems.lines.LineResistance] — and the [`LineState`][machwave.models.feed_systems.lines.LineState] the integrator carries for it. |
+| Propellant lines | `feed_systems.lines` | The [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine] a feed system delivers — its name, its role, the tank it draws from, its [`LineResistance`][machwave.models.feed_systems.lines.LineResistance] and its optional cooling jacket — and the [`LineState`][machwave.models.feed_systems.lines.LineState] the integrator carries for it. |
 
 ## The `FeedSystem` contract
 
@@ -24,7 +24,7 @@ From those, the base class assembles the state every line is fed with:
 
 - `get_head_states(tank_states) -> dict[str, FluidState]`
 
-It then solves the flow of every line through its [`Injector`][machwave.models.thrust_chamber.injector.Injector] element together with its line loss:
+It then solves the flow of every line through its [`Injector`][machwave.models.thrust_chamber.injector.Injector] element together with its line loss and cooling jacket:
 
 - `get_line_mass_flows(chamber_pressure, *, injector, head_states) -> dict[str, float]`
 
@@ -37,7 +37,7 @@ A line stops feeding once its injector inlet pressure at zero flow is no more th
 `get_drained_line_states(line_states, mass_drained, *, time_step)` steps the propellant and pressurant masses once the line flows are known.
 
 The default head state is the tank fluid at the tank temperature and density, at the pressure the cycle delivers to the line, before the line loss.
-A cycle that heats or pressurizes a propellant on the way, such as a regenerative jacket or a pump, overrides `get_head_states` to say so.
+A cycle that pressurizes a propellant on the way, such as a pump, overrides `get_head_states` to say so.
 
 [`FeedSystemState.evaluate`][machwave.simulation.feed_system_state.FeedSystemState.evaluate] reads every head state once per integration step, then asks whether every line can still feed and for the line flows at each chamber pressure the solver tries.
 

@@ -15,6 +15,28 @@ CEA_REFERENCE_TEMPERATURE = 298.15  # [K]
 # low enough for the real-gas enthalpy to match the ideal gas
 _IDEAL_GAS_REFERENCE_PRESSURE = 1.0  # [Pa]
 
+# abridged standard atomic weights, IUPAC 2021 (Prohaska et al., 2022, Table 1)
+_ATOMIC_WEIGHTS = {
+    "H": 1.008,
+    "He": 4.0026,
+    "Li": 6.94,
+    "Be": 9.0122,
+    "B": 10.81,
+    "C": 12.011,
+    "N": 14.007,
+    "O": 15.999,
+    "F": 18.998,
+    "Na": 22.990,
+    "Mg": 24.305,
+    "Al": 26.982,
+    "Si": 28.085,
+    "P": 30.974,
+    "S": 32.06,
+    "Cl": 35.45,
+    "K": 39.098,
+    "Fe": 55.845,
+}  # [g/mol]
+
 
 class ComponentRole(enum.StrEnum):
     """Role of a chemical component in the propellant formulation."""
@@ -45,6 +67,29 @@ class PropellantComponent:
     chemical_formula: dict[str, int]
     enthalpy: float
     initial_temperature: float = CEA_REFERENCE_TEMPERATURE
+
+    @property
+    def molar_mass(self) -> float:
+        """
+        Molar mass of the chemical formula [kg/mol].
+
+        Raises:
+            ValueError: If the formula has an element with no known atomic weight.
+
+        References:
+            Prohaska, T., et al. (2022). Standard atomic weights of the elements 2021
+            (IUPAC Technical Report). Pure and Applied Chemistry, 94(5), Table 1.
+        """
+        molar_mass = 0.0
+        for element, count in self.chemical_formula.items():
+            symbol = element.strip().capitalize()
+            if symbol not in _ATOMIC_WEIGHTS:
+                raise ValueError(
+                    f"no atomic weight for element {element!r} of component "
+                    f"'{self.name}', expected one of {sorted(_ATOMIC_WEIGHTS)}"
+                )
+            molar_mass += count * _ATOMIC_WEIGHTS[symbol]
+        return conversions.convert_g_per_mol_to_kg_per_mol(molar_mass)
 
     @classmethod
     def from_saturated_liquid(

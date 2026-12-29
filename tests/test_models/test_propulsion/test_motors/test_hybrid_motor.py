@@ -1,3 +1,5 @@
+import dataclasses
+
 import pytest
 
 import machwave.models.grain as grain_models
@@ -15,6 +17,7 @@ from tests.factories import (
     InjectorFactory,
     OxidizerComponentFactory,
     PropellantLineFactory,
+    RegenerativeJacketSpecFactory,
     SingleLinePressureFedFeedSystemFactory,
     SinglePortGrainSegmentFactory,
     TankFactory,
@@ -68,6 +71,18 @@ def test_rejects_line_with_another_role_than_the_fluid():
         match="'fuel' has role fuel, but the role of the fluid component is oxidizer",
     ):
         HybridMotorFactory.build(feed_system=_build_fuel_feed_system())
+
+
+def test_rejects_line_with_a_regenerative_jacket():
+    line = dataclasses.replace(
+        HybridMotorFactory.build().feed_system.line,
+        jacket=RegenerativeJacketSpecFactory.build(),
+    )
+
+    with pytest.raises(ValueError, match=f"'{line.name}' has a regenerative jacket"):
+        HybridMotorFactory.build(
+            feed_system=SingleLinePressureFedFeedSystemFactory.build(line=line)
+        )
 
 
 def test_rejects_injector_without_an_element_for_the_line():

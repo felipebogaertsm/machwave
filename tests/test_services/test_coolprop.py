@@ -27,6 +27,59 @@ def test_get_critical_temperature(service):
     assert service.get_critical_temperature() == CP.PropsSI("Tcrit", FLUID_NAME)
 
 
+def test_get_critical_pressure(service):
+    assert service.get_critical_pressure() == CP.PropsSI("Pcrit", FLUID_NAME)
+
+
+def test_get_saturation_temperature(service):
+    pressure = CP.PropsSI("P", "T", TEMPERATURE, "Q", 0, FLUID_NAME)
+
+    assert service.get_saturation_temperature(pressure) == pytest.approx(
+        TEMPERATURE, rel=1e-9
+    )
+
+
+# CoolProp's own lookup does not converge just below the critical pressure
+@pytest.mark.parametrize("pressure_ratio", [0.99, 0.995, 0.999, 0.9999])
+def test_get_saturation_temperature_near_the_critical_point(pressure_ratio):
+    ethanol = coolprop_service.CoolPropService("Ethanol")
+    pressure = pressure_ratio * ethanol.get_critical_pressure()
+
+    # where the CoolProp lookup converges here, it is off by up to 0.02 % in pressure
+    assert ethanol.get_saturation_pressure(
+        ethanol.get_saturation_temperature(pressure)
+    ) == pytest.approx(pressure, rel=5e-4)
+
+
+@pytest.mark.parametrize(
+    ("temperature_ratio", "pressure_ratio", "is_boiling"),
+    [
+        (0.9, 0.9, False),
+        (0.9, 0.1, True),
+        (1.1, 0.9, True),
+        (0.9, 1.1, False),
+        (1.1, 1.1, False),
+    ],
+)
+def test_only_a_subcritical_pressure_can_boil(
+    service, temperature_ratio, pressure_ratio, is_boiling
+):
+    assert (
+        service.is_boiling(
+            temperature=temperature_ratio * service.get_critical_temperature(),
+            pressure=pressure_ratio * service.get_critical_pressure(),
+        )
+        is is_boiling
+    )
+
+
+def test_a_saturated_liquid_is_boiling(service):
+    assert service.is_boiling(
+        temperature=TEMPERATURE,
+        pressure=service.get_saturation_pressure(TEMPERATURE),
+    )
+
+
 def test_get_saturation_pressure(service):
     assert service.get_saturation_pressure(TEMPERATURE) == CP.PropsSI(
         "P", "T", TEMPERATURE, "Q", 0, FLUID_NAME

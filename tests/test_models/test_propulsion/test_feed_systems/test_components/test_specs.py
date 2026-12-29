@@ -46,7 +46,6 @@ def _valid_regenerative_jacket_spec_kwargs() -> dict:
         name="chamber jacket",
         pressure_drop=1.0e6,
         coolant_temperature_rise=200.0,
-        heat_pickup=5.0e6,
     )
 
 

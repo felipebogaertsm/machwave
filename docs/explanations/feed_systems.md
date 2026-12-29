@@ -6,12 +6,13 @@ The feed system therefore does not depend on the number of propellants, and the 
 
 ## Propellant Lines
 
-A propellant line has four attributes:
+A propellant line has four attributes, and a fifth if it cools the chamber:
 
 1. **Name**: identifies the line across the whole simulation.
 2. **Role**: the part the propellant plays in the mixture (oxidizer, fuel or additive).
 3. **Tank**: the tank the line drains from.
 4. **Resistance**: the hydraulic resistance of the line from the tank to the injector.
+5. **Jacket**: the regenerative cooling jacket between the line loss and the injector.
 
 The feed system holds its lines keyed by name and works on all of them at once: it receives the state of every line and returns a result for every line.
 A cycle is defined by how it pressurizes its lines, whatever their number.
@@ -25,7 +26,7 @@ Flows are summed by role, so the mixture ratio keeps its meaning at any propella
 
 ## The Injector Face
 
-The feed system owns everything upstream of the injector face: tank state, line pressure drop and the piston in a stacked-tank cycle.
+The feed system owns everything upstream of the injector face: tank state, line pressure drop, cooling jacket and the piston in a stacked-tank cycle.
 The injector owns the orifice.
 
 What passes between them is the fluid state at the face: fluid name, pressure, temperature and density.
@@ -35,7 +36,8 @@ That is the whole interface, so the injector never sees a tank.
 flowchart LR
     TANK["Tank"] -->|"pressure, temperature, density"| PISTON["piston loss"]
     PISTON -->|"fluid state at the line head"| LINE["line loss"]
-    LINE -->|"fluid state at the face"| EL["Injector element"]
+    LINE -->|"fluid state at the jacket inlet"| JACKET["cooling jacket"]
+    JACKET -->|"fluid state at the face"| EL["Injector element"]
     EL -->|"mass flow, kg/s"| CH["Combustion chamber"]
 ```
 
@@ -247,6 +249,60 @@ The loss coefficient method keeps the line flowing down to any positive differen
 Its loss depends on the flow the injector element passes, so the two are solved together, as the coupling below describes.
 A line given no loss model takes a zero fixed pressure drop.
 
+## Regenerative Jacket
+
+A regeneratively cooled engine sends one propellant, the coolant, through channels in the chamber and nozzle walls before the injector.
+The coolant loses pressure in the channels and heats up, which matters to the engine in two ways.
+A hotter liquid is less dense, so the injector passes less of it and the mixture ratio shifts.
+The heat it absorbs also returns to the chamber, which raises the flame temperature.
+
+The heat transfer calculation is done outside Machwave, which takes its result as a pressure drop and a temperature rise.
+The state at the injector inlet is then:
+
+$$
+P_\text{inlet} = P_\text{head} - \Delta P_\text{line} - \Delta P_\text{jacket}, \qquad
+T_\text{inlet} = T_\text{head} + \Delta T_\text{jacket}
+$$
+
+where:
+
+- $P_\text{inlet}$ is the pressure at the injector inlet [Pa]
+- $P_\text{head}$ is the pressure at the line head [Pa]
+- $\Delta P_\text{line}$ is the line pressure drop [Pa]
+- $\Delta P_\text{jacket}$ is the pressure drop across the jacket [Pa]
+- $T_\text{inlet}$ is the temperature at the injector inlet [K]
+- $T_\text{head}$ is the temperature at the line head [K]
+- $\Delta T_\text{jacket}$ is the coolant temperature rise across the jacket [K]
+
+The density at the injector inlet follows from that pressure and temperature.
+The heat pickup is a result, because an energy balance on the coolant sets it (Cengel & Boles, Section 5-3):
+
+$$
+\dot Q = \dot m \left[ h(T_\text{inlet}, P_\text{inlet}) - h(T_\text{head}, P_\text{head} - \Delta P_\text{line}) \right]
+$$
+
+where:
+
+- $\dot Q$ is the heat pickup [W]
+- $\dot m$ is the coolant mass flow [kg/s]
+- $h$ is the specific enthalpy of the coolant [J/kg]
+- $T_\text{inlet}$ and $P_\text{inlet}$ are the temperature [K] and pressure [Pa] at the injector inlet
+- $T_\text{head}$ and $P_\text{head}$ are the temperature [K] and pressure [Pa] at the line head
+- $\Delta P_\text{line}$ is the line pressure drop [Pa]
+
+The equilibrium calculation adds the enthalpy gain $\dot Q / \dot m$ to the enthalpy of the propellant component.
+The heat an additive line absorbs is recorded but not added, because the equilibrium calculation leaves additives out.
+Once the feed stops there is no coolant flow and no gain, so the propellant is evaluated at its tank enthalpy.
+
+The model assumes that:
+
+- The pressure drop and the temperature rise hold at every flow, so they are less accurate away from the design point.
+- The combustion gas keeps the heat it loses to the wall, so the simulated flame temperature is an upper bound.
+
+The simulation stops with an error if the coolant leaves the jacket at or above its saturation temperature, because it would boil in the channels.
+A coolant above its critical pressure has no saturation temperature and is exempt.
+A tank whose pressure falls during the burn can therefore reach this limit before it empties.
+
 ## The Orifice
 
 An injector element is a discharge coefficient, a flow area and a non-equilibrium factor.
@@ -302,18 +358,19 @@ Each timestep, the line head state of every line is read once.
 At each chamber pressure the Runge–Kutta solver tries, the flow of every line satisfies:
 
 $$
-\dot m = \dot m_\text{element}\left(P_\text{head} - \Delta P_\text{line}(\dot m),\, P_c\right)
+\dot m = \dot m_\text{element}\left(P_\text{head} - \Delta P_\text{line}(\dot m) - \Delta P_\text{jacket},\, P_c\right)
 $$
 
 where:
 
 - $\dot m$ is the line mass flow [kg/s]
 - $\dot m_\text{element}$ is the flow the injector element passes from a given inlet pressure into the chamber [kg/s]
+- $\Delta P_\text{jacket}$ is zero on a line without a jacket [Pa]
 - $P_c$ is the chamber pressure [Pa]
 
 The model has these consequences:
 
-- A line stops feeding once $P_\text{head} - \Delta P_\text{line}(0) \le P_c$.
+- A line stops feeding once $P_\text{head} - \Delta P_\text{line}(0) - \Delta P_\text{jacket} \le P_c$.
 - An element whose flow does not fall with its inlet pressure keeps its lossless flow.
 
 No line can deliver more than the mass it has left over the timestep.
@@ -395,6 +452,8 @@ Placements do not change the internal ballistics.
 ## Implementation
 
 A line is a [`PropellantLine`][machwave.models.feed_systems.lines.PropellantLine], with its role given by [`ComponentRole`][machwave.models.propellants.components.ComponentRole], its tank by a [`PropellantTank`][machwave.models.feed_systems.tank.PropellantTank] and its line loss by a [`LineResistance`][machwave.models.feed_systems.lines.LineResistance].
+Its cooling jacket is a [`RegenerativeJacketSpec`][machwave.models.feed_systems.components.RegenerativeJacketSpec].
+[`get_injector_inlet_state`][machwave.models.feed_systems.lines.PropellantLine.get_injector_inlet_state] gives the state at the jacket outlet, and [`get_jacket_heat_pickup`][machwave.models.feed_systems.lines.PropellantLine.get_jacket_heat_pickup] gives the heat pickup.
 The two loss models are [`FixedPressureDrop`][machwave.models.feed_systems.lines.FixedPressureDrop] and [`QuadraticLoss`][machwave.models.feed_systems.lines.QuadraticLoss].
 The state each line contributes per timestep is a [`LineState`][machwave.models.feed_systems.lines.LineState], and the state at the injector face is a [`FluidState`][machwave.common.fluid_state.FluidState].
 
@@ -410,8 +469,9 @@ Its supply is an [`UnlimitedPressurantSupply`][machwave.models.feed_systems.pres
 The orifice is an [`InjectorElement`][machwave.models.thrust_chamber.injector.InjectorElement], and an [`Injector`][machwave.models.thrust_chamber.injector.Injector] holds one element per line name.
 [`get_mass_flows`][machwave.models.thrust_chamber.injector.Injector.get_mass_flows] returns the flow of every line at a given chamber pressure.
 
-[`get_line_mass_flows`][machwave.models.feed_systems.base.FeedSystem.get_line_mass_flows] solves the flow of each line with its line loss.
+[`get_line_mass_flows`][machwave.models.feed_systems.base.FeedSystem.get_line_mass_flows] solves the flow of each line with its line loss and jacket.
 [`FeedSystemState`][machwave.simulation.feed_system_state.FeedSystemState] steps the tanks and the line flows over the run.
+[`BiliquidPropellant.get_heated_propellant`][machwave.models.propellants.BiliquidPropellant.get_heated_propellant] adds the enthalpy gain of the jackets.
 The coupling with the chamber happens in [`BiliquidEngineState.run_timestep`][machwave.simulation.biliquid.states.BiliquidEngineState.run_timestep].
 
 A placement is a [`TankPlacement`][machwave.models.feed_systems.lines.TankPlacement], on each line of a system with separate tanks and as `stack_placement` on a stacked system.

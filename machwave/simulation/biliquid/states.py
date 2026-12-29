@@ -80,9 +80,15 @@ class BiliquidEngineState(simulation_states.MotorState):
         self,
         chamber_pressure: float,
         mixture_ratio: float | None,
+        enthalpy_gains: Mapping[propellant_components.ComponentRole, float],
     ) -> propellant_properties_models.ThermochemicalProperties:
-        """Evaluate the propellant at the chamber pressure and mixture ratio."""
-        return self.motor.propellant.evaluate(
+        """
+        Evaluate the propellant at the chamber pressure and mixture ratio.
+
+        The gains [J/kg] are what the jackets add to each component.
+        """
+        propellant = self.motor.propellant.get_heated_propellant(enthalpy_gains)
+        return propellant.evaluate(
             chamber_pressure=chamber_pressure,
             expansion_ratio=self.motor.thrust_chamber.nozzle.expansion_ratio,
             mixture_ratio=mixture_ratio,
@@ -138,6 +144,9 @@ class BiliquidEngineState(simulation_states.MotorState):
         propellant_properties = self._evaluate_propellant_properties(
             chamber_pressure=chamber_pressure,
             mixture_ratio=mixture_ratio,
+            enthalpy_gains=self.motor.feed_system.get_enthalpy_gains(
+                mass_flows, heat_pickups=feed_system_step.jacket_heat_pickups
+            ),
         )
 
         (

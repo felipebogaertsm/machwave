@@ -25,23 +25,23 @@ def _get_line_mass_flow(
     chamber_pressure: float,
     *,
     element: injector_models.InjectorElement,
-    resistance: line_models.LineResistance,
+    line: line_models.PropellantLine,
     head_state: fluid_state_models.FluidState,
     lossless_flow: float,
 ) -> float:
     """
     Flow a line delivers through its injector element [kg/s].
 
-    The element sees the head pressure less the line loss at the same flow. An
+    The element sees the injector inlet state of the line at the same flow. An
     element that passes no less at the lower inlet pressure keeps the lossless flow.
 
     Args:
         chamber_pressure: Chamber pressure [Pa].
         element: Injector element the line flows through.
-        resistance: Hydraulic resistance of the line.
+        line: Line that feeds the element.
         head_state: Propellant state at the head of the line, with no
             line loss taken.
-        lossless_flow: Flow the element passes from the head state [kg/s].
+        lossless_flow: Flow the element passes with no line loss [kg/s].
 
     Returns:
         Mass flow rate of the line [kg/s]. The lossless flow itself when it is not
@@ -50,11 +50,13 @@ def _get_line_mass_flow(
     if lossless_flow <= 0.0:
         return lossless_flow
 
-    def get_element_flow(pressure_drop: float) -> float:
-        inlet = dataclasses.replace(
-            head_state, pressure=head_state.pressure - pressure_drop
+    resistance = line.resistance
+
+    def get_element_flow(line_loss: float) -> float:
+        return element.get_mass_flow(
+            inlet=line.get_injector_inlet_state(head_state, line_loss=line_loss),
+            chamber_pressure=chamber_pressure,
         )
-        return element.get_mass_flow(inlet=inlet, chamber_pressure=chamber_pressure)
 
     # the root find costs several element evaluations, each a CoolProp call for a
     # two-phase element, and gives only an approximation of this exact answer
@@ -347,8 +349,8 @@ class FeedSystem(ABC):
         Return the state at the head of every line.
 
         Each state is the tank fluid at the pressure the cycle delivers to the line.
-        A cycle that heats or works on a propellant on the way, such as a
-        regenerative jacket or a pump, overrides this.
+        A jacket acts after the line loss, so it is not taken here. A cycle that works
+        on a propellant on the way, such as a pump, overrides this.
 
         Args:
             tank_states: Tank fluid state of every line, keyed by line name, from
@@ -385,8 +387,8 @@ class FeedSystem(ABC):
         """
         Return the flow every line delivers through its injector element [kg/s].
 
-        Each line is solved with its own line loss. A cycle whose head pressure
-        changes with the flow, such as a pump, overrides this.
+        Each line is solved with its own line loss and jacket. A cycle whose head
+        pressure changes with the flow, such as a pump, overrides this.
 
         Args:
             chamber_pressure: Chamber pressure [Pa].
@@ -408,14 +410,20 @@ class FeedSystem(ABC):
         if missing_heads:
             raise ValueError(f"no head state was given for {missing_heads}")
 
+        inlet_states = {
+            name: self.lines[name].get_injector_inlet_state(
+                head_states[name], line_loss=0.0
+            )
+            for name in injector.elements
+        }
         lossless_flows = injector.get_mass_flows(
-            inlet_states=head_states, chamber_pressure=chamber_pressure
+            inlet_states=inlet_states, chamber_pressure=chamber_pressure
         )
         return {
             name: _get_line_mass_flow(
                 chamber_pressure,
                 element=injector.elements[name],
-                resistance=self.lines[name].resistance,
+                line=self.lines[name],
                 head_state=head_states[name],
                 lossless_flow=flow,
             )
@@ -436,7 +444,8 @@ class FeedSystem(ABC):
                 line name.
 
         Returns:
-            Head pressure less the line loss at zero flow [Pa], keyed by line name.
+            Head pressure less the line loss at zero flow and the jacket pressure drop
+            [Pa], keyed by line name.
 
         Raises:
             ValueError: If the head states do not name exactly the lines of the
@@ -451,8 +460,62 @@ class FeedSystem(ABC):
         return {
             name: head.pressure
             - self.lines[name].resistance.get_pressure_drop(0.0, head.density)
+            - self.lines[name].jacket_pressure_drop
             for name, head in head_states.items()
         }
+
+    def get_jacket_heat_pickups(
+        self,
+        mass_flows: Mapping[str, float],
+        *,
+        head_states: Mapping[str, fluid_state_models.FluidState],
+    ) -> dict[str, float]:
+        """
+        Return the heat the coolant of every jacket absorbs [W].
+
+        Args:
+            mass_flows: Mass flow rate of every line [kg/s], keyed by line name.
+            head_states: Propellant state at the head of every line, keyed by
+                line name.
+
+        Returns:
+            Heat pickup [W], keyed by line name. Lines without a jacket are left out.
+
+        Raises:
+            ValueError: If the coolant of a line boils in its jacket.
+        """
+        return {
+            name: line.get_jacket_heat_pickup(
+                head_states[name], mass_flow=mass_flows[name]
+            )
+            for name, line in self.lines.items()
+            if line.jacket is not None
+        }
+
+    def get_enthalpy_gains(
+        self, mass_flows: Mapping[str, float], *, heat_pickups: Mapping[str, float]
+    ) -> dict[propellant_components.ComponentRole, float]:
+        """
+        Return the enthalpy the jackets add to the propellant of every role [J/kg].
+
+        Lines that share a role mix, so the gain is averaged over their flow.
+
+        Args:
+            mass_flows: Mass flow rate of every line [kg/s], keyed by line name.
+            heat_pickups: Heat pickup of every jacket [W], keyed by line name.
+
+        Returns:
+            Enthalpy gain [J/kg], keyed by role. Roles that take up no heat are left
+            out.
+        """
+        gains = {}
+        for role in propellant_components.ComponentRole:
+            lines = self.get_lines_with_role(role)
+            heat_pickup = sum(heat_pickups.get(line.name, 0.0) for line in lines)
+            if heat_pickup == 0.0:
+                continue
+            gains[role] = heat_pickup / sum(mass_flows[line.name] for line in lines)
+        return gains
 
     @abstractmethod
     def get_head_pressures(
